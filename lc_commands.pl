@@ -97,7 +97,7 @@ tool(pdf,              'tool/print.svg',      'Create PDF (F5)').
 tool(undo,             'tool/undo.svg',       'Undo (Ctrl+Z)').
 tool(redo,             'redo.svg',           'Redo what was undone (Ctrl+Y)').
 tool(delete_selection, 'tool/trashcan.svg',   'Delete the selected idea or arrow (Canc)').
-tool(find,             ['Find'],             'Find and replace (Ctrl+F)').
+tool(find,             'find.svg',           'Find and replace (Ctrl+F)').
 tool(toggle_style,     ['Arrow: solid', 'Arrow: dotted'],
      'Style of the selected arrow, or of the next ones (Ctrl+D)').
 tool(new_node,         'tool/pencil.svg',     'New idea (Ctrl+I)').
