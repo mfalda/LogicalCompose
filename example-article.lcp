@@ -1,7 +1,8 @@
-% LogicalCompose 6
+% LogicalCompose 7
 % node(Id, Kind, Title), position(Id, X, Y), text(Id, LaTeX)
 % label(Id, Label): the \label of a figure, a table, an equation or a section
 % arrow(From, To, Style, Label): a solid arrow means "From comes before To"
+% why(From, To, Style, Text, By): the reason of an arrow, by author, ai or doubt
 
 node(18, abstract, "Abstract").
 position(18, 30, 20).
@@ -27,7 +28,7 @@ text(17, "\\chi(A,B) = \\left\\{\\begin{array}{ll}\n1 & \\text{if a solid arrow 
 label(17, "eq:characteristic-function").
 node(5, text, "Two kinds of arrow").
 position(5, 665, 546).
-text(5, "Not every relation limits the order. In Figure~\\ref{fig:arrows}, $A$ must come before $B$, while $C$ can stand anywhere. Both kinds of arrow can have a label that names the relation, such as \\emph{defines} or \\emph{supports}.").
+text(5, "Not every relation limits the order. In Figure~\\ref{fig:arrows}, $A$ must come before $B$, while $C$ can stand anywhere. Both kinds of arrow can have a label that names the relation, such as \\emph{defines} or \\emph{supports}. It can also have a reason, a note that says why it is there; only the author sees it.").
 node(14, figure, "A solid arrow limits the order, a dotted one does not. Drawn in \\LaTeX").
 position(14, 830, 628).
 text(14, "\\setlength{\\unitlength}{1mm}\n\\begin{picture}(96,14)\n\\put(0,2){\\framebox(20,9){$A$}}\n\\put(38,2){\\framebox(20,9){$B$}}\n\\put(76,2){\\framebox(20,9){$C$}}\n\\put(20,6.5){\\vector(1,0){18}}\n\\put(29,8){\\makebox(0,0)[b]{\\scriptsize defines}}\n\\multiput(76,6.5)(-2,0){8}{\\line(-1,0){1}}\n\\put(60,6.5){\\vector(-1,0){2}}\n\\put(67,8){\\makebox(0,0)[b]{\\scriptsize supports}}\n\\end{picture}").
@@ -77,7 +78,7 @@ position(28, 230, 1656).
 label(28, "sec:proposals-of-a-language-model").
 node(29, text, "What a model may do").
 position(29, 430, 1738).
-text(29, "If the author wants, a language model, normally on the same computer, can suggest points to discuss, raise objections to an idea, look for evidence in the abstracts of the references, rewrite a passage, or draft the abstract and the conclusions. Its answers are proposals: they are shown in grey, and stay out of the \\LaTeX{} file and of the PDF until the author accepts them. The program checks what it can, for example that a quotation is really in the abstract it comes from. Whether an answer is right is for the author to judge.").
+text(29, "If the author wants, a language model, normally on the same computer, can suggest points to discuss, raise objections to an idea, look for evidence in the abstracts of the references, rewrite a passage, draft the abstract and the conclusions, or write the reasons of the arrows. Its answers are proposals: they are shown in grey, and stay out of the \\LaTeX{} file and of the PDF until the author accepts them. The program checks what it can, for example that a quotation is really in the abstract it comes from. Whether an answer is right is for the author to judge.").
 node(10, section, "Comparison").
 position(10, 30, 1820).
 label(10, "sec:comparison").
@@ -135,4 +136,16 @@ arrow(26, 28, solid, "").
 arrow(27, 25, dotted, "supports").
 arrow(28, 29, solid, "").
 arrow(31, 32, solid, "").
+why(4, 5, solid, "The two kinds are told apart by whether they give the relation defined there.", author).
+why(4, 6, solid, "The condition is about the order defined there, and quotes its equation.", author).
+why(4, 17, solid, "The function describes the solid arrows, which are defined there.", author).
+why(6, 20, solid, "One order can be chosen only once it is known that there is one.", author).
+why(9, 5, dotted, "The picture of the window shows both kinds of arrow at work.", author).
+why(20, 24, solid, "The marks are about what a change of the order leaves behind.", author).
+why(24, 13, dotted, "The marks exist because a valid order may still read badly.", author).
+why(27, 25, dotted, "The jump from the PDF to a text helps to find what a warning is about.", author).
+keyword("scientific writing").
+keyword("\\LaTeX{}").
+keyword("directed graphs").
+keyword("topological sorting").
 bibliography('example-article.bib').

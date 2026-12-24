@@ -7,6 +7,8 @@
 % [node 18] Abstract
 An article has a line of text, while the ideas behind it form a network: some must come before others, some are only related. LogicalCompose is an editor in which the author draws this network as a graph and writes the text of each idea. The two views are kept in step, and the text never puts an idea before one that it depends on. This article defines that rule, describes the program, compares it with a similar one, and lists its limits. It is also an example: it is a project of LogicalCompose, and what it describes can be tried on it.
 
+\providecommand\keywordsname{Keywords}%
+\par\medskip\noindent\textbf{\keywordsname:} scientific writing, \LaTeX{}, directed graphs, topological sorting\par
 \end{abstract}
 
 % [node 1] Introduction
@@ -39,7 +41,7 @@ The characteristic function of the solid arrows is
 \end{equation}
 
 % [node 5] Two kinds of arrow
-Not every relation limits the order. In Figure~\ref{fig:arrows}, $A$ must come before $B$, while $C$ can stand anywhere. Both kinds of arrow can have a label that names the relation, such as \emph{defines} or \emph{supports}.
+Not every relation limits the order. In Figure~\ref{fig:arrows}, $A$ must come before $B$, while $C$ can stand anywhere. Both kinds of arrow can have a label that names the relation, such as \emph{defines} or \emph{supports}. It can also have a reason, a note that says why it is there; only the author sees it.
 
 % [node 14] A solid arrow limits the order, a dotted one does not. Drawn in \LaTeX
 \begin{figure}[htbp]
@@ -116,7 +118,7 @@ The article becomes a \LaTeX{} file and a PDF, with the references taken from a 
 
 
 % [node 29] What a model may do
-If the author wants, a language model, normally on the same computer, can suggest points to discuss, raise objections to an idea, look for evidence in the abstracts of the references, rewrite a passage, or draft the abstract and the conclusions. Its answers are proposals: they are shown in grey, and stay out of the \LaTeX{} file and of the PDF until the author accepts them. The program checks what it can, for example that a quotation is really in the abstract it comes from. Whether an answer is right is for the author to judge.
+If the author wants, a language model, normally on the same computer, can suggest points to discuss, raise objections to an idea, look for evidence in the abstracts of the references, rewrite a passage, draft the abstract and the conclusions, or write the reasons of the arrows. Its answers are proposals: they are shown in grey, and stay out of the \LaTeX{} file and of the PDF until the author accepts them. The program checks what it can, for example that a quotation is really in the abstract it comes from. Whether an answer is right is for the author to judge.
 
 % [node 10] Comparison
 \section{Comparison}
