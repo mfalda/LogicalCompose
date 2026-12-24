@@ -4,8 +4,8 @@
 
         swipl-win -Depilog=false test_gui.pl example.lcp result.txt
 
-    Leave the real mouse alone meanwhile (about 20 seconds): its events reach
-    the same window and can spoil a drag.
+    The window moves off the screen after two seconds, so that the real mouse
+    does not reach it and spoil a drag.
 */
 :- use_module(library(pce)).
 :- use_module(lc_model).
@@ -23,6 +23,9 @@ check :-
 run_all(Out) :-
     get(@display_manager?frames, find,
         message(@arg1, instance_of, lc_frame), F),
+    new(Tick, timer(0.02, message(@prolog, true))),
+    send(Tick, start),                    % so that ->dispatch never waits long
+    send(F, set, 9000, 9000), serve(0.5),
     setup_call_cleanup(
         open(Out, write, S),
         forall(clause(gui_test(Name, _), _),
@@ -125,7 +128,7 @@ gui_test(delete_key_in_text_keeps_node, F) :-
     key(F, delete), order(O), O == [1,2,3,4,5,6].
 
 gui_test(drag_node_reorders, F) :-        % 2 below 3: allowed
-    at_node(F, 2, X-Y), at_node(F, 3, _-Y3), Y1 is Y3+60,
+    at_node(F, 2, X-Y), at_node(F, 3, _-Y3), Y1 is Y3+30,
     drag(F, X-Y, X-Y1, left, 0.05), order(O), O == [1,3,2,4,5,6].
 
 gui_test(drag_node_refused, F) :-         % 3 above 1: 1 must come first
@@ -145,3 +148,33 @@ gui_test(drag_box_refused, F) :-          % 2 above 1
     session_doc(D0),
     at_box(F, 2, X-Y), at_box(F, 1, _-Y1), Y2 is Y1-10,
     drag(F, X-Y, X-Y2, left, 0.05), session_doc(D1), D1 == D0.
+
+%   Ten more ideas, so that both panels are longer than the window
+longer :-
+    forall(between(1, 10, I),
+           ( Y is 400+I*90, session_do(add(text, "More", 40-Y), ok(_)) )),
+    serve(0.3).
+
+gui_test(box_panel_scrolls, F) :-
+    longer, get(F, texts, T), send(T, scroll_to, point(0, 0)), serve(0.2),
+    at_box(F, 2, X-Y), at(T, T, 0, 0, _-Top), get(T, height, H),
+    Out is Top+H+200,                       % far outside: must still scroll
+    drag(F, X-Y, X-Out, left, 1.5),
+    get(T?visible, y, Top1), Top1 > 200,
+    order(O), nth1(I, O, 2), I > 6,
+    get(T, box, 2, B), get(B, y, BY), get(B, height, BH),   % still in view
+    BY+BH > Top1, BY < Top1+H.
+
+gui_test(graph_scrolls, F) :-
+    longer, get(F, canvas, C), send(C, scroll_to, point(0, 0)), serve(0.2),
+    at_node(F, 2, X-Y), at(C, C, 0, 0, _-Top), get(C, height, H),
+    Out is Top+H+200,
+    drag(F, X-Y, X-Out, left, 1.0),
+    get(C?visible, y, Top1), Top1 > 200,
+    order(O), nth1(I, O, 2), I > 6,
+    get(C, node, 2, N), get(N, y, NY), NY > Top1-50, NY < Top1+H.
+
+gui_test(no_scroll_inside, F) :-          % null control for the two above
+    longer, get(F, canvas, C), send(C, scroll_to, point(0, 0)), serve(0.2),
+    at_node(F, 2, X-Y), Y1 is Y+30,
+    drag(F, X-Y, X-Y1, left, 1.0), get(C?visible, y, 0).

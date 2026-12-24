@@ -142,10 +142,67 @@ event(N, Ev:event) :->
 :- pce_end_class(lc_node).
 
 
-:- pce_begin_class(lc_move_gesture, move_gesture, "Drag, then check").
+:- pce_begin_class(lc_drag_gesture, move_gesture, "Drag; scroll the window past its edge").
 
 initialise(G) :->
-    send_super(G, initialise, left).
+    send_super(G, initialise, left),
+    send(G, drag_scroll, search).
+
+event(G, Ev:event) :->
+    (   get(G, status, active)
+    ->  (   send(Ev, is_a, loc_still)       % would stop the scrolling
+        ->  true
+        ;   keep_near_window(Ev),
+            send_super(G, event, Ev)
+        )
+    ;   send_super(G, event, Ev)
+    ).
+
+scroll(G) :->
+    "Called by a timer: one step is 20 pixels, too slow on a scaled display"::
+    scroll_steps(N),
+    send(G, scroll_steps, N).
+
+scroll_steps(G, N:int) :->
+    send_super(G, scroll),
+    (   N > 1
+    ->  N1 is N-1,
+        send(G, scroll_steps, N1)
+    ;   true
+    ).
+
+:- pce_end_class(lc_drag_gesture).
+
+scroll_steps(N) :- px(2, N).
+
+%   XPCE scrolls only while the pointer is less than 50 pixels outside the
+%   window, and not past a corner. Moving the event closer removes the limit.
+%   On release the event moves inside, so that nothing is dropped out of sight.
+
+keep_near_window(Ev) :-
+    get(Ev, window, W),
+    get(W, width, WW), get(W, height, WH),
+    get(Ev, area_position, W, P),
+    get(P, x, X0), get(P, y, Y0),
+    (   send(Ev, is_a, ms_left_up) -> Out = 0 ; Out = 40 ),
+    clamp(Y0, -Out, WH+Out, Y),
+    (   ( Y < 0 ; Y > WH )
+    ->  clamp(X0, 0, WW, X)
+    ;   clamp(X0, -Out, WW+Out, X)
+    ),
+    (   X =:= X0, Y =:= Y0
+    ->  true
+    ;   get(Ev, slot, x, EX), get(Ev, slot, y, EY),
+        EX1 is EX+X-X0, EY1 is EY+Y-Y0,
+        send(Ev, slot, x, EX1),
+        send(Ev, slot, y, EY1)
+    ).
+
+clamp(V, Low, High, C) :-
+    C is min(max(V, Low), High).
+
+
+:- pce_begin_class(lc_move_gesture, lc_drag_gesture, "Drag, then check").
 
 terminate(G, Ev:event) :->
     send_super(G, terminate, Ev),
@@ -332,10 +389,7 @@ event(B, Ev:event) :->
 :- pce_end_class(lc_box).
 
 
-:- pce_begin_class(lc_box_drag, move_gesture, "Drag a box by its header").
-
-initialise(G) :->
-    send_super(G, initialise, left).
+:- pce_begin_class(lc_box_drag, lc_drag_gesture, "Drag a box by its header").
 
 verify(G, Ev:event) :->
     send_super(G, verify, Ev),
@@ -388,6 +442,7 @@ event(P, Ev:event) :->
 draw(P, Doc:prolog) :->
     "Redraw everything from the document"::
     Doc = doc(_, Es),
+    get(P?visible, position, Pos),
     send(P, clear),
     doc_order(Doc, Ids),
     forall(nth1(Rank, Ids, Id),
@@ -400,6 +455,7 @@ draw(P, Doc:prolog) :->
              get(P, node, B, NB),
              send(P, display, new(C, lc_arrow(NA, NB))),
              send(C, hide) )),              % behind the nodes
+    keep_scroll(P, Pos),
     send(P, mark_selection).
 
 retitle(P, Doc:prolog, Id:int) :->
@@ -439,6 +495,17 @@ warn_path(P, Ids:prolog) :->
 
 :- pce_end_class(lc_canvas).
 
+%   ->clear goes back to the top: return to Pos, but not past the contents
+
+keep_scroll(P, Pos) :-
+    get(P, bounding_box, BB),
+    get(P, visible, V),
+    get(Pos, x, X0), get(BB, x, BX), get(BB, width, BW), get(V, width, VW),
+    get(Pos, y, Y0), get(BB, y, BY), get(BB, height, BH), get(V, height, VH),
+    X is max(min(0, BX), min(X0, BX+BW-VW)),
+    Y is max(min(0, BY), min(Y0, BY+BH-VH)),
+    send(P, scroll_to, point(X, Y)).
+
 
 
 :- pce_begin_class(lc_text_panel, picture, "Observer: the boxes, in text order").
@@ -456,13 +523,15 @@ unlink(P) :->
 
 draw(P, Doc:prolog) :->
     "Recreate the boxes from the document"::
+    get(P?visible, position, Pos),
     send(P, clear),
     doc_order(Doc, Ids),
     forall(nth1(Rank, Ids, Id),
            ( doc_node(Doc, Id, node(Id, K, T, S, _, _)),
              new(B, lc_box(Id, K, T, S, Rank)),
              send(P, display, B) )),
-    send(P, stack).
+    send(P, stack),
+    keep_scroll(P, Pos).
 
 boxes(P, Boxes:prolog) :<-
     "Boxes in text order"::
