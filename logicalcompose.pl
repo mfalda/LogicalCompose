@@ -12,6 +12,8 @@
 :- use_module(library(hyper)).
 :- use_module(library(lists)).
 :- use_module(library(apply)).
+:- use_module(library(pairs)).
+:- use_module(library(ordsets)).
 :- use_module(library(broadcast)).
 :- use_module(library(strings)).
 :- use_module(lc_model).
@@ -23,6 +25,7 @@
 :- use_module(lc_config).
 :- use_module(lc_find).
 :- use_module(lc_popup).
+:- use_module(lc_syntax).
 :- use_module(lc_problems).
 :- use_module(lc_turtle).
 :- use_module(lc_commands).
@@ -584,6 +587,30 @@ typed(I, Id:event_id) :->
 
 variable(quiet, bool := @off, get, "Suggestions closed with Escape").
 variable(wrapped, string*, get, "Text that was selected when \"\\\" was typed").
+variable(start,   {text,maths} := text, both, "What the text begins as").
+
+%   The colours are fragments of the text: they follow it while it changes,
+%   so that usually only the ones near the caret are replaced. The background
+%   and the selection are not theirs.
+
+colour_syntax(E) :->
+    get(E, text_buffer, TB),
+    get(TB?contents, value, V),
+    text_to_string(V, Text),
+    get(E, start, Start),
+    syntax_parts(Text, Start, Parts),
+    sort(Parts, New),
+    get(TB, find_all_fragments, Chain),
+    chain_list(Chain, Fragments),
+    findall(Part-F, ( member(F, Fragments), coloured_part(F, Part) ), Pairs),
+    pairs_keys(Pairs, Old0),
+    sort(Old0, Old),
+    ord_subtract(Old, New, Wrong),
+    ord_subtract(New, Old, Missing),
+    forall(( Wrong \== [], member(Part-F, Pairs), ord_memberchk(Part, Wrong) ),
+           free(F)),
+    forall(member(part(Style, From, Len), Missing),
+           new(_, fragment(TB, From, Len, Style))).
 
 typed(E, Id:'event|event_id') :->
     (   get(E, suggestions, L),
@@ -864,6 +891,12 @@ close_brace(E) :->
 
 :- pce_end_class(lc_editor).
 
+coloured_part(F, part(Style, From, Len)) :-
+    get(F, style, Style),
+    memberchk(Style, [command, brace, formula, comment]),
+    get(F, start, From),
+    get(F, length, Len).
+
 
 %   Keys that work on the list while it is open. Return does not start a new
 %   paragraph then.
@@ -1029,7 +1062,12 @@ initialise(B, Id:int, Kind:name, Title:string, Text:string, Rank:int) :->
     box_columns(Font, Cols, _),
     send(E, name, body),
     send(E, wrap, word),
+    forall(member(S, [command, brace, formula, comment]),
+           ( config(syntax, S, Colour),
+             send(E, style, S, style(colour := Colour)) )),
+    ( Kind == equation -> send(E, start, maths) ; true ),
     send(E, contents, Text),
+    send(E, colour_syntax),
     send(E, size, size(Cols, 2)),
     draw_header(B, Font, Kind, Title, Rank),
     ignore(send(B, fit)).
@@ -1079,6 +1117,8 @@ edited(B) :->
     "Pass the text to the session"::
     get(B, ident, Id),
     get(B, text, S),
+    get(B, member, body, E),
+    send(E, colour_syntax),
     session_doc(Doc),
     (   doc_node(Doc, Id, node(_, K, T, _, _, _))
     ->  session_edit(Id, K, T, S)

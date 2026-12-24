@@ -39,6 +39,10 @@ parameter(colours,   error,            colour,      '#ffd6d6').
 parameter(colours,   'transition border', colour,   '#c030c0').
 parameter(colours,   'warning border', colour,      '#d97000').
 parameter(colours,   'error border',   colour,      '#d02020').
+parameter(syntax,    command,          colour,      '#0b5cad').
+parameter(syntax,    brace,            colour,      '#a0440a').
+parameter(syntax,    formula,          colour,      '#1f7a33').
+parameter(syntax,    comment,          colour,      '#7d7d7d').
 parameter(labels,    section,          word,        sec).
 parameter(labels,    figure,           word,        fig).
 parameter(labels,    table,            word,        tbl).

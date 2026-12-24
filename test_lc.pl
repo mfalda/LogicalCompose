@@ -8,6 +8,7 @@
 :- use_module(lc_model).
 :- use_module(lc_latex).
 :- use_module(lc_refs).
+:- use_module(lc_syntax).
 :- use_module(lc_session).
 :- use_module(lc_layout).
 :- use_module(lc_bib).
@@ -306,6 +307,34 @@ equations_pdf(_, F) :-
     assertion(R = ok(_)).
 
 :- end_tests(latex).
+
+:- begin_tests(syntax).
+
+% Text, then the letter of the style of each character
+syntax("ab \\cd{e} f", text,         "...ccc{.}..").
+syntax("a $x\\b$ c", text,           "..ffccf..").
+syntax("$$x$$ a", text,              "fffff..").
+syntax("a\\$b\\% c", text,           ".cc.cc..").
+syntax("a % $x\nb", text,            "..%%%%..").
+syntax("\\[x\\]a\\\\[2pt]$y$", text, "fffff.cc.....fff").
+syntax("$a\\text{b $c$ d}e$ f", text, "ffccccc{..fff..}ff..").
+syntax("\\begin{align}x\\end{align} y", text, "cccccc{.....}fcccc{.....}..").
+syntax("x_{1}", maths,               "ff{f}").
+syntax("$a", text,                   "ff").
+syntax("}\\", text,                  "{c").
+
+test(syntax, [forall(syntax(Text, Start, Expected0))]) :-
+    syntax_parts(Text, Start, Parts),
+    string_length(Text, N),
+    findall(L, ( between(1, N, I), I0 is I-1,
+                 (   member(part(S, F, Len), Parts), I0 >= F, I0 < F+Len
+                 ->  memberchk(S-L, [command-c, brace-'{', formula-f, comment-'%'])
+                 ;   L = '.' ) ), Ls),
+    atomic_list_concat(Ls, Shown0), split_string(Expected0, "}", "", Es),
+    atomic_list_concat(Es, '{', Expected),
+    assertion(Shown0 == Expected).
+
+:- end_tests(syntax).
 
 :- begin_tests(bib).
 
