@@ -30,7 +30,8 @@
             session_undo/0,         % fails if there is nothing to undo
             session_redo/0,         % fails if there is nothing to redo
             session_load/1,         % +File
-            session_save/1          % +File
+            session_save/1,         % +File
+            stored_path/3           % +Project, +File, -Path
           ]).
 :- use_module(library(broadcast)).
 :- use_module(library(filesex)).
@@ -117,6 +118,7 @@ change(Old, New) :-
 %
 %   Action                       Result
 %   add(Kind, Title, X-Y)        ok(Id)
+%   add(Kind, Title, Text, X-Y)  the same
 %   delete(Id), disconnect(A-B)  ok
 %   disconnect(A-B, Style)       ok
 %   move(Id, X-Y)                ok | constraint(A-B)
@@ -143,6 +145,9 @@ session_do(Action, Result) :-
     !.
 
 act(add(K, T, Pos), D, ok(New, Id)) :- add_node(D, K, T, Pos, New0, Id), relabel(New0, Id, New).
+act(add(K, T, S, Pos), D, ok(New, Id)) :-
+    act(add(K, T, Pos), D, ok(New0, Id)),
+    set_text(Id-S, New0, New).
 act(delete(Id), D, ok(New))         :- delete_node(D, Id, New).
 act(disconnect(E), D, ok(New))      :- delete_edge(D, E, New).
 act(move(Id, Pos), D, R)            :- move_node(D, Id, Pos, R).
@@ -260,8 +265,10 @@ session_save(File) :-
 
 is_reread(reread(_, _)).
 
-%   A .bib file inside the folder of the project is stored with a relative
-%   path, so that the folder can be moved or synchronised.
+%!  stored_path(+Project, +File, -Path)
+%
+%   A .bib file or an image inside the folder of the project is stored with
+%   a relative path, so that the folder can be moved or synchronised.
 
 stored_path(File0, Bib, Path) :-
     absolute_file_name(File0, File),

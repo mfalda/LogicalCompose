@@ -47,6 +47,8 @@ command(edit,   reread_selected,     'Transition read again',     'Ctrl+R').
 command(edit,   reread_all,          'All transitions read again', -).
 command(insert, new_node,            'New idea',                  'Ctrl+I').
 command(insert, new_abstract,        'Abstract',                  -).
+command(insert, new_figure,          'Figure...',                 -).
+command(insert, new_table,           'Table...',                  -).
 command(insert, new_equation,        'Equation',                  -).
 command(insert, -,                   -,                           -).
 command(insert, bold,                'Bold',                      'Ctrl+B').
@@ -79,6 +81,8 @@ tool(find,             ['Find'],             'Find and replace (Ctrl+F)').
 tool(toggle_style,     ['Arrow: solid', 'Arrow: dotted'],
      'Style of the selected arrow, or of the next ones (Ctrl+D)').
 tool(new_node,         'tool/pencil.svg',     'New idea (Ctrl+I)').
+tool(new_figure,       'figure.svg',         'New figure from an image file, or another image for the selected one').
+tool(new_table,        'table.svg',          'New table: its rows and columns, or its cells').
 tool(auto_layout,      'tool/distribute.svg', 'Auto layout (Ctrl+L)').
 tool(toggle_view,      ['Text: edit', 'Text: view'],
      'Edit the text, or see it as LaTeX renders it (F7)').

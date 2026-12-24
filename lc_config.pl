@@ -47,6 +47,7 @@ parameter(labels,    section,          word,        sec).
 parameter(labels,    figure,           word,        fig).
 parameter(labels,    table,            word,        tbl).
 parameter(labels,    equation,         word,        eq).
+parameter(figures,   width,            integer(5, 100), 80).
 parameter(problems,  lines,            integer(2, 20), 5).
 parameter(problems,  overfull,         integer(0, 1000), 1).
 parameter(turtle,    namespace,        iri,         'http://example.org/article#').

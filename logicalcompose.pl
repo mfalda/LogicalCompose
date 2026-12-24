@@ -30,6 +30,7 @@
 :- use_module(lc_turtle).
 :- use_module(lc_commands).
 :- use_module(lc_guide).
+:- use_module(lc_insert).
 :- use_module(lc_render).
 :- use_module(lc_refs).
 :- use_module(lc_article).
@@ -2084,6 +2085,37 @@ accept(D) :->
 
 :- pce_end_class(lc_article_dialog).
 
+:- pce_begin_class(lc_table_dialog, dialog, "Rows and columns, or cells, of a table").
+
+initialise(D) :->
+    send_super(D, initialise, 'Table'),
+    send(D, append, new(R, int_item(rows, 3, @default, 1, 100))),
+    send(R, label, 'Rows, with the heading:'),
+    send(D, append, new(C, int_item(columns, 3, @default, 1, 26))),
+    send(C, label, 'Columns:'),
+    send(D, append, label(hint, 'Or write or paste the cells here: a line for each row, \
+with | or Tab between the cells.')),
+    send(D, append, label(hint2, 'The cells of a spreadsheet can be pasted as they are. \
+The first row is the heading.')),
+    send(D, append, new(E, editor(@default, 70, 8))),
+    send(E, name, cells),
+    send(D, append, button(ok, message(D, accept))),
+    send(D, append, button(cancel, message(D, destroy))),
+    send(D, resize_message, @nil).
+
+accept(D) :->
+    get(D, member, cells, E),
+    get(E, contents, V), plain_text(V, Cells),
+    get(D, member, rows, RI),    get(RI, selection, Rows),
+    get(D, member, columns, CI), get(CI, selection, Columns),
+    integer(Rows), integer(Columns),
+    table_text(Cells, Rows, Columns, Text),
+    get(D?frame, transient_for, F),
+    send(D, destroy),
+    send(F, insert_table, Text).
+
+:- pce_end_class(lc_table_dialog).
+
 plain_text(V0, Text) :-
     (   object(V0) -> get(V0, value, V) ; V = V0 ),
     text_to_string(V, Text).
@@ -2550,11 +2582,77 @@ new_node(F) :->
 new_equation(F) :->
     send(F, new_below, equation).
 
+new_figure(F) :->
+    "Choose an image: for the selected figure or, if there is none, a new one"::
+    image_extensions(Exts),
+    (   ask_file(F, open_file, 'Images', Exts, File)
+    ->  send(F, insert_image, File)
+    ;   true
+    ).
+
+insert_image(F, File0:name) :->
+    send(F, commit),
+    absolute_file_name(File0, File),
+    ( session_file(Project) -> true ; Project = none ),
+    (   get(F, selected_kind, figure, Id),
+        session_doc(Doc),
+        doc_node(Doc, Id, node(_, _, Title, Text0, _, _)),
+        image_text(File, Project, Text0, Result)
+    ->  true
+    ;   Id = new,
+        image_text(File, Project, "", Result)
+    ),
+    (   Result = problem(Message)
+    ->  send(F, report, error, '%s', Message)
+    ;   Result = text(Text),
+        Id == new
+    ->  image_title(File, NewTitle),
+        send(F, insert_float, figure, NewTitle, Text)
+    ;   Result = text(Text),
+        session_do(replace([Id-(Title-Text)]), ok),
+        send(F, go_to_box, Id),
+        send(F, report, status, 'Another image in the selected figure')
+    ).
+
+new_table(F) :->
+    "Ask for the rows and columns, in a window"::
+    send(F, commit),
+    new(D, lc_table_dialog),
+    send(D, transient_for, F),
+    send(D, open_centered, F?area?center).
+
+insert_table(F, Text:prolog) :->
+    "In the selected table, if it is empty; else a new one"::
+    send(F, commit),
+    (   get(F, selected_kind, table, Id),
+        session_doc(Doc),
+        doc_node(Doc, Id, node(_, _, Title, Text0, _, _)),
+        normalize_space(string(""), Text0)
+    ->  session_do(replace([Id-(Title-Text)]), ok),
+        send(F, go_to_box, Id)
+    ;   send(F, insert_float, table, "New table", Text)
+    ).
+
+selected_kind(F, Kind:name, Id:int) :<-
+    "The selected node, if it is of this kind"::
+    get(F?canvas, selection, node(Id)),
+    session_doc(Doc),
+    doc_node(Doc, Id, node(_, Kind, _, _, _, _)).
+
+insert_float(F, Kind:name, Title:prolog, Text:prolog) :->
+    get(F, y_below, Y),
+    session_do(add(Kind, Title, Text, 40-Y), ok(Id)),
+    send(F, write_title, Id).
+
 new_below(F, Kind:name) :->
+    get(F, y_below, Y),
+    send(F, create_node, 40, Y, Kind).
+
+y_below(_F, Y:int) :<-
+    "Below all the nodes"::
     session_doc(doc(Ns, _, _)),
-    findall(Y, ( member(node(_,_,_,_,_,Y0), Ns), Y is Y0+70 ), Ys),
-    max_list([20|Ys], Y1),
-    send(F, create_node, 40, Y1, Kind).
+    findall(Y1, ( member(node(_,_,_,_,_,Y0), Ns), Y1 is Y0+70 ), Ys),
+    max_list([20|Ys], Y).
 
 new_abstract(F) :->
     "Go to the abstract; if there is none, add it above all the others"::
@@ -2586,12 +2684,18 @@ create_node(F, X:int, Y:int, Kind0:[name]) :->
     ( Kind == equation -> Title = "New equation" ; Title = "New idea" ),
     send(F, commit),
     session_do(add(Kind, Title, X-Y), ok(Id)),
+    send(F, write_title, Id).
+
+write_title(F, Id:int) :->
+    "Select a new node, ready to type its title"::
     send(F, show_only, node(Id)),
+    session_doc(Doc),
+    doc_node(Doc, Id, node(_, Kind, _, _, _, _)),
     ( Kind == text -> true ; send(F, report_kind, Id) ),
     get(F, title_item, TI),
     send(F, keyboard_focus, TI?window),
     send(TI?window, keyboard_focus, TI),
-    send(TI, select_all).                  % ready to type the title
+    send(TI, select_all).
 
 node_dropped(F, N:lc_node, Alone:bool) :->
     "The contents of a section follow it, unless Alone is @on"::

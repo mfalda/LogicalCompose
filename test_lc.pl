@@ -14,6 +14,7 @@
 :- use_module(lc_bib).
 :- use_module(lc_config).
 :- use_module(lc_complete).
+:- use_module(lc_insert).
 :- use_module(library(broadcast)).
 
 % A(1) above B(2) above C(3), no edges
@@ -145,6 +146,37 @@ node(2,sottosezione,"u","",0,50),node(1,sezione,"s","",0,0)],[1-3]).~n', []),
     D = doc(Ns, _, _), findall(K, member(node(_,K,_,_,_,_), Ns), Ks).
 
 :- end_tests(model).
+
+:- begin_tests(insert).
+
+test(new_image, T == text("\\includegraphics[width=0.8\\linewidth]{img/a b.png}")) :-
+    absolute_file_name('x/p.lcp', P), absolute_file_name('x/img/a b.png', F),
+    image_text(F, P, " \n", T).
+test(other_image, T == text("\\centering\\includegraphics[width=3cm]{b.pdf} {x}")) :-
+    absolute_file_name('x/p.lcp', P), absolute_file_name('x/b.pdf', F),
+    image_text(F, P, "\\centering\\includegraphics[width=3cm]{a.png} {x}", T).
+test(not_an_image_text, fail) :- image_text('/x/b.pdf', none, "\\begin{tikzpicture}", _).
+test(outside_folder, F == Q) :-
+    absolute_file_name('x/p.lcp', P), absolute_file_name('y/b.pdf', F),
+    image_text(F, P, "\\includegraphics{}", text(T)),
+    atomics_to_string(["\\includegraphics{", F, "}"], T), Q = F.
+test(refused, all(E == ['x.svg', 'a%b.png', 'x.tiff'])) :-
+    member(E, ['x.svg', 'x.PNG', 'a%b.png', 'x.tiff']),
+    image_text(E, none, "", problem(_)).
+test(title, T == "The main window") :- image_title('C:/a/the-main_window.png', T).
+test(empty_table, T == "\\begin{tabular}{ll}\n\\hline\n &  \\\\\n\\hline\n &  \\\\\n\\hline\n\\end{tabular}") :-
+    table_text(" \n", 2, 2, T).
+test(cells, T == "\\begin{tabular}{lrl}\n\\hline\nA\\&B & n & x\\_1 \\\\\n\\hline\na & 1,5 & $x_1$ \\\\\nb & 20\\% &  \\\\\n\\hline\n\\end{tabular}") :-
+    table_text("A&B\tn\tx_1\r\na\t1,5\t$x_1$\r\nb\t20%\r\n", 9, 9, T).
+test(bars, T == T2) :-
+    table_text("a | b\n1 | 2", 1, 1, T), table_text("a\tb\n1\t2", 1, 1, T2).
+test(one_undo_step, D1-S == D0-"x") :-
+    session_reset, session_doc(D0),
+    session_do(add(table, "T", "x", 0-0), ok(Id)),
+    session_doc(D), doc_node(D, Id, node(_, _, _, S, _, _)),
+    session_undo, session_doc(D1).
+
+:- end_tests(insert).
 
 :- begin_tests(session).
 
