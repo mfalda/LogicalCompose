@@ -38,7 +38,8 @@ old_marker("% Generato da LogicalCompose: le modifiche fatte qui vengono sovrasc
 %!  doc_body(+Doc, -Body:string)
 %   Titles and texts are LaTeX and pass through unchanged. The title of a
 %   "text" node is only a name, and ends up in a comment. That of a figure or
-%   a table is its caption. The abstract comes first.
+%   a table is its caption, that of an equation a comment too. The abstract
+%   comes first.
 
 doc_body(Doc, Body) :-
     doc_parts(Doc, Abstract, Body0),
@@ -54,17 +55,29 @@ doc_parts(Doc, Abstract, Body) :-
     findall(I, ( member(A, Ids), doc_node(Doc, A, node(_, abstract, _, _, _, _)),
                  block(Doc, A, Block), member(I, Block) ), InAbstract),
     subtract(Ids, InAbstract, InBody),
-    maplist(node_tex(Doc), InAbstract, As),
-    maplist(node_tex(Doc), InBody, Bs),
+    nodes_tex(InAbstract, Doc, As),
+    nodes_tex(InBody, Doc, Bs),
     atomics_to_string(As, Abstract),
     atomics_to_string(Bs, Body).
 
-node_tex(Doc, Id, S) :-
+%   An equation belongs to the paragraph before it: an empty line there would
+%   end the paragraph and add space
+
+nodes_tex([], _, []).
+nodes_tex([Id|Ids], Doc, [S|Ss]) :-
+    (   Ids = [Next|_], doc_node(Doc, Next, node(_, equation, _, _, _, _))
+    ->  End = ""
+    ;   End = "\n"
+    ),
+    node_tex(Doc, Id, End, S),
+    nodes_tex(Ids, Doc, Ss).
+
+node_tex(Doc, Id, End, S) :-
     doc_node(Doc, Id, node(Id, _, Title0, _, _, _)),
     !,
     one_line(Title0, Title),
     node_latex(Doc, Id, LaTeX),
-    format(string(S), "% [node ~d] ~w~n~w~n~n", [Id, Title, LaTeX]).
+    format(string(S), "% [node ~d] ~w~n~w~n~w", [Id, Title, LaTeX, End]).
 
 one_line(Title0, Title) :-
     split_string(Title0, "\n\r", " ", Ls),
@@ -88,6 +101,8 @@ node_latex(Doc, Id, S) :-
         atomic_list_concat(Lines, '\n', Body),
         format(string(S), "\\begin{~w}[~w]~n\\centering~n~w~n\\end{~w}",
                [Kind, Where, Body, Kind])
+    ;   node_equation(Doc, Id, Label)
+    ->  equation_tex(Text, Label, S)
     ;   heading(Kind, Title, Head),
         (   Head \== "", own_label(Doc, Id, Label), label_users(Doc, Label, [_|_])
         ->  format(string(S), "~w\\label{~w}~n~w", [Head, Label, Text])
@@ -101,6 +116,39 @@ heading(text, _, "").
 heading(abstract, _, "").
 heading(figure, _, "").                     % the text has its own caption
 heading(table, _, "").
+heading(equation, _, "").
+
+%   One number for each idea: with more than one line, or with alignments, the
+%   maths goes in "aligned". LaTeX allows no empty line in an equation.
+
+equation_tex(Text, Label, S) :-
+    split_string(Text, "\n", "\r", Lines0),
+    exclude(blank, Lines0, Lines),
+    atomic_list_concat(Lines, '\n', Maths0),
+    (   mask_comments(Text, Code), string_codes(Code, Cs), aligned(Cs, 0)
+    ->  format(string(Maths), "\\begin{aligned}~n~w~n\\end{aligned}", [Maths0])
+    ;   Maths = Maths0
+    ),
+    (   Label == "" -> L = "" ; format(string(L), "\\label{~w}", [Label]) ),
+    format(string(S), "\\begin{equation}~w~n~w~n\\end{equation}", [L, Maths]).
+
+blank(Line) :-
+    split_string(Line, "", " \t", [""]).
+
+%   There is a "&" or a "\\" outside braces and environments such as array
+
+aligned([0'\\,0'\\|_], 0) :- !.
+aligned([0'&|_], 0) :- !.
+aligned([0'\\|T0], D0) :-
+    !,
+    (   append(`begin`, T, T0) -> D is D0+1
+    ;   append(`end`, [0'{|T1], T0) -> D is D0-1, T = [0'{|T1]
+    ;   T0 = [_|T], D = D0
+    ),
+    aligned(T, D).
+aligned([0'{|T], D0) :- !, D is D0+1, aligned(T, D).
+aligned([0'}|T], D0) :- !, D is D0-1, aligned(T, D).
+aligned([_|T], D) :- aligned(T, D).
 
 project_preamble(Project, Pre) :-
     file_name_extension(Base, _, Project),

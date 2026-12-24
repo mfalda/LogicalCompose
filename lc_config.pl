@@ -32,6 +32,7 @@ parameter(colours,   subsection,       colour,      '#fff0c9').
 parameter(colours,   text,             colour,      '#ffffff').
 parameter(colours,   figure,           colour,      '#cfe8cf').
 parameter(colours,   table,            colour,      '#cfe2f5').
+parameter(colours,   equation,         colour,      '#e6e2d3').
 parameter(colours,   transition,       colour,      '#f4c4f4').
 parameter(colours,   warning,          colour,      '#ffe3c2').
 parameter(colours,   error,            colour,      '#ffd6d6').
@@ -41,6 +42,7 @@ parameter(colours,   'error border',   colour,      '#d02020').
 parameter(labels,    section,          word,        sec).
 parameter(labels,    figure,           word,        fig).
 parameter(labels,    table,            word,        tbl).
+parameter(labels,    equation,         word,        eq).
 parameter(problems,  lines,            integer(2, 20), 5).
 parameter(problems,  overfull,         integer(0, 1000), 1).
 parameter(turtle,    namespace,        iri,         'http://example.org/article#').

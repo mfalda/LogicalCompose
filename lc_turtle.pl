@@ -75,6 +75,7 @@ class(subsection, 'Subsection').
 class(text,       'Text').
 class(figure,     'Figure').
 class(table,      'Table').
+class(equation,   'Equation').
 
 arrow_triple(arrow(A, B, Style, Label), NS, rdf(S, P, O)) :-
     node_iri(NS, A, SA),

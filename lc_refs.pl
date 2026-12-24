@@ -15,13 +15,15 @@
             add_ref/6,              % +Doc, +From, +To, +Target, -Texts, -Label
             node_float/4,           % +Doc, +Id, -Kind, -Label
             has_float/1,            % +LaTeX
+            node_equation/3,        % +Doc, +Id, -Label
             node_name/3,            % +Doc, +Id, -Name
             relabel/3,              % +Doc0, +Id, -Doc
             complete_labels/2,      % +Doc0, -Doc
             label_users/3,          % +Doc, +Label, -Ids
             own_label/3,            % +Doc, +Id, -Label
             ref_command/1,          % +Name, in lower case
-            ref_targets/2           % +Doc, -Targets
+            ref_targets/2,          % +Doc, -Targets
+            mask_comments/2         % +LaTeX, -Code
           ]).
 :- use_module(library(lists)).
 :- use_module(library(apply)).
@@ -125,6 +127,43 @@ float_environment(sidewaysfigure).
 float_environment(sidewaystable).
 float_environment(longtable).
 
+%!  node_equation(+Doc, +Id, -Label) is semidet.
+%
+%   Id is an equation, to be written with an environment and Label. Label is
+%   "" if its text has a \label already: there can be only one. Fails if the
+%   text has its own $$...$$, \[...\] or environment: it is left as it is.
+
+node_equation(Doc, Id, Label) :-
+    doc_node(Doc, Id, node(_, equation, _, Text, _, _)),
+    \+ has_display(Text),
+    (   command_arguments(Text, ==("label"), [_|_])
+    ->  Label = ""
+    ;   doc_label(Doc, Id, Label)
+    ),
+    !.
+
+has_display(Text) :-
+    mask_comments(Text, Code),
+    (   split_string(Code, "", " \t\r\n", [Maths]),
+        member(Start, ["$", "\\[", "\\("]),       % "\\[" later may be a line break
+        string_concat(Start, _, Maths)
+    ;   display_environment(Env),
+        member(Star, ["", "*"]),
+        format(string(Begin), "\\begin{~w~w}", [Env, Star]),
+        sub_string(Code, _, _, _, Begin)
+    ),
+    !.
+
+display_environment(equation).
+display_environment(align).
+display_environment(alignat).
+display_environment(flalign).
+display_environment(gather).
+display_environment(multline).
+display_environment(eqnarray).
+display_environment(displaymath).
+display_environment(math).
+
 %!  own_label(+Doc, +Id, -Label) is semidet.
 %   The \label that the export writes for the title of Id
 
@@ -132,6 +171,9 @@ own_label(Doc, Id, Label) :-
     doc_node(Doc, Id, node(_, Kind, _, _, _, _)),
     (   float_kind(Kind)
     ->  node_float(Doc, Id, _, Label)
+    ;   Kind == equation
+    ->  node_equation(Doc, Id, Label),
+        Label \== ""
     ;   label_prefix(Kind, _),
         doc_label(Doc, Id, Label)
     ),
@@ -143,18 +185,19 @@ label_prefix(subsection, Prefix) :-
     !,
     label_prefix(section, Prefix).
 label_prefix(Kind, Prefix) :-
-    ( Kind == section ; float_kind(Kind) ),
+    ( memberchk(Kind, [section, equation]) ; float_kind(Kind) ),
     !,
     config(labels, Kind, Prefix).
 
 %!  node_name(+Doc, +Id, -Name)
-%   What the graph shows: the label of a figure or a table, whose title is a
-%   caption and may be long, and the title of any other idea. A figure with
-%   an environment of its own has the first label written there, if any.
+%   What the graph shows: the label of a figure, a table or an equation, and
+%   the title of any other idea. A caption may be long, and the title of an
+%   equation is not printed. If the text has an environment of its own, the
+%   label is the first one written there, if any.
 
 node_name(Doc, Id, Name) :-
     doc_node(Doc, Id, node(_, Kind, Title, _, _, _)),
-    (   float_kind(Kind),
+    (   ( Kind == equation ; float_kind(Kind) ),
         (   own_label(Doc, Id, Label)
         ->  true
         ;   once(text_use(Doc, Id, label(Label)))
@@ -224,10 +267,10 @@ complete_label(Id, Doc0, Doc) :-
 
 %!  missing_ref(+Doc, +Arrow, -From, -To, -Targets) is semidet.
 %
-%   Arrow A-B links an idea with figures or tables, To, and another one, From,
-%   whose text refers to none of them. If both have some, the arrow starts
-%   from the one that refers. Nothing is written in an idea of kind figure or
-%   table: its text is the picture or the rows, not a sentence. Targets is a
+%   Arrow A-B links an idea with figures or tables, or an equation, To, and
+%   another one, From, whose text refers to none of them. If both have some,
+%   the arrow starts from the one that refers. Nothing is written in an idea
+%   of kind figure, table or equation: its text is not a sentence. Targets is a
 %   list of label(Label) and unlabelled(Kind, Position, Caption): a \label can
 %   be written at Position, and Caption tells whether it follows a \caption.
 
@@ -236,6 +279,7 @@ missing_ref(Doc, A-B, From, To, Targets) :-
     ;   From = B, To = A
     ),
     \+ node_float(Doc, From, _, _),
+    \+ doc_node(Doc, From, node(_, equation, _, _, _, _)),
     node_targets(Doc, To, Targets),
     !,
     doc_refs(Doc, Refs, _),
@@ -246,6 +290,11 @@ missing_ref(Doc, A-B, From, To, Targets) :-
 node_targets(Doc, Id, [label(Label)]) :-
     node_float(Doc, Id, _, Label),
     !.
+node_targets(Doc, Id, Targets) :-
+    doc_node(Doc, Id, node(_, equation, _, _, _, _)),
+    !,
+    findall(label(L), ( own_label(Doc, Id, L) ; text_use(Doc, Id, label(L)) ), Targets),
+    Targets \== [].
 node_targets(Doc, Id, Targets) :-
     doc_node(Doc, Id, node(_, _, _, Text, _, _)),
     findall(T, float_target(Text, T), Targets0),
@@ -347,7 +396,8 @@ add_ref(Doc, From, To, Target, Texts, Label) :-
     ->  Space = "\n"
     ;   Space = " "
     ),
-    format(string(S), "~s~s\\ref{~w}", [S0, Space, Label]).
+    (   doc_node(Doc, To, node(_, equation, _, _, _, _)) -> Ref = eqref ; Ref = ref ),
+    format(string(S), "~s~s\\~w{~w}", [S0, Space, Ref, Label]).
 
 last_line_has_comment(S) :-
     split_string(S, "\n", "", Lines),

@@ -84,6 +84,29 @@ open_window(F) :-
                                         @receiver?to?ident,
                                         @receiver?style)))).
 
+%   The margin of a text breaks lines only at spaces: a long label is broken
+%   here, after its hyphens
+
+label_lines(Font, Width, Label, Lines) :-
+    (   \+ sub_string(Label, _, _, _, " "),
+        split_string(Label, "-", "", [Part|Parts]),
+        Parts \== []
+    ->  label_lines(Parts, Part, Font, Width, Ls),
+        atomic_list_concat(Ls, '\n', Lines)
+    ;   Lines = Label
+    ).
+
+label_lines([], Line, _, _, [Line]).
+label_lines([Part|Parts], Line0, Font, Width, Lines) :-
+    string_concat(Line0, "-", Start),
+    string_concat(Start, Part, Line),
+    get(Font, width, Line, W),
+    (   W < Width
+    ->  Lines = Lines1, Next = Line
+    ;   Lines = [Start|Lines1], Next = Part
+    ),
+    label_lines(Parts, Next, Font, Width, Lines1).
+
 node_colour(Kind, Colour) :-
     config(colours, Kind, Colour).
 
@@ -171,7 +194,10 @@ initialise(N, Id:int, Kind:name, Title:string, Rank:int) :->
 title(N, Title:string) :->
     "Update the title and adjust the height"::
     get(N, member, title, T),
-    send(T, string, Title),
+    px(136, TW),
+    get(Title, value, S),
+    label_lines(T?font, TW, S, Lines),
+    send(T, string, Lines),
     get(T, height, H0),
     px(40, Min), px(10, Pad),
     H is max(Min, H0+Pad),
@@ -666,7 +692,7 @@ suggest_now(E) :->
         choices(Any, Refs, All),            % nothing matches: show them all
         (   All == [], Command == ref
         ->  send(E?frame, report, warning,
-                 'Nothing to refer to yet: add a section, a figure, a table or a %slabel', '\\')
+                 'Nothing to refer to yet: add a section, a figure, a table, an equation or a %slabel', '\\')
         ;   All == []
         ->  send(E?frame, report, warning, 'There are no references in the .bib file')
         ;   send(E, show_suggestions, All)
@@ -937,7 +963,7 @@ title(B, Title:string) :->
     send(T, string, Title).
 
 label(B, Label:string) :->
-    "The \\label of a figure or a table, at the right of the header"::
+    "The \\label of a figure, a table or an equation, at the right of the header"::
     get(B, member, label, L),
     send(L, string, Label),
     get(B, member, header, H),
@@ -1850,7 +1876,10 @@ retitle(P, Doc:prolog, Id:int) :->
 
 show_label(P, Doc:prolog, Id:int) :->
     get(P, box, Id, B),
-    (   node_float(Doc, Id, _, Label) -> true ; Label = "" ),
+    (   node_float(Doc, Id, _, Label) -> true
+    ;   node_equation(Doc, Id, Label) -> true
+    ;   Label = ""
+    ),
     send(B, label, Label).
 
 flush(P) :->
@@ -2373,6 +2402,12 @@ report_kind(F, Id:int) :->
     ;   node_float(Doc, Id, _, Label)
     ->  send(F, report, status,
              '%s. The title is the caption; refer to it with %sref{%s}', Name, '\\', Label)
+    ;   Kind == equation, own_label(Doc, Id, Label)
+    ->  send(F, report, status,
+             'Equation. Write only the formula; refer to it with %seqref{%s}', '\\', Label)
+    ;   Kind == equation
+    ->  send(F, report, status,
+             'The text of "%s" has its own label or maths signs: these are exported as they are', T)
     ;   float_kind(Kind)
     ->  send(F, report, warning,
              'The text of "%s" already has a figure or a table: it is exported as it is, without a new caption', T)
@@ -2461,10 +2496,16 @@ undo(F) :->
 
 new_node(F) :->
     "New idea below all the others"::
+    send(F, new_below, text).
+
+new_equation(F) :->
+    send(F, new_below, equation).
+
+new_below(F, Kind:name) :->
     session_doc(doc(Ns, _, _)),
     findall(Y, ( member(node(_,_,_,_,_,Y0), Ns), Y is Y0+70 ), Ys),
     max_list([20|Ys], Y1),
-    send(F, create_node, 40, Y1).
+    send(F, create_node, 40, Y1, Kind).
 
 new_abstract(F) :->
     "Go to the abstract; if there is none, add it above all the others"::
@@ -2491,10 +2532,13 @@ new_node_at(F, Pos:point) :->
     from_px(PX, X), from_px(PY, Y),
     send(F, create_node, X, Y).
 
-create_node(F, X:int, Y:int) :->
+create_node(F, X:int, Y:int, Kind0:[name]) :->
+    (   Kind0 == @default -> Kind = text ; Kind = Kind0 ),
+    ( Kind == equation -> Title = "New equation" ; Title = "New idea" ),
     send(F, commit),
-    session_do(add(text, "New idea", X-Y), ok(Id)),
+    session_do(add(Kind, Title, X-Y), ok(Id)),
     send(F, show_only, node(Id)),
+    ( Kind == text -> true ; send(F, report_kind, Id) ),
     get(F, title_item, TI),
     send(F, keyboard_focus, TI?window),
     send(TI?window, keyboard_focus, TI),
@@ -2764,6 +2808,10 @@ IDEAS
                        in \ref is on the right of the header, and in the node.
                        It follows the title until a text refers to it, then it
                        stays
+  Equation             the text is only the formula, without $$. It gets a
+                       number, and a label as above, for \eqref. The title is
+                       not printed. More lines: \\ between them, & to align.
+                       A text with its own $$ $$ or environment stays as it is
   Delete               select it in the graph, then Canc
   Move the view        drag an empty area of the graph
   Zoom                 Ctrl and the mouse wheel. The wheel alone scrolls, and
@@ -2778,7 +2826,8 @@ ARROWS
   Label                double-click the arrow
   "ref"                drawn by itself when a text has \ref{x} and another one
                        \label{x}. It does not affect the order. An arrow drawn
-                       to a figure or a table also writes the \ref
+                       to a figure, a table or an equation also writes the
+                       \ref or \eqref
 
 ARTICLE
   Title and authors... in the File menu, also for the journal template. What you
@@ -2802,7 +2851,8 @@ TEXT (LaTeX)
   \                    suggests commands
   \cite{               suggests references, from the .bib file chosen with
                        File > Bibliography...
-  \ref{                suggests sections, figures, tables and other labels
+  \ref{                suggests sections, figures, tables, equations and
+                       other labels
   \ on selected text   the command chosen goes around it. Ctrl+B is bold,
                        Ctrl+E is emphasis
   Ctrl+F               finds and replaces in all titles and texts; F3 goes to
@@ -2826,6 +2876,7 @@ kind_name(subsection, 'Subsection').
 kind_name(text,       'Text').
 kind_name(figure,     'Figure').
 kind_name(table,      'Table').
+kind_name(equation,   'Equation').
 
 other_style(solid, dotted).
 other_style(dotted, solid).

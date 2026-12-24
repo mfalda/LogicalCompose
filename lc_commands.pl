@@ -45,6 +45,7 @@ command(edit,   reread_selected,     'Transition read again',     'Ctrl+R').
 command(edit,   reread_all,          'All transitions read again', -).
 command(insert, new_node,            'New idea',                  'Ctrl+I').
 command(insert, new_abstract,        'Abstract',                  -).
+command(insert, new_equation,        'Equation',                  -).
 command(insert, -,                   -,                           -).
 command(insert, bold,                'Bold',                      'Ctrl+B').
 command(insert, emphasis,            'Emphasis',                  'Ctrl+E').

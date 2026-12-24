@@ -7,6 +7,7 @@
 :- use_module(library(process)).
 :- use_module(lc_model).
 :- use_module(lc_latex).
+:- use_module(lc_refs).
 :- use_module(lc_session).
 :- use_module(lc_layout).
 :- use_module(lc_bib).
@@ -256,6 +257,43 @@ pdf_bad(_, F) :-
     linked(D0), update_node(D0, 3, text, "C", "One line.\n\\nosuchcommand", D),
     export_tex(D, F), compile_tex(F, R),
     assertion(R = failed(3, _)).
+
+% Text of an equation, what must be in the LaTeX, what must not
+equation("x = 1", "\\begin{equation}\\label{eq:e}\nx = 1\n\\end{equation}", "aligned").
+equation("x = 1\n\n+ 2\n", "\nx = 1\n+ 2\n", "\n\n").
+equation("a &= 1 \\\\\nb &= 2", "\\begin{aligned}", "$").
+equation("f = \\begin{array}{ll} 1 & 2 \\\\ 3 & 4 \\end{array}", "\\begin{equation}", "aligned").
+equation("\\sum_{\\substack{i \\\\ j}} x \\& y % & \\\\", "\\begin{equation}", "aligned").
+equation("x \\label{eq:mine}", "\\begin{equation}\nx", "eq:e}").
+equation("$$x$$", "$$x$$", "equation}").
+equation("\\[x\\]", "\\[x\\]", "equation}").
+equation("\\begin{align*} x &= 1 \\\\ y &= 2 \\end{align*}", "align*", "equation}").
+
+equation_doc(Text, D) :-
+    empty_doc(D0), add_node(D0, text, "T", 0-0, D1, 1), add_node(D1, equation, "E", 0-90, D2, 2),
+    update_node(D2, 1, text, "T", "Before", D3), update_node(D3, 2, equation, "E", Text, D4),
+    set_label(D4, 2, "eq:e", D).
+
+test(equation, [forall(equation(Text, Yes, No))]) :-
+    equation_doc(Text, D), node_latex(D, 2, S),
+    assertion(sub_string(S, _, _, _, Yes)), assertion(\+ sub_string(S, _, _, _, No)).
+test(equation_in_paragraph) :-              % no empty line before it
+    equation_doc("x", D), doc_body(D, S),
+    assertion(sub_string(S, _, _, _, "Before\n% [node 2] E\n\\begin{equation}")).
+test(equation_ref) :-
+    equation_doc("x", D), missing_ref(D, 1-2, 1, 2, [T]),
+    add_ref(D, 1, 2, T, Ts, _), assertion(Ts == [1-"Before \\eqref{eq:e}"]).
+test(equation_own_label) :-
+    equation_doc("x \\label{eq:mine}", D), node_name(D, 2, N), assertion(N == "eq:mine").
+test(equations_compile) :- in_dir(equations_pdf).
+equations_pdf(_, F) :-
+    empty_doc(D0),
+    findall(T, equation(T, _, _), Ts),
+    foldl([T, A0, A]>>( add_node(A0, equation, "E", 0-0, A1, I), J is I*90,
+                        update_node(A1, I, equation, "E", T, A2), move_node(A2, I, 0-J, ok(A3)),
+                        relabel(A3, I, A) ), Ts, D0, D),
+    export_tex(D, F), compile_tex(F, R), !,
+    assertion(R = ok(_)).
 
 :- end_tests(latex).
 

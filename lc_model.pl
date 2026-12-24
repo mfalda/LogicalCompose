@@ -2,13 +2,13 @@
 
     A document is doc(Nodes, Arrows, Labels):
       Nodes = list of node(Id, Kind, Title, Text, X, Y)
-              Kind: abstract | section | subsection | text | figure | table;
-              Y grows downwards
+              Kind: abstract | section | subsection | text | figure | table |
+              equation; Y grows downwards
       Arrows = ordered set of arrow(A, B, Style, Label), at most one for each
               A, B and Style. Label is a string, "" if there is none.
               solid: "A comes before B"; dotted: a relation, no constraint
       Labels = ordered set of Id-Label, at most one for each node: the \label
-              of a figure or a table, a string. A node that was one before
+              of a figure, a table, an equation or a section, a string. A node that was one before
               may keep its own, in case it becomes one again
       The solid arrows, as pairs A-B, are called edges below.
 
@@ -142,7 +142,7 @@ under(_, _, _, []).
 inside(text, abstract).
 inside(subsection, section).
 inside(Kind, Section) :-
-    memberchk(Kind, [text, figure, table]),
+    memberchk(Kind, [text, figure, table, equation]),
     memberchk(Section, [section, subsection]).
 
 kind(Doc, Id, Kind) :-
@@ -406,7 +406,7 @@ valid_doc(Doc) :-
 
 valid_node(node(I, K, T, S, X, Y)) :-
     integer(I), I > 0,
-    memberchk(K, [abstract, section, subsection, text, figure, table]),
+    memberchk(K, [abstract, section, subsection, text, figure, table, equation]),
     string(T), string(S), integer(X), integer(Y).
 
 %!  save_doc(+File, +Doc)
@@ -425,9 +425,9 @@ save_doc(File, Doc, Settings) :-
     atom_concat(File, '.tmp', Tmp),
     setup_call_cleanup(
         open(Tmp, write, Out, [encoding(utf8)]),
-        ( format(Out, '% LogicalCompose 4~n', []),
+        ( format(Out, '% LogicalCompose 5~n', []),
           format(Out, '% node(Id, Kind, Title), position(Id, X, Y), text(Id, LaTeX)~n', []),
-          format(Out, '% label(Id, Label): the \\label of a figure, a table or a section~n', []),
+          format(Out, '% label(Id, Label): the \\label of a figure, a table, an equation or a section~n', []),
           format(Out, '% arrow(From, To, Style, Label): a solid arrow means "From comes before To"~n~n', []),
           forall(member(Fact, Facts),
                  write_term(Out, Fact, [quoted(true), spacing(next_argument),
