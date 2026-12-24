@@ -55,6 +55,10 @@ open_window(F) :-
 :- pce_global(@lc_link, new(link(link, link, line(0,0,0,0,second)))).
 :- pce_global(@lc_move, new(lc_move_gesture)).
 :- pce_global(@lc_connect, new(lc_connect_gesture)).
+:- pce_global(@lc_node_double_click,
+              new(click_gesture(left, '', double,
+                                message(@receiver?frame, go_to_box,
+                                        @receiver?ident)))).
 :- pce_global(@lc_ref_link, new(link(reference, reference, line(0,0,0,0,second)))).
 :- pce_global(@lc_ref_click,
               new(click_gesture(left, '', single,
@@ -171,7 +175,9 @@ selected(N, Val:bool) :->
     ).
 
 event(N, Ev:event) :->
-    (   send(@lc_move, event, Ev)
+    (   send(@lc_node_double_click, event, Ev)
+    ->  true
+    ;   send(@lc_move, event, Ev)
     ->  true
     ;   send(@lc_connect, event, Ev)
     ->  true
@@ -1590,7 +1596,41 @@ event(P, Ev:event) :->
 stack(P) :->
     "One box below the other"::
     get(P, boxes, Boxes),
-    foldl(stack_box, Boxes, 8, _).
+    foldl(stack_box, Boxes, 8, _),
+    send(P, make_room).
+
+make_room(P) :->
+    "Empty space at the end, so that the last box can scroll to the top"::
+    (   get(P, member, room, R)
+    ->  true
+    ;   send(P, display, new(R, box(1, 1))),
+        send(R, name, room),
+        send(R, pen, 0)
+    ),
+    get(P, boxes, Boxes),
+    (   last(Boxes, B)
+    ->  get(B, y, BY), get(P?visible, height, VH),
+        Y is max(0, BY-9+VH)                % 8 above the box, 1 for itself
+    ;   Y = 0
+    ),
+    send(R, position, point(0, Y)).
+
+show_box(P, Id:int, Where:{near,top}) :->
+    "Scroll to a box: to the top, or only as much as it takes to see it"::
+    send(P, make_room),                     % the window may have a new size
+    get(P, box, Id, B),
+    get(B, y, BY), get(B, height, H),
+    get(P?visible, x, X), get(P?visible, y, VY), get(P?visible, height, VH),
+    Top is BY-8, Bottom is BY+H+8,
+    (   ( Where == top ; Top < VY ; Bottom-Top > VH )
+    ->  Y = Top
+    ;   Y is max(VY, Bottom-VH)
+    ),
+    (   Y =:= VY
+    ->  true
+    ;   send(P, close_suggestions),
+        send(P, scroll_to, point(X, Y))
+    ).
 
 retitle(P, Doc:prolog, Id:int) :->
     doc_node(Doc, Id, node(_, _, T, _, _, _)),
@@ -1892,6 +1932,19 @@ box_clicked(F, Id:int) :->
     ;   send(F, select, node(Id))
     ).
 
+go_to_box(F, Id:int) :->
+    "Double-click on a node: its text box goes to the top, ready to write"::
+    send(F, select, node(Id)),
+    get(F, texts, Texts),
+    send(Texts, show_box, Id, top),
+    (   get(Texts, mode, edit)
+    ->  get(Texts, box, Id, B),
+        send(F, keyboard_focus, Texts),
+        get(B, member, body, E),
+        send(Texts, keyboard_focus, E)
+    ;   true
+    ).
+
 select_none(F) :->
     send(F, select, none).
 
@@ -1940,10 +1993,12 @@ node_dropped(F, N:lc_node) :->
     doc_node(Doc, Id, node(Id, _, _, _, X0, Y0)),
     !,
     (   X-Y == X0-Y0
-    ->  send(F, select, node(Id))
+    ->  send(F, select, node(Id)),
+        send(F?texts, show_box, Id, near)
     ;   doc_order(Doc, Before),
         session_do(move(Id, X-Y), Result),
         send(F, show_only, node(Id)),          % if refused, it goes back
+        send(F?texts, show_box, Id, near),
         (   Result == ok
         ->  session_doc(New),
             (   doc_order(New, Before)
@@ -2178,6 +2233,7 @@ change_arrow(F, Arrow:prolog, Style:name, Label:prolog) :->
 guide({|string||
 IDEAS
   New idea             double-click the graph
+  Find its text        double-click its node
   Change the order     drag a node up or down, or a text box by its header
   Change the title     double-click the header of its text box
   Change the kind      right-click its node, or the header of its text box
