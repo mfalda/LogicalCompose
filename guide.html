@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<!-- The Quick guide (F1). In each table: what to do or type, and how or what
+     happens. The program adds the table of shortcuts at the end, from
+     lc_commands.pl. It shows this file with the HTML of XPCE, which has no
+     style sheets. -->
+<html>
+<head><title>LogicalCompose - Quick guide</title></head>
+<body>
+<h1>Quick guide</h1>
+<p>Each idea is a node of the graph and a text box on the right. The height of
+the nodes is the order of the article; the arrows say what must come before
+what.</p>
+<p><a href="#ideas">Ideas</a> | <a href="#arrows">Arrows</a> |
+<a href="#text">Text</a> | <a href="#article">Article</a> |
+<a href="#marks">Colours and problems</a> |
+<a href="#shortcuts">Shortcuts</a></p>
+
+<h2><a name="ideas">Ideas</a></h2>
+<table>
+<tr><th>New idea</th><td>Double-click the graph.</td></tr>
+<tr><th>Find its text</th><td>Double-click its node.</td></tr>
+<tr><th>Change the order</th><td>Drag a node up or down, or a text box by its
+header. A section takes its sub-sections and texts along; with Shift, a node
+moves alone in the graph.</td></tr>
+<tr><th>Change the title</th><td>Double-click the header of its text
+box.</td></tr>
+<tr><th>Change the kind</th><td>Right-click its node, or the header of its text
+box.</td></tr>
+<tr><th>Delete</th><td>Select it in the graph, then press Canc.</td></tr>
+<tr><th>Tidy the graph</th><td><i>View &gt; Auto layout</i> puts sections,
+sub-sections, texts and figures in columns. The order stays as it is.</td></tr>
+<tr><th>Move the view</th><td>Drag an empty area of the graph.</td></tr>
+<tr><th>Zoom</th><td>Ctrl and the mouse wheel. The wheel alone scrolls, and with
+Shift it scrolls sideways.</td></tr>
+</table>
+
+<h3>Special kinds</h3>
+<table>
+<tr><th>Abstract</th><td>A heading without a number. The texts below it, up to
+the next heading, belong to it.</td></tr>
+<tr><th>Figure, Table</th><td>The title is the caption, the text only the
+content, for example <tt>\includegraphics</tt> or a <tt>tabular</tt>. The label
+to use in <tt>\ref</tt> is on the right of the header, and in the node. It
+follows the title until a text refers to it, then it stays.</td></tr>
+<tr><th>Equation</th><td>The text is only the formula, without <tt>$$</tt>. It
+gets a number, and a label as above, for <tt>\eqref</tt>. The title is not
+printed. For more lines, put <tt>\\</tt> between them and <tt>&amp;</tt> to
+align. A text with its own <tt>$$ $$</tt> or environment stays as it
+is.</td></tr>
+</table>
+
+<h2><a name="arrows">Arrows</a></h2>
+<table>
+<tr><th>New arrow</th><td>Drag from one node to another with the right
+button.</td></tr>
+<tr><th>Solid</th><td>"Comes before": the order always respects it.</td></tr>
+<tr><th>Dotted</th><td>Any other relation; it does not affect the
+order.</td></tr>
+<tr><th>Change the style</th><td>The <i>Arrow: ...</i> button. With no arrow
+selected, it sets the style of the next ones.</td></tr>
+<tr><th>Label</th><td>Double-click the arrow.</td></tr>
+<tr><th>"ref"</th><td>Drawn by itself when a text has <tt>\ref{x}</tt> and
+another one <tt>\label{x}</tt>. It does not affect the order. An arrow drawn to
+a figure, a table or an equation also writes the <tt>\ref</tt> or
+<tt>\eqref</tt>.</td></tr>
+</table>
+
+<h2><a name="text">Text (LaTeX)</a></h2>
+<table>
+<tr><th><tt>\</tt></th><td>Suggests commands. With some text selected, the
+command goes around it.</td></tr>
+<tr><th><tt>\cite{</tt></th><td>Suggests references, from the .bib file chosen
+with <i>File &gt; Bibliography...</i></td></tr>
+<tr><th><tt>\ref{</tt></th><td>Suggests sections, figures, tables, equations and
+other labels.</td></tr>
+<tr><th>In these lists</th><td>Arrow keys, then Return, Tab or a click. Escape
+closes. Ctrl+Space opens the list again, also inside an existing
+<tt>\cite{}</tt> or <tt>\ref{}</tt>.</td></tr>
+<tr><th>Colours</th><td>Commands, braces, formulas and comments have a colour
+each.</td></tr>
+<tr><th>Find and replace</th><td>Ctrl+F, in all titles and texts. F3 goes to the
+next place.</td></tr>
+<tr><th>See it rendered</th><td>The <i>Text: ...</i> button switches between edit
+and view.</td></tr>
+</table>
+
+<h2><a name="article">Article</a></h2>
+<table>
+<tr><th>Title, authors</th><td><i>File &gt; Title and authors...</i>, also for
+the journal template. What you set there wins over the preamble file, which the
+program never changes; what you leave empty is taken from it.</td></tr>
+<tr><th>Settings</th><td>Commands, arrow labels, colours and other settings are
+in <tt>logicalcompose.ini</tt>, next to the program.</td></tr>
+</table>
+
+<h2><a name="marks">Colours and problems</a></h2>
+<table>
+<tr><th><font color="#c030c0">Magenta</font></th><td>This text now follows
+something else: read again how it connects. Then press Ctrl+R, or right-click
+its header. The colour also goes away if the old neighbour comes back.</td></tr>
+<tr><th><font color="#d97000">Orange</font></th><td>A warning about this
+text.</td></tr>
+<tr><th><font color="#d02020">Red</font></th><td>An error in this
+text.</td></tr>
+<tr><th>The list below</th><td>All the errors and warnings: references and
+citations while you write, and what LaTeX says when you create the PDF. Click
+one to go to its text. F4 shows or hides the list. Once you change a text,
+LaTeX's messages about it go away until the next PDF.</td></tr>
+</table>
+</body>
+</html>

@@ -15,7 +15,7 @@
 :- use_module(library(pairs)).
 :- use_module(library(ordsets)).
 :- use_module(library(broadcast)).
-:- use_module(library(strings)).
+:- use_module(library(doc/load)).
 :- use_module(lc_model).
 :- use_module(lc_session).
 :- use_module(lc_latex).
@@ -29,6 +29,7 @@
 :- use_module(lc_problems).
 :- use_module(lc_turtle).
 :- use_module(lc_commands).
+:- use_module(lc_guide).
 :- use_module(lc_render).
 :- use_module(lc_refs).
 :- use_module(lc_article).
@@ -2650,14 +2651,19 @@ refused(F, Result:prolog) :->
          'Move cancelled: "%s" must come before "%s"', TA, TB).
 
 show_help(F) :->
-    guide(Guide),
-    shortcuts_text(Shortcuts),
+    panel_size(700, 640, Size),
+    Size = size(W, _),
+    px(150, KeyWidth), px(60, Margins),
+    TableWidth is W-Margins,
+    guide_html(TableWidth, KeyWidth, HTML),
     new(H, frame('LogicalCompose - Quick guide')),
-    send(H, append, new(V, view(size := size(76, 34)))),
-    send(V, font, fixed),
-    format(string(Text), "~w~nSHORTCUTS~n~n~w~n", [Guide, Shortcuts]),
-    send(V, contents, Text),
-    send(V, editable, @off),
+    send(H, append, new(V, doc_window)),
+    send(V, size, Size),
+    send(V, background, white),
+    send(V?parbox, alignment, left),
+    new(Mode, doc_mode),
+    send(Mode, alignment, left),
+    send(V, show, HTML, Mode),
     send(H, transient_for, F),
     send(H, open).
 
@@ -2839,80 +2845,6 @@ change_arrow(F, Arrow:prolog, Style:name, Label:prolog) :->
                  'The arrow stays %s: there is already a %s one here', Style0, Style)
         )
     ).
-
-guide({|string||
-IDEAS
-  New idea             double-click the graph
-  Find its text        double-click its node
-  Change the order     drag a node up or down, or a text box by its header.
-                       A section takes its sub-sections and texts along; with
-                       Shift, a node moves alone in the graph
-  Change the title     double-click the header of its text box
-  Change the kind      right-click its node, or the header of its text box
-  Abstract             a heading without a number. The texts below it, up to
-                       the next heading, belong to it
-  Figure, Table        the title is the caption, the text only the content, for
-                       example \includegraphics or a tabular. The label to use
-                       in \ref is on the right of the header, and in the node.
-                       It follows the title until a text refers to it, then it
-                       stays
-  Equation             the text is only the formula, without $$. It gets a
-                       number, and a label as above, for \eqref. The title is
-                       not printed. More lines: \\ between them, & to align.
-                       A text with its own $$ $$ or environment stays as it is
-  Delete               select it in the graph, then Canc
-  Move the view        drag an empty area of the graph
-  Zoom                 Ctrl and the mouse wheel. The wheel alone scrolls, and
-                       with Shift it scrolls sideways
-
-ARROWS
-  New arrow            drag from one node to another with the right button
-  Solid                "comes before": the order always respects it
-  Dotted               any other relation; it does not affect the order
-  Change the style     the "Arrow: ..." button. With no arrow selected, it
-                       sets the style of the next ones
-  Label                double-click the arrow
-  "ref"                drawn by itself when a text has \ref{x} and another one
-                       \label{x}. It does not affect the order. An arrow drawn
-                       to a figure, a table or an equation also writes the
-                       \ref or \eqref
-
-ARTICLE
-  Title and authors... in the File menu, also for the journal template. What you
-                       set there wins over the preamble file, which the program
-                       never changes; what you leave empty is taken from it
-
-PROBLEMS
-  The list along the bottom has all the errors and warnings: references and
-  citations while you write, and what LaTeX says when you create the PDF. Click
-  one to go to its text, which is reddish for an error and orange for a warning.
-  Its node in the graph has a thick border, red or orange.
-  Once you change that text, LaTeX's messages about it go away until the next
-  PDF. F4 shows or hides the list
-
-COLOURED TEXTS
-  A text that now follows something else gets another background, and its node a
-  thick border of a similar colour: read again how it connects. Then select it and press Ctrl+R, or right-click its header. The
-  colour also goes away if the old neighbour comes back
-
-TEXT (LaTeX)
-  \                    suggests commands
-  \cite{               suggests references, from the .bib file chosen with
-                       File > Bibliography...
-  \ref{                suggests sections, figures, tables, equations and
-                       other labels
-  \ on selected text   the command chosen goes around it. Ctrl+B is bold,
-                       Ctrl+E is emphasis
-  Ctrl+F               finds and replaces in all titles and texts; F3 goes to
-                       the next place
-  In all lists: arrow keys, then Return, Tab or a click; Escape closes
-  Ctrl+Space           opens the list again, also inside an existing \cite{}
-                       or \ref{}
-  See it rendered      the "Text: ..." button switches between edit and view
-
-Commands, arrow labels, colours and other settings are in
-logicalcompose.ini, next to the program.
-|}).
 
 target_label(label(L), L).
 target_label(unlabelled(figure, _, _), "a figure without a label").

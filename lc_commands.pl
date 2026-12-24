@@ -8,7 +8,7 @@
 :- module(lc_commands,
           [ fill_commands/2,        % +Frame, +Dialog
             shortcut_command/2,     % +Event, -Method
-            shortcuts_text/1        % -String
+            command/4               % ?Menu, ?Method, ?Label, ?Shortcut
           ]).
 :- use_module(library(pce)).
 :- use_module(library(toolbar)).
@@ -169,11 +169,3 @@ key(Key, Id, 1, Shift) :-
     atom_length(Letter, 1),
     char_code(Letter, C),
     (   char_type(Letter, digit) -> Id =:= C ; Id =:= C - 0'@ ).
-
-%!  shortcuts_text(-String)
-
-shortcuts_text(String) :-
-    findall(L, ( command(_, _, Label, Key), Key \== (-),
-                 format(atom(L), '  ~w~t~18|~w', [Key, Label]) ), Ls),
-    atomic_list_concat(Ls, '\n', A),
-    atom_string(A, String).
