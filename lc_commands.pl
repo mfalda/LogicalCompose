@@ -8,7 +8,8 @@
 :- module(lc_commands,
           [ fill_commands/2,        % +Frame, +Dialog
             shortcut_command/2,     % +Event, -Method
-            command/4               % ?Menu, ?Method, ?Label, ?Shortcut
+            command/4,              % ?Menu, ?Method, ?Label, ?Shortcut
+            show_state/3            % +ToolBar, +Method, +State
           ]).
 :- use_module(library(pce)).
 :- use_module(library(toolbar)).
@@ -88,7 +89,9 @@ command(help,   show_help,           'Quick guide',               'F1').
    pce_image_directory(Icons).
 
 %   tool(Method, Look, Explanation): Look is an image, from XPCE or from icons, or
-%   the texts that a button can show. The order is that of the menus.
+%   a list with the text to show, or state(S): the button shows a state, at the
+%   start S, with the image and the explanation in state/4. The order is that of
+%   the menus.
 
 tool(new_project,      'new.svg',            'New project (Ctrl+N)').
 tool(open_project,     'tool/open.svg',       'Open (Ctrl+O)').
@@ -99,18 +102,27 @@ tool(undo,             'tool/undo.svg',       'Undo (Ctrl+Z)').
 tool(redo,             'redo.svg',           'Redo what was undone (Ctrl+Y)').
 tool(delete_selection, 'tool/trashcan.svg',   'Delete the selected idea or arrow (Canc)').
 tool(find,             'find.svg',           'Find and replace (Ctrl+F)').
-tool(toggle_style,     ['Arrow: solid', 'Arrow: dotted'],
-     'Style of the selected arrow, or of the next ones (Ctrl+D)').
+tool(toggle_style,     state(solid),         '').
 tool(new_node,         'tool/pencil.svg',     'New idea (Ctrl+I)').
 tool(new_figure,       'figure.svg',         'New figure from an image file, or another image for the selected one').
 tool(new_table,        'table.svg',          'New table: its rows and columns, or its cells').
 tool(auto_layout,      'tool/distribute.svg', 'Auto layout (Ctrl+L)').
-tool(toggle_view,      ['Text: edit', 'Text: view'],
-     'Edit the text, or see it as LaTeX renders it (F7)').
+tool(toggle_view,      state(edit),          '').
 tool(show_in_pdf,      'show-pdf.svg',       'Show the selected idea in the PDF (Ctrl+J)').
 tool(toggle_problems,  'sign_alert.svg',      'Show or hide the errors and warnings (F4)').
 tool(toggle_arrows,    'arrows.svg',         'Show or hide the list of the arrows, with their reasons (Shift+F4)').
 tool(ask_ai,           ['AI'],               'Ask the AI about the selected idea (Ctrl+G)').
+
+%   state(Method, State, Image, Explanation)
+
+state(toggle_style, solid,  'arrow-solid.svg',
+      'Arrow, the selected one or the next ones: solid. Click for dotted (Ctrl+D)').
+state(toggle_style, dotted, 'arrow-dotted.svg',
+      'Arrow, the selected one or the next ones: dotted. Click for solid (Ctrl+D)').
+state(toggle_view,  edit,   'text-edit.svg',
+      'Texts: edit. Click to see them as LaTeX renders them (F7)').
+state(toggle_view,  view,   'text-view.svg',
+      'Texts: as LaTeX renders them. Click to edit them (F7)').
 
 %!  fill_commands(+Frame, +Dialog)
 
@@ -142,22 +154,36 @@ add_tool(F, TB, Menu-Method, Menu0-X0, Menu-X) :-
         X1 is LX+Gap
     ),
     tool(Method, Look, Text),
-    (   Look = [Label|Labels]
+    (   Look = [Label]
     ->  new(B, button(Method, message(F, Method))),
-        foldl(wider(B), [Label|Labels], 0, W),      % no jumps when it changes
         send(B, label, Label),
-        send(B, help_message, tag, Text)    % its own height, also after ->label
+        send(B, help_message, tag, Text),
+        get(B, width, W)                    % its own height
     ;   W = H,
-        new(B, tool_button(message(F, Method), image(Look), string(Text), @default, Method)),
+        (   Look = state(State) -> state(Method, State, Image, _) ; Image = Look ),
+        new(B, tool_button(message(F, Method), image(Image), string(Text), @default, Method)),
         send(B, size, size(W, H))
     ),
     send(TB, display, B, point(X1, 0)),
+    ( Look = state(State0) -> show_state(TB, Method, State0) ; true ),
     X is X1+W+2.
 
-wider(B, Label, W0, W) :-
-    send(B, label, Label),
-    get(B, width, W1),
-    W is max(W0, W1).
+%!  show_state(+ToolBar, +Method, +State)
+%   Image and explanation of a button that shows a state
+
+show_state(TB, Method, State) :-
+    get(TB, member, Method, B),
+    (   get(B, attribute, state, State)
+    ->  true
+    ;   state(Method, State, File, Text),
+        get(B, size, size(W, H)),
+        get(B, class_variable_value, size, Size),
+        get(image(File), scale, Size, Image),
+        send(B, label, Image),
+        send(B, size, size(W, H)),
+        send(B, help_message, tag, Text),
+        send(B, attribute, state, State)
+    ).
 
 fill_menu(F, Menu, P) :-
     forall(command(Menu, Method, Label, Key),

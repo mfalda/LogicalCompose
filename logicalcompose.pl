@@ -2861,7 +2861,7 @@ shortcut(F, Ev:event) :->
     shortcut_command(Ev, Method),
     send(F, Method).
 
-style_button(F, B:button)  :<- get(F, member, tools, D), get(D, member, tool_bar, TB), get(TB, member, toggle_style, B).
+tool_bar(F, TB:device)     :<- get(F, member, tools, D), get(D, member, tool_bar, TB).
 canvas(F, P:lc_canvas)     :<- get(F, member, canvas, P).
 texts(F, P:lc_text_panel)  :<- get(F, member, texts, P).
 ai_bar(F, D:lc_ai_bar)     :<- get(F, member, ai_bar, D).
@@ -3614,9 +3614,8 @@ show_selection(F) :->
     send(TI, active, Active),
     send(KM, active, Active),
     (   Sel = edge(_, Style) -> true ; get(F, arrow_style, Style) ),
-    get(F, style_button, SB),
-    atom_concat('Arrow: ', Style, SL),
-    send(SB, label, SL),
+    get(F, tool_bar, TB),
+    show_state(TB, toggle_style, Style),
     get(F, texts, Texts),
     send(Texts, mark, Sel).
 
@@ -3660,7 +3659,7 @@ select_none(F) :->
 select_edge(F, A:int, B:int, Style:name) :->
     send(F, select, edge(A-B, Style)),
     send(F, report, status,
-         'Arrow selected. Double-click: label and reason. "Arrow: ..." changes its style').
+         'Arrow selected. Double-click: label and reason. Ctrl+D: solid or dotted').
 
 %   --- actions ---
 
@@ -4071,11 +4070,8 @@ toggle_view(F) :->
     (   get(Texts, mode, edit) -> Mode = view ; Mode = edit ),
     send(Texts, mode, Mode),
     send(F, show_selection),
-    get(F, member, tools, D),
-    get(D, member, tool_bar, TB),
-    get(TB, member, toggle_view, B),
-    atom_concat('Text: ', Mode, Label),
-    send(B, label, Label),
+    get(F, tool_bar, TB),
+    show_state(TB, toggle_view, Mode),
     (   Mode == edit -> send(F, report, status, '') ; true ).
 
 toggle_style(F) :->
