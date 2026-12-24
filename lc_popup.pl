@@ -12,7 +12,7 @@
 
 variable(editor,  editor, get, "Where the choice goes").
 variable(choices, prolog, get, "List of choice(Label, Insert, Back)").
-variable(current, int := 1, get, "Highlighted line, from 1").
+variable(current, int := 1, get, "Highlighted line, from 1; 0 if none").
 
 initialise(L, E:editor, Choices:prolog, Columns:int) :->
     length(Choices, N),
@@ -53,6 +53,11 @@ go(L, Step:int) :->
     get(L, member, I, Item),
     send(L, selection, Item),
     send(L, normalise, Item).
+
+unmark(L) :->
+    "Highlight nothing until an arrow key is pressed"::
+    send(L, slot, current, 0),
+    send(L, selection, @nil).
 
 clicked(L, I:int) :->
     "Choose once the click has been handled: choosing destroys the list"::

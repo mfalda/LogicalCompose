@@ -21,12 +21,12 @@
 %   nothing, so only the real arrows attract nodes sideways.
 
 layout_positions(Doc, Sizes, Positions) :-
-    Doc = doc(_, Es),
+    Doc = doc(_, Arrows0),
     doc_order(Doc, Ids),
     (   Ids == []
     ->  Positions = []
     ;   maplist(gv_node(Sizes), Ids, Nodes),
-        maplist(gv_edge, Es, Arrows),
+        maplist(gv_edge, Arrows0, Arrows),
         findall(edge(A, B, [style=invis, weight=0]), nextto(A, B, Ids), Rows),
         append(Arrows, Rows, Edges),
         graphviz_layout(graph([nodesep=0.5, ranksep=0.4], Nodes, Edges),
@@ -37,7 +37,8 @@ layout_positions(Doc, Sizes, Positions) :-
 gv_node(Sizes, Id, node(Id, Size, [])) :-
     memberchk(Id-Size, Sizes).
 
-gv_edge(A-B, edge(A, B, [])).
+gv_edge(arrow(A, B, solid, _), edge(A, B, [])).
+gv_edge(arrow(A, B, dotted, _), edge(A, B, [constraint=false])).
 
 corner(Sizes, node(Id, point(CX, CY)), Id-(X-Y)) :-
     memberchk(Id-size(W, H), Sizes),

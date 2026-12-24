@@ -120,14 +120,14 @@ gui_test(delete_key_deletes_node, F) :-
     order(O), O == [1,3,4,5,6].
 
 gui_test(delete_key_deletes_arrow, F) :-
-    get(F, canvas, C), get(C, arrow, 1, 3, A),
+    get(F, canvas, C), get(C, arrow, 1, 3, solid, A),
     get(A, start, S), get(A, end, E),
     get(S, x, X1), get(S, y, Y1), get(E, x, X2), get(E, y, Y2),
     X is (X1+X2)//2, Y is (Y1+Y2)//2,
     get(C, node, 1, N), at(C, N, 0, 0, NX-NY), get(N?position, x, PX), get(N?position, y, PY),
     FX is NX-PX+X, FY is NY-PY+Y,
     click(F, FX-FY), key(F, delete),
-    session_doc(doc(Ns, Es)), length(Ns, 6), \+ memberchk(1-3, Es), length(Es, 5).
+    session_doc(D), D = doc(Ns, _), doc_edges(D, Es), length(Ns, 6), \+ memberchk(1-3, Es), length(Es, 5).
 
 gui_test(delete_key_in_title_keeps_node, F) :-
     at_node(F, 2, P), click(F, P),
@@ -149,7 +149,7 @@ gui_test(drag_node_refused, F) :-         % 3 above 1: 1 must come first
 
 gui_test(right_drag_connects, F) :-
     at_node(F, 2, P), at_node(F, 5, Q),
-    drag(F, P, Q, right, 0.05), session_doc(doc(_, Es)), memberchk(2-5, Es).
+    drag(F, P, Q, right, 0.05), session_doc(D), doc_edges(D, Es), memberchk(2-5, Es).
 
 gui_test(drag_box_reorders, F) :-         % section 3 above 2: takes 4 along
     at_box(F, 3, X-Y), at_box(F, 2, _-Y2), Y1 is Y2-20,

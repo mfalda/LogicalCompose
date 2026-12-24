@@ -87,7 +87,7 @@ test(contents_forbidden, R == constraint(2-5)) :-   % the constraint is on a tex
     sections(D0), add_edge(D0, 2-5, ok(D)), move_in_order(D, 4, 1, R).
 test(random_boxes) :-
     set_random(seed(20261224)),
-    findall(R, ( between(1, 300, _), random_doc(12, 12, D), D = doc(_, Es),
+    findall(R, ( between(1, 300, _), random_doc(12, 12, D), doc_edges(D, Es),
                  random_between(1, 12, Id), random_between(0, 12, B0),
                  ( B0 =:= 0 -> B = end ; B = B0 ),
                  move_in_order(D, Id, B, R0),
@@ -107,7 +107,7 @@ test(random_boxes) :-
 test(random_moves) :-
     set_random(seed(20261224)),
     forall(between(1, 300, _),
-           ( random_doc(12, 25, D), D = doc(Ns, Es),
+           ( random_doc(12, 25, D), D = doc(Ns, _), doc_edges(D, Es),
              assertion(valid_doc(D)),
              doc_order(D, O),
              assertion(respects(O, Es)),
@@ -124,7 +124,7 @@ test(random_moves) :-
 % the "random_moves" test would prove nothing.
 test(null_control) :-
     set_random(seed(20261224)),
-    findall(x, ( between(1, 300, _), random_doc(12, 25, doc(_, Es)),
+    findall(x, ( between(1, 300, _), random_doc(12, 25, D), doc_edges(D, Es),
                  numlist(1, 12, L), random_permutation(L, P),
                  respects(P, Es) ), Xs),
     length(Xs, Lucky),

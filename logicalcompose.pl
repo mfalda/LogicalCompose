@@ -49,11 +49,19 @@ open_window(F) :-
 :- pce_global(@lc_link, new(link(link, link, line(0,0,0,0,second)))).
 :- pce_global(@lc_move, new(lc_move_gesture)).
 :- pce_global(@lc_connect, new(lc_connect_gesture)).
+:- pce_global(@lc_relation, new(link(relation, relation, line(0,0,0,0,second)))).
 :- pce_global(@lc_arrow_click,
               new(click_gesture(left, '', single,
                                 message(@receiver?frame, select_edge,
                                         @receiver?from?ident,
-                                        @receiver?to?ident)))).
+                                        @receiver?to?ident,
+                                        @receiver?style)))).
+:- pce_global(@lc_arrow_double_click,
+              new(click_gesture(left, '', double,
+                                message(@receiver?frame, edit_label,
+                                        @receiver?from?ident,
+                                        @receiver?to?ident,
+                                        @receiver?style)))).
 
 node_colour(Kind, Colour) :-
     config(colours, Kind, Colour).
@@ -97,6 +105,11 @@ handle(w/2, 0,   link, top).
 handle(w/2, h,   link, bottom).
 handle(0,   h/2, link, left).
 handle(w,   h/2, link, right).
+%   Dotted arrows start elsewhere: two ideas may have an arrow of each style
+handle(w*3/4, 0,     relation, top).
+handle(w*3/4, h,     relation, bottom).
+handle(0,     h*3/4, relation, left).
+handle(w,     h*3/4, relation, right).
 
 initialise(N, Id:int, Kind:name, Title:string, Rank:int) :->
     send_super(N, initialise),
@@ -220,6 +233,14 @@ terminate(G, Ev:event) :->
 
 :- pce_begin_class(lc_connect_gesture, connect_gesture, "Right button: new arrow").
 
+initiate(G, Ev:event) :->
+    "Draw the line in the style that the arrow will have"::
+    get(Ev?receiver?frame, arrow_style, Style),
+    style_link(Style, Link, Texture),
+    send(G, link, Link),
+    send_super(G, initiate, Ev),
+    send(G?line, texture, Texture).
+
 initialise(G) :->
     send_super(G, initialise, right, '', @lc_link).
 
@@ -230,12 +251,28 @@ connect(_G, From:graphical, To:graphical, _L:link, _FH:[name], _TH:[name]) :->
 
 :- pce_end_class(lc_connect_gesture).
 
+style_link(solid,  @lc_link,     none).
+style_link(dotted, @lc_relation, dotted).
 
-:- pce_begin_class(lc_arrow, connection, "Precedence between two ideas").
 
-initialise(C, From:lc_node, To:lc_node) :->
-    send_super(C, initialise, From, To, @lc_link),
+:- pce_begin_class(lc_arrow, connection, "Solid: precedence; dotted: other relation").
+
+variable(style, {solid,dotted}, get, "Style in the document").
+
+initialise(C, From:lc_node, To:lc_node, Style:{solid,dotted}) :->
+    style_link(Style, Link, Texture),
+    send_super(C, initialise, From, To, Link),
+    send(C, slot, style, Style),
+    send(C, texture, Texture),
     send(C, arrows, second).
+
+show_label(C, Label:string) :->
+    "A text that stays at the middle of the arrow"::
+    get(C, device, P),
+    new(T, lc_arrow_label(C, Label)),
+    send(T, background, P?background),
+    send(P, display, T),
+    new(_, constraint(C, T, identity(center))).
 
 highlight(C, Colour:name) :->
     send(C, colour, Colour),
@@ -244,10 +281,138 @@ highlight(C, Colour:name) :->
 event(C, Ev:event) :->
     (   send(@lc_arrow_click, event, Ev)
     ->  true
+    ;   send(@lc_arrow_double_click, event, Ev)
+    ->  true
     ;   send_super(C, event, Ev)
     ).
 
 :- pce_end_class(lc_arrow).
+
+
+:- pce_begin_class(lc_arrow_label, text, "Label of an arrow; a click acts on the arrow").
+
+variable(arrow, lc_arrow, get, "Arrow it belongs to").
+
+initialise(T, C:lc_arrow, Label:string) :->
+    send_super(T, initialise, Label),
+    send(T, slot, arrow, C),
+    send(T, colour, '#444444').
+
+from(T, N:lc_node) :<- get(T?arrow, from, N).
+to(T, N:lc_node)   :<- get(T?arrow, to, N).
+style(T, S:name)   :<- get(T?arrow, style, S).
+
+event(T, Ev:event) :->
+    (   send(@lc_arrow_click, event, Ev)
+    ->  true
+    ;   send(@lc_arrow_double_click, event, Ev)
+    ->  true
+    ;   send_super(T, event, Ev)
+    ).
+
+:- pce_end_class(lc_arrow_label).
+
+
+%   The label of an arrow while it is being written. The list only helps:
+%   Return takes what was typed, unless a line was chosen with the arrows.
+%   Closing it redraws the graph, so it is always done after the event.
+
+:- pce_begin_class(lc_label_editor, editor, "Write the label of an arrow").
+
+variable(arrow, prolog, get, "a(From, To, Style)").
+variable(done,  bool := @off, get, "Label already taken, or cancelled").
+
+initialise(E, Arrow:prolog, Label:string) :->
+    send_super(E, initialise, @default, 28, 1),
+    send(E, slot, arrow, Arrow),
+    send(E?scroll_bar, displayed, @off),
+    send(E, contents, Label),
+    send(E, caret, @default).
+
+typed(E, Id:'event|event_id') :->
+    (   popup_key(Id, Action)
+    ->  (   Action == close
+        ->  send(E, finish, @default)
+        ;   Action == choose
+        ->  (   get(E, suggestions, L), get(L, current, I), I > 0
+            ->  send(L, choose)
+            ;   get(E, contents, S),
+                send(E, finish, S)
+            )
+        ;   get(E, suggestions, L),
+            popup_step(Action, Step),
+            send(L, go, Step)
+        ->  true
+        ;   true
+        )
+    ;   send_super(E, typed, Id),
+        send(E, suggest)
+    ).
+
+event(E, Ev:event) :->
+    "Leaving the field takes the label"::
+    (   send(Ev, is_a, deactivate_keyboard_focus),
+        get(E, contents, S)
+    ->  send(E, finish, S)
+    ;   true
+    ),
+    send_super(E, event, Ev).
+
+suggestions(E, L:lc_popup) :<-
+    get(E?window, member, suggestions, L).
+
+close_suggestions(E) :->
+    (   get(E, suggestions, L) -> send(L, destroy) ; true ).
+
+suggest(E) :->
+    "Labels from logicalcompose.ini that contain what was typed"::
+    send(E, close_suggestions),
+    get(E?contents, value, V),
+    text_to_string(V, Typed),
+    string_lower(Typed, Lower),
+    arrow_labels(Pairs),
+    findall(choice(Shown, L, 0),
+            ( member(L-Style, Pairs),
+              string_lower(L, LL),
+              once(sub_string(LL, _, _, _, Lower)),
+              format(string(Shown), "~w   (~w)", [L, Style]) ),
+            Choices),
+    (   Choices == []
+    ->  true
+    ;   new(P, lc_popup(E, Choices, 28)),
+        send(P, name, suggestions),
+        send(P, unmark),
+        get(E, area, A),
+        get(A, x, X), get(A, y, Y), get(A, height, H),
+        Y1 is Y+H,
+        send(E?window, display, P, point(X, Y1))
+    ).
+
+insert_choice(E, Choice:prolog) :->
+    Choice = choice(_, Label, _),
+    send(E, finish, Label).
+
+finish(E, Label:[char_array]) :->
+    "@default cancels"::
+    (   get(E, done, @on)
+    ->  true
+    ;   send(E, slot, done, @on),
+        get(E, arrow, Arrow),
+        get(E, frame, F),
+        (   Label == @default
+        ->  Text = cancelled
+        ;   get(Label, value, V), text_to_string(V, Text0),
+            split_string(Text0, "\n", " \t\r", Lines),
+            atomic_list_concat(Lines, ' ', Text1),
+            normalize_space(string(Text), Text1)
+        ),
+        in_pce_thread(label_written(F, Arrow, Text))
+    ).
+
+:- pce_end_class(lc_label_editor).
+
+label_written(F, Arrow, Text) :-
+    (   object(F) -> send(F, label_written, Arrow, Text) ; true ).
 
 
                 /*******************************
@@ -573,7 +738,7 @@ terminate(G, Ev:event) :->
 
 :- pce_begin_class(lc_canvas, picture, "Observer: the graph").
 
-variable(selection, prolog, get, "none, node(Id) or edge(A-B)").
+variable(selection, prolog, get, "none, node(Id) or edge(A-B, Style)").
 
 initialise(P) :->
     panel_size(620, 560, Size),
@@ -590,11 +755,19 @@ event(P, Ev:event) :->
     "The Delete key (Canc) deletes the selected node or arrow"::
     (   send(Ev, is_a, button),
         send(Ev, is_down)
-    ->  send(P?frame?texts, close_suggestions)
+    ->  send(P?frame?texts, close_suggestions),
+        (   get(P, member, label_editor, E),    % a click elsewhere takes the label
+            \+ send(Ev, inside, E),
+            \+ ( get(E, suggestions, L), send(Ev, inside, L) ),
+            get(E, contents, Label)
+        ->  send(E, finish, Label)
+        ;   true
+        )
     ;   true
     ),
     (   send(Ev, is_a, keyboard),
-        get(Ev, id, 'DEL')
+        get(Ev, id, 'DEL'),
+        \+ get(P, member, label_editor, _)
     ->  send(P?frame, delete_selection)
     ;   send_super(P, event, Ev)
     ).
@@ -611,7 +784,7 @@ node_sizes(P, Sizes:prolog) :<-
 
 draw(P, Doc:prolog) :->
     "Redraw everything from the document"::
-    Doc = doc(_, Es),
+    Doc = doc(_, As),
     get(P?visible, position, Pos),
     send(P, clear),
     doc_order(Doc, Ids),
@@ -620,10 +793,11 @@ draw(P, Doc:prolog) :->
              px(X0, X), px(Y0, Y),
              new(N, lc_node(Id, K, T, Rank)),
              send(P, display, N, point(X, Y)) )),
-    forall(member(A-B, Es),
+    forall(member(arrow(A, B, Style, Label), As),
            ( get(P, node, A, NA),
              get(P, node, B, NB),
-             send(P, display, new(C, lc_arrow(NA, NB))),
+             send(P, display, new(C, lc_arrow(NA, NB, Style))),
+             (   Label == "" -> true ; send(C, show_label, Label) ),
              send(C, hide) )),              % behind the nodes
     keep_scroll(P, Pos),
     send(P, mark_selection).
@@ -637,10 +811,26 @@ node(P, Id:int, N:lc_node) :<-
     get(P?graphicals, find,
         and(message(@arg1, instance_of, lc_node), @arg1?ident == Id), N).
 
-arrow(P, A:int, B:int, C:lc_arrow) :<-
+arrow(P, A:int, B:int, Style:name, C:lc_arrow) :<-
     get(P?graphicals, find,
         and(message(@arg1, instance_of, lc_arrow),
-            @arg1?from?ident == A, @arg1?to?ident == B), C).
+            @arg1?from?ident == A, @arg1?to?ident == B,
+            @arg1?style == Style), C).
+
+edit_label(P, A:int, B:int, Style:name) :->
+    "Open a field on the arrow, with its label"::
+    session_doc(doc(_, As)),
+    memberchk(arrow(A, B, Style, Label), As),
+    get(P, arrow, A, B, Style, C),
+    new(E, lc_label_editor(a(A, B, Style), Label)),
+    send(E, name, label_editor),
+    send(P, display, E),
+    send(E, center, C?center),
+    get(E, x, X),
+    (   X < 4 -> send(E, x, 4) ; true ),
+    send(P?frame, keyboard_focus, P),
+    send(P, keyboard_focus, E),
+    send(E, suggest).
 
 select(P, Sel:prolog) :->
     send(P, slot, selection, Sel),
@@ -651,7 +841,7 @@ mark_selection(P) :->
     get(P, selection, Sel),
     (   Sel = node(Id), get(P, node, Id, N)
     ->  send(N, selected, @on)
-    ;   Sel = edge(A-B), get(P, arrow, A, B, C)
+    ;   Sel = edge(A-B, Style), get(P, arrow, A, B, Style, C)
     ->  send(C, highlight, '#1f5fa8')
     ;   true
     ).
@@ -661,7 +851,7 @@ warn_path(P, Ids:prolog) :->
     session_doc(Doc),
     send(P, draw, Doc),
     forall(append(_, [A,B|_], Ids),
-           ( get(P, arrow, A, B, C), send(C, highlight, red) )).
+           ( get(P, arrow, A, B, solid, C), send(C, highlight, red) )).
 
 :- pce_end_class(lc_canvas).
 
@@ -805,6 +995,8 @@ show_doc(V, Doc:prolog) :->
 
 :- pce_begin_class(lc_frame, frame, "Graph editor for articles").
 
+variable(arrow_style, {solid,dotted} := solid, get, "Style of the next arrows").
+
 initialise(F) :->
     send_super(F, initialise, 'LogicalCompose'),
     new(Tools, dialog),
@@ -862,10 +1054,12 @@ fill_tools(F, D) :-
                     'Save as...'-save_as, 'Bibliography...'-choose_bibliography,
                     'View LaTeX'-show_latex,
                     'Create .tex'-export,
-                    'Create PDF'-pdf ]),
+                    'Create PDF'-pdf,
+                    'Arrow: solid'-toggle_style ]),
            ( send(D, append, new(B, button(Sel, message(F, Sel))), right),
              send(B, label, Name) )).
 
+style_button(F, B:button)  :<- get(F, member, tools, D), get(D, member, toggle_style, B).
 canvas(F, P:lc_canvas)     :<- get(F, member, canvas, P).
 texts(F, P:lc_text_panel)  :<- get(F, member, texts, P).
 title_item(F, I:text_item) :<- get(F, member, props, D), get(D, member, title, I).
@@ -913,6 +1107,10 @@ show_selection(F) :->
     send(KM, selection, K),
     send(TI, active, Active),
     send(KM, active, Active),
+    (   Sel = edge(_, Style) -> true ; get(F, arrow_style, Style) ),
+    get(F, style_button, SB),
+    atom_concat('Arrow: ', Style, SL),
+    send(SB, label, SL),
     get(F, texts, Texts),
     send(Texts, mark, Sel).
 
@@ -939,9 +1137,10 @@ box_clicked(F, Id:int) :->
 select_none(F) :->
     send(F, select, none).
 
-select_edge(F, A:int, B:int) :->
-    send(F, select, edge(A-B)),
-    send(F, report, status, 'Arrow selected: "Delete" removes it').
+select_edge(F, A:int, B:int, Style:name) :->
+    send(F, select, edge(A-B, Style)),
+    send(F, report, status,
+         'Arrow selected. Double-click: label. "Arrow: ..." changes its style').
 
 %   --- actions ---
 
@@ -1037,23 +1236,87 @@ show_latex(F) :->
 
 connect_nodes(F, A:int, B:int) :->
     send(F, commit),
-    session_doc(Doc),
     (   A == B
     ->  true
-    ;   session_do(connect(A-B), Result),
+    ;   get(F, arrow_style, Style),
+        session_do(connect(A-B, Style), Result),
         (   Result == ok
         ->  send(F, report, status, 'Arrow added')
         ;   Result == exists
         ->  send(F, report, status, 'The arrow already exists')
         ;   Result = cycle(Path),
-            get(F, canvas, P),
-            send(P, warn_path, Path),
-            maplist(title(Doc), Path, Ts),
-            atomic_list_concat(Ts, ' -> ', Chain),
-            send(F, report, warning,
-                 'Arrow refused: it would close a cycle with %s', Chain)
+            send(F, report_cycle, 'Arrow refused', Path)
         )
     ).
+
+report_cycle(F, What:name, Path:prolog) :->
+    session_doc(Doc),
+    get(F, canvas, P),
+    send(P, warn_path, Path),
+    maplist(title(Doc), Path, Ts),
+    atomic_list_concat(Ts, ' -> ', Chain),
+    send(F, report, warning, '%s: it would close a cycle with %s', What, Chain).
+
+toggle_style(F) :->
+    "Style of the selected arrow or, if none is selected, of the next ones"::
+    get(F, canvas, P),
+    get(P, selection, Sel),
+    (   Sel = edge(A-B, Style0)
+    ->  other_style(Style0, Style),
+        session_doc(doc(_, As)),
+        memberchk(arrow(A, B, Style0, Label), As),
+        send(F, change_arrow, a(A, B, Style0), Style, Label)
+    ;   get(F, arrow_style, Style0),
+        other_style(Style0, Style),
+        send(F, slot, arrow_style, Style),
+        send(F, show_selection),
+        send(F, report, status, 'New arrows will be %s', Style)
+    ).
+
+edit_label(F, A:int, B:int, Style:name) :->
+    send(F, select_edge, A, B, Style),
+    send(F?canvas, edit_label, A, B, Style),
+    send(F, report, status, 'Write the label; Return accepts, Escape cancels').
+
+label_written(F, Arrow:prolog, Text:prolog) :->
+    "A label from logicalcompose.ini also sets the style"::
+    Arrow = a(A, B, Style0),
+    session_doc(doc(_, As)),
+    get(F, canvas, P),
+    get(P, selection, Sel),
+    (   Text \== cancelled,
+        memberchk(arrow(A, B, Style0, Old), As),
+        Text \== Old
+    ->  (   arrow_labels(Pairs),
+            member(L-Style1, Pairs),
+            string_lower(L, Lower), string_lower(Text, Lower)
+        ->  Style = Style1
+        ;   Style = Style0
+        ),
+        send(F, change_arrow, Arrow, Style, Text)
+    ;   send(F, show_only, Sel)             % closes the field
+    ).
+
+change_arrow(F, Arrow:prolog, Style:name, Label:prolog) :->
+    "If the new style is refused, change only the label and say why"::
+    Arrow = a(A, B, Style0),
+    send(F, commit),
+    session_end_edit,
+    session_do(change_arrow(A-B, Style0, Style, Label), Result),
+    (   Result == ok
+    ->  send(F, show_only, edge(A-B, Style)),
+        send(F, report, status, 'The arrow is %s', Style)
+    ;   session_do(change_arrow(A-B, Style0, Style0, Label), _),
+        send(F, show_only, edge(A-B, Style0)),
+        (   Result = cycle(Path)
+        ->  send(F, report_cycle, 'The arrow stays dotted', Path)
+        ;   send(F, report, warning,
+                 'The arrow stays %s: there is already a %s one here', Style0, Style)
+        )
+    ).
+
+other_style(solid, dotted).
+other_style(dotted, solid).
 
 title(Doc, Id, T) :-
     doc_node(Doc, Id, node(_, _, T, _, _, _)),
@@ -1063,13 +1326,13 @@ delete_selection(F) :->
     send(F, commit),
     get(F, canvas, P),
     get(P, selection, Sel),
-    session_doc(doc(_, E0)),
+    session_doc(doc(_, E0)),        % arrows
     (   Sel = node(Id), session_do(delete(Id), ok)
     ->  session_doc(doc(_, E1)),
         length(E0, N0), length(E1, N1), N is N0-N1,
         send(F, show_only, none),
         send(F, report, status, 'Idea deleted, with %d arrows', N)
-    ;   Sel = edge(E), session_do(disconnect(E), ok)
+    ;   Sel = edge(E, Style), session_do(disconnect(E, Style), ok)
     ->  send(F, show_only, none),
         send(F, report, status, 'Arrow deleted')
     ;   send(F, report, status, 'Select a node or an arrow first')

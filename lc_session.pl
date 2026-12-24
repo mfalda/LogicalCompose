@@ -71,9 +71,12 @@ change(Old, New) :-
 %   Action                       Result
 %   add(Kind, Title, X-Y)        ok(Id)
 %   delete(Id), disconnect(A-B)  ok
+%   disconnect(A-B, Style)       ok
 %   move(Id, X-Y)                ok | constraint(A-B)
 %   reorder(Id, Before)          ok | constraint(A-B)
 %   connect(A-B)                 ok | exists | cycle(Ids)
+%   connect(A-B, Style)          the same; the one above is for solid
+%   change_arrow(A-B, Style0, Style, Label)  the same
 %   arrange(Positions)           ok; fails if the text order would change
 
 session_do(Action, Result) :-
@@ -92,6 +95,9 @@ act(disconnect(E), D, ok(New))      :- delete_edge(D, E, New).
 act(move(Id, Pos), D, R)            :- move_node(D, Id, Pos, R).
 act(reorder(Id, Before), D, R)      :- move_in_order(D, Id, Before, R).
 act(connect(E), D, R)               :- add_edge(D, E, R).
+act(connect(A-B, Style), D, R)      :- add_arrow(D, arrow(A, B, Style, ""), R).
+act(disconnect(E, Style), D, ok(New)) :- delete_arrow(D, E, Style, New).
+act(change_arrow(E, S0, S, L), D, R) :- change_arrow(D, E, S0, S, L, R).
 act(arrange(Ps), D, ok(New))        :- arrange(D, Ps, New).
 
 %!  session_edit(+Id, +Kind, +Title, +Text)

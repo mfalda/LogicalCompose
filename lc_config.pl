@@ -10,6 +10,7 @@
 :- module(lc_config,
           [ config/3,               % +Section, +Name, -Value
             latex_commands/1,       % -Commands
+            arrow_labels/1,         % -Pairs
             config_problems/1,      % -Strings
             config_read/1           % +File
           ]).
@@ -36,6 +37,7 @@ default_command("\\ref{<>}",    "reference to a label").
 :- dynamic
     value/3,                        % Section, Name, Value
     command/2,                      % Template, Description
+    label/2,                        % Label, Style of an arrow
     problem/1,
     loaded/0,
     ini_file/1.
@@ -72,6 +74,13 @@ latex_commands(Commands) :-
     ;   Commands = Cs
     ).
 
+%!  arrow_labels(-Pairs)
+%   Pairs Label-Style, in the order of the file. Style is solid or dotted.
+
+arrow_labels(Pairs) :-
+    ensure_loaded_config,
+    findall(L-S, label(L, S), Pairs).
+
 config_problems(Problems) :-
     ensure_loaded_config,
     findall(P, problem(P), Problems).
@@ -81,6 +90,7 @@ config_problems(Problems) :-
 config_read(File) :-
     retractall(value(_, _, _)),
     retractall(command(_, _)),
+    retractall(label(_, _)),
     retractall(problem(_)),
     (   loaded -> true ; assertz(loaded) ),
     catch(read_lines(File, Lines), E, true),
@@ -112,6 +122,7 @@ read_section([L0|Ls], N, Section0) :-
 section(Name, _, commands) :-
     split_string(Name, ":", " ", ["commands"|_]),
     !.
+section("arrows", _, arrows) :- !.
 section(Name, _, Section) :-
     atom_string(Section, Name),
     known_section(Section),
@@ -139,6 +150,14 @@ store(commands, Template, Description, N) :-
     (   sub_string(Template, 0, 1, _, "\\")
     ->  assertz(command(Template, Description))
     ;   wrong(N, "a command must start with \\", [])
+    ).
+store(arrows, Label, Style0, N) :-
+    !,
+    (   string_lower(Style0, Style1), atom_string(Style, Style1),
+        memberchk(Style, [solid, dotted]),
+        Label \== ""
+    ->  assertz(label(Label, Style))
+    ;   wrong(N, "after an arrow label, write solid or dotted", [])
     ).
 store(Section, Name0, String, N) :-
     string_lower(Name0, Name1),
