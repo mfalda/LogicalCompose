@@ -373,6 +373,18 @@ unlink(P) :->
     unlisten(P),
     send_super(P, unlink).
 
+event(P, Ev:event) :->
+    "The Delete key (Canc) deletes the selected node or arrow"::
+    (   send(Ev, is_a, keyboard),
+        get(Ev, id, 'DEL')
+    ->  send(P?frame, delete_selection)
+    ;   send_super(P, event, Ev)
+    ).
+
+'_wants_keyboard_focus'(_P) :->
+    "A click in the graph takes the keyboard from the text fields"::
+    true.
+
 draw(P, Doc:prolog) :->
     "Redraw everything from the document"::
     Doc = doc(_, Es),
@@ -426,6 +438,7 @@ warn_path(P, Ids:prolog) :->
            ( get(P, arrow, A, B, C), send(C, highlight, red) )).
 
 :- pce_end_class(lc_canvas).
+
 
 
 :- pce_begin_class(lc_text_panel, picture, "Observer: the boxes, in text order").
