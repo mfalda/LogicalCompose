@@ -4,25 +4,32 @@
 
         swipl-win -Depilog=false test_gui.pl example.lcp result.txt
 
-    The window moves off the screen after two seconds, so that the real mouse
-    does not reach it and spoil a drag.
+    The window opens off the screen, so that it does not disturb the user and
+    the real mouse does not reach it and spoil a drag.
 */
+:- setenv('SDL_WINDOW_ACTIVATE_WHEN_SHOWN', '0').   % leave the keyboard alone
 :- use_module(library(pce)).
 :- use_module(lc_model).
 :- use_module(lc_session).
-:- [start].
+:- use_module(logicalcompose).
 
 :- initialization(check, main).
 
+%   Not through start.pl, which would open the window on the screen
 check :-
-    current_prolog_flag(argv, [_, Out]),
-    new(T, timer(2, message(@prolog, run_all, Out))),
+    current_prolog_flag(argv, [File, Out]),
+    in_pce_thread_sync(
+        ( session_reset,
+          new(F, lc_frame),
+          send(F, open, point(9000, 9000)),
+          send(F, load, File) )),
+    new(T, timer(1, message(@prolog, run_all, F, Out))),
     send(T, start, once),
-    start.
+    repeat,                               % run_all halts
+    ignore(send(@display, dispatch)),
+    fail.
 
-run_all(Out) :-
-    get(@display_manager?frames, find,
-        message(@arg1, instance_of, lc_frame), F),
+run_all(F, Out) :-
     new(Tick, timer(0.02, message(@prolog, true))),
     send(Tick, start),                    % so that ->dispatch never waits long
     send(F, set, 9000, 9000), serve(0.5),
@@ -35,7 +42,7 @@ run_all(Out) :-
                  ;   order(O), session_doc(doc(Ns, _)),
                      findall(I-Y, member(node(I,_,_,_,_,Y), Ns), Ys),
                      get(F?canvas, visible, V1), get(V1, y, C1), get(F?texts, visible, V2), get(V2, y, C2),
-                     R = failed(O, Ys, scrolled(C1, C2))
+                     text_of(3, S3), R = failed(O, Ys, scrolled(C1, C2), S3)
                  ),
                  format(S, '~q: ~p~n', [Name, R]), flush_output(S),
                  restore(D0), send(F, show_only, none), serve(0.1) )),
@@ -78,10 +85,14 @@ drag(F, X0-Y0, X1-Y1, Button, Hold) :-
 click(F, X-Y) :- drag(F, X-Y, X-Y, left, 0.05).
 
 key(F, Name) :-
-    ( Name == delete -> K = 127, S = 76 ; K = 0'x, S = 27 ),
+    key_code(Name, K, S),
     ignore(send(F, sdl_test_event, key_down, sheet(attribute(key, K), attribute(scancode, S)))),
     ignore(send(F, sdl_test_event, key_up, sheet(attribute(key, K), attribute(scancode, S)))),
     serve(0.2).
+
+key_code(delete, 127, 76).
+key_code(return, 13, 40).
+key_code(escape, 27, 41).
 
 %   Point of a graphical in the frame, DX and DY from its top left corner
 at(W, G, DX, DY, X-Y) :-
@@ -190,3 +201,93 @@ gui_test(auto_layout, F) :-
     \+ ( append(_, [a(X1,Y1,R1,B1)|Rest], As), member(a(X2,Y2,R2,B2), Rest),
          X1 < R2, X2 < R1, Y1 < B2, Y2 < B1 ),
     session_undo, session_doc(D2), D2 == D0.
+
+                /*******************************
+                *         SUGGESTIONS          *
+                *******************************/
+
+%   Click in the empty box of section 3 and type there
+
+type_in_box(F, Text, E) :-
+    get(F, texts, T), get(T, box, 3, B), at(T, B, 200, 80, P), click(F, P),
+    get(B, member, body, E),
+    type(E, Text).
+
+type(E, Text) :-
+    string_codes(Text, Cs),
+    get(E, window, W),
+    forall(member(C, Cs),
+           ( new(Ev, event(C, W)), ignore(send(Ev, post, E)) )),
+    serve(0.1).
+
+%   ->sdl_test_event does not deliver the arrow keys: post them to the editor
+arrow_key(F, Name) :-
+    get(F, texts, T), get(T, keyboard_focus, E),
+    new(Ev, event(Name, T)),
+    ignore(send(Ev, post, E)),
+    serve(0.1).
+
+with_bib(Goal) :-
+    tmp_file_stream(Bib, O, [extension(bib), encoding(utf8)]),
+    format(O, "@misc{ant1, author={Ant, A.}, title={First}, year=2001}~n\
+@misc{bee2, author={Bee, B.}, title={Second}, year=2002}~n\
+@misc{cat3, author={Cat, C.}, title={Third bee}, year=2003}~n", []),
+    close(O),
+    session_set_bib(Bib),
+    call_cleanup(Goal, delete_file(Bib)).
+
+text_of(Id, S) :- session_doc(D), doc_node(D, Id, node(_,_,_,S,_,_)).
+
+listed(F, Labels) :-
+    get(F, texts, T), get(T, member, suggestions, L), get(L, choices, Cs),
+    findall(X, member(choice(X, _, _), Cs), Labels).
+
+no_list(F) :- get(F, texts, T), \+ get(T, member, suggestions, _).
+
+gui_test(cite_without_bib, F) :-          % says what to do, opens nothing
+    type_in_box(F, "\\cite{", _), no_list(F).
+
+gui_test(cite_lists_and_filters, F) :-
+    with_bib(( type_in_box(F, "See \\cite{", E), listed(F, L1), length(L1, 3),
+               type(E, "bee"), listed(F, L2), length(L2, 2) )),
+    type(E, "zz"), no_list(F).
+
+gui_test(cite_with_keys, F) :-
+    with_bib(( type_in_box(F, "See \\cite{bee", _), arrow_key(F, cursor_down), key(F, return) )),
+    no_list(F), text_of(3, S), S == "See \\cite{cat3}".
+
+gui_test(cite_with_click, F) :-
+    with_bib(( type_in_box(F, "See \\cite{", E),
+               get(F, texts, T), get(T, member, suggestions, L),
+               get(L?font, height, FH), DY is round(FH*1.5),
+               at(T, L, 50, DY, P), click(F, P) )),
+    no_list(F), text_of(3, S), S == "See \\cite{bee2}",
+    type(E, "."), key(F, return),         % the keyboard is still in the box
+    text_of(3, S1), S1 == "See \\cite{bee2}.\n".
+
+gui_test(cite_second_key, F) :-           % the brace is there already
+    with_bib(( type_in_box(F, "\\cite{ant1}", E), send(E, caret, 10),
+               type(E, ",cat"), key(F, return) )),
+    text_of(3, S), S == "\\cite{ant1,cat3}", get(E, caret, 16).
+
+gui_test(escape_closes, F) :-             % and Return is Return again
+    with_bib(( type_in_box(F, "\\cite{", E), key(F, escape), no_list(F),
+               type(E, "a"), no_list(F), key(F, return) )),
+    text_of(3, S), S == "\\cite{a\n".
+
+gui_test(click_elsewhere_closes, F) :-
+    with_bib(( type_in_box(F, "\\cite{", _), listed(F, _),
+               at_node(F, 2, P), click(F, P) )),
+    no_list(F).
+
+gui_test(list_stays_in_view, F) :-        % near the bottom it opens above
+    longer, get(F, texts, T),
+    with_bib(( send(T, scroll_to, point(0, 0)), serve(0.1), get(T, box, 3, B),
+               get(B, y, BY), get(T, height, H), get(B, height, BH),
+               Top is max(0, BY+BH+10-H), send(T, scroll_to, point(0, Top)),
+               type_in_box(F, "\\cite{", _),
+               get(T, member, suggestions, L), get(L, y, Y), get(L, height, LH),
+               get(T?visible, y, V), Y >= V, Y+LH =< V+H )).
+
+gui_test(plain_typing_opens_nothing, F) :- % null control
+    with_bib(( type_in_box(F, "See {cite} and 5\\% \\\\cite{", _), no_list(F) )).

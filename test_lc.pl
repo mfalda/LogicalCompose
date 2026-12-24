@@ -4,10 +4,12 @@
 :- use_module(library(yall)).
 :- use_module(library(random)).
 :- use_module(library(filesex)).
+:- use_module(library(process)).
 :- use_module(lc_model).
 :- use_module(lc_latex).
 :- use_module(lc_session).
 :- use_module(lc_layout).
+:- use_module(lc_bib).
 :- use_module(library(broadcast)).
 
 % A(1) above B(2) above C(3), no edges
@@ -254,3 +256,77 @@ pdf_bad(_, F) :-
     assertion(R = failed(3, _)).
 
 :- end_tests(latex).
+
+:- begin_tests(bib).
+
+sample("@string{jl = {Journal of Logic}}
+@article{muller2020, author={M{\\\"u}ller, Jan and Rossi, Anna and Bianchi, B.}, year=2020, journal=jl, month=jan,
+  title={A long title about {Nested {Braces}} that BibTeX will certainly break into two lines when it writes it}}
+@online{cruz21, editor={de la Cruz, P.}, title={Caf\u00E9 \\& web}, date={2021-03-01}}
+@misc{solo, title={Nobody}}
+").
+
+in_bib_dir(Name, Text, Goal) :-
+    tmp_file(lc_bib, Dir), make_directory(Dir),
+    directory_file_path(Dir, Name, Bib),
+    setup_call_cleanup(
+        ( open(Bib, write, O, [encoding(utf8)]), write(O, Text), close(O) ),
+        call(Goal, Dir, Bib),
+        delete_directory_and_contents(Dir)).
+
+key(ref(K,_,_,_,_), K).
+
+test(read) :- sample(S), in_bib_dir('my refs.bib', S, read_ok).
+read_ok(_, Bib) :-
+    bib_refs(Bib, Refs, P), assertion(P == none),
+    maplist(key, Refs, Ks), assertion(Ks == ["cruz21","muller2020","solo"]),
+    Refs = [ref(_, N1, Y1, T1, _), ref(_, N2, Y2, T2, _), _],
+    assertion(N1-Y1-T1 == ["de la Cruz"]-"2021"-"Caf\u00E9 & web"),
+    assertion(N2-Y2 == ["Muller","Rossi","Bianchi"]-"2020"),
+    assertion(T2 == "A long title about Nested Braces that BibTeX will certainly break into two lines when it writes it"),
+    Refs = [_, R2, _], ref_label(R2, L),
+    assertion(string_concat("Muller et al. 2020. A long", _, L)),
+    forall(member(Q-E, ["m\u00FCller 2020"-["muller2020"], "cafe"-["cruz21"], "zzz"-[]]),
+           ( search_words(Q, Ws), include(ref_matches(Ws), Refs, Rs),
+             maplist(key, Rs, Found), assertion(Found == E) )).
+
+test(wrong_entry) :-        % the others are read entirely
+    in_bib_dir('bad.bib', "@misc{a, title={A}}\n@misc{b title={B}}\n@misc{c, title={C}}\n", wrong).
+wrong(_, Bib) :-
+    bib_refs(Bib, Refs, P), maplist(key, Refs, Ks),
+    assertion(Ks == ["a","b","c"]), assertion(sub_string(P, 0, _, _, "line 2")).
+
+test(cited, Ks == ["a","b","c","d"]) :-
+    cited_keys("x \\cite{a, b} 5\\% \\citep[see][p.~3]{c} % \\cite{no}\n\\\\cite{no} \\nocite{d} \\emph{no}", Ks).
+
+test(relative_path, B-C == 'refs.bib'-Bib) :-
+    tmp_file(lc_rel, Dir), make_directory(Dir),
+    directory_file_path(Dir, 'p.lcp', File), directory_file_path(Dir, 'refs.bib', Bib0),
+    absolute_file_name(Bib0, Bib),
+    session_reset, session_set_bib(Bib), session_save(File), load_doc(File, _, B),
+    session_reset, assertion(\+ session_bib(_)),
+    session_load(File), session_bib(C),
+    delete_directory_and_contents(Dir).
+
+%   A project and a .bib file with spaces in the name, up to the PDF
+test(pdf) :- sample(S), in_bib_dir('my refs.bib', S, pdf_cites).
+pdf_cites(Dir, Bib) :-
+    empty_doc(D0), add_node(D0, text, "A", 0-0, D1, 1),
+    update_node(D1, 1, text, "A", "See \\cite{muller2020}.", D),
+    directory_file_path(Dir, 'my article.tex', Tex),
+    export_tex(D, Bib, Tex), compile_tex(Tex, R), assertion(R = ok(_)),
+    directory_file_path(Dir, 'my-article-references.bib', Copy), assertion(exists_file(Copy)),
+    R = ok(Pdf),
+    pdf_text(Pdf, Text), assertion(sub_string(Text, _, _, _, "[1]")),
+    assertion(sub_string(Text, _, _, _, "Rossi")), assertion(\+ sub_string(Text, _, _, _, "[?]")),
+    update_node(D, 1, text, "A", "Nothing cited", D2),     % must not stop
+    export_tex(D2, Bib, Tex), compile_tex(Tex, R2), assertion(R2 = ok(_)),
+    update_node(D, 1, text, "A", "See \\cite{muller2020} and \\cite{ghost}.", D3),
+    bib_refs(Bib, Refs, _), unknown_citations(D3, Refs, U), assertion(U == [1-"ghost"]),
+    export_tex(D3, Bib, Tex), compile_tex(Tex, R3), assertion(R3 = ok(_)).
+
+pdf_text(Pdf, Text) :-
+    process_create(path(pdftotext), [Pdf, '-'], [stdout(pipe(O)), stderr(null)]),
+    read_string(O, _, Text), close(O).
+
+:- end_tests(bib).

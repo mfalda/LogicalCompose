@@ -16,6 +16,9 @@
 :- use_module(lc_session).
 :- use_module(lc_latex).
 :- use_module(lc_layout).
+:- use_module(lc_bib).
+:- use_module(lc_complete).
+:- use_module(lc_popup).
 
 
 %   The window must be created in the graphics thread: with swipl-win the
@@ -259,11 +262,159 @@ typed(I, Id:event_id) :->
 
 :- pce_begin_class(lc_editor, editor, "Node text: notifies on every key").
 
+variable(quiet, bool := @off, get, "Suggestions closed with Escape").
+
 typed(E, Id:'event|event_id') :->
-    send_super(E, typed, Id),
-    send(E?device, edited).
+    (   get(E, suggestions, L),
+        popup_key(Id, Action)
+    ->  send(E, popup_action, L, Action)
+    ;   get(E?text_buffer, size, Size0),
+        send_super(E, typed, Id),
+        send(E?device, edited),
+        (   get(E?text_buffer, size, Size0)     % the caret moved, no typing
+        ->  send(E, close_suggestions)
+        ;   send(E, suggest)
+        )
+    ).
+
+event(E, Ev:event) :->
+    "Leaving the editor closes the suggestions"::
+    (   send(Ev, is_a, deactivate_keyboard_focus)
+    ->  send(E, close_suggestions)
+    ;   true
+    ),
+    send_super(E, event, Ev).
+
+%   Suggestions at the caret: see lc_complete and lc_popup
+
+suggestions(E, L:lc_popup) :<-
+    get(E?window, member, suggestions, L),
+    get(L, editor, E).
+
+close_suggestions(E) :->
+    (   get(E, window, W), W \== @nil
+    ->  send(W, close_suggestions)
+    ;   true
+    ).
+
+popup_action(E, L:lc_popup, Action:name) :->
+    (   Action == choose
+    ->  send(L, choose)
+    ;   Action == close
+    ->  send(E, slot, quiet, @on),
+        send(E, close_suggestions)
+    ;   popup_step(Action, Step),
+        send(L, go, Step)
+    ).
+
+before_caret(E, Before:prolog) :<-
+    "The paragraph up to the caret"::
+    get(E, caret, C),
+    get(E?text_buffer, scan, C, line, 0, start, Start),
+    get(E?text_buffer, contents, Start, C-Start, S),
+    get(S, value, V),
+    text_to_string(V, Before).
+
+suggest(E) :->
+    "Open, update or close the list"::
+    send(E, close_suggestions),
+    get(E, before_caret, Before),
+    (   completion_context(Before, Context)
+    ->  (   get(E, quiet, @off),
+            get(E?frame, references, Context, Refs),
+            choices(Context, Refs, Choices),
+            Choices \== []
+        ->  send(E, show_suggestions, Choices)
+        ;   true
+        )
+    ;   send(E, slot, quiet, @off)
+    ).
+
+show_suggestions(E, Choices:prolog) :->
+    get(E, window, W),
+    get(E?font, avg_char_width, CW),
+    box_width(BW),
+    Columns is integer(BW*0.9/CW),
+    new(L, lc_popup(E, Choices, Columns)),
+    send(L, name, suggestions),
+    get(E, caret, C),
+    get(E?text_image, character_position, C, P),     % on the base line
+    get(E?text_image, absolute_position, W, IP),
+    get(E?font, height, FH),
+    get(E?font, descent, FD),
+    get(P, x, PX), get(P, y, PY), get(IP, x, IX), get(IP, y, IY),
+    Below is IY+PY+FD+2,
+    Above is IY+PY+FD-FH-2,
+    send(W, display, L, point(0, 0)),
+    get(L, height, H), get(L, width, LW),
+    get(W?visible, y, Top), get(W?visible, height, VH),
+    (   Below+H > Top+VH, Above-H >= Top
+    ->  Y is Above-H
+    ;   Y = Below
+    ),
+    X is max(8, min(IX+PX, 8+BW-LW)),
+    send(L, position, point(X, Y)).
+
+insert_choice(E, Choice:prolog) :->
+    "Replace what was typed with the chosen text"::
+    Choice = choice(_, Insert, Back),
+    send(E, close_suggestions),
+    get(E, before_caret, Before),
+    completion_context(Before, Context),
+    context_length(Context, N),
+    get(E, caret, C),
+    get(E, text_buffer, TB),
+    Start is C-N,
+    send(TB, delete, Start, N),
+    send(TB, insert, Start, Insert),
+    string_length(Insert, Len),
+    Caret is Start+Len-Back,
+    send(E, caret, Caret),
+    (   Context = cite(_)
+    ->  send(E, close_brace)
+    ;   true
+    ),
+    send(E?window, keyboard_focus, E),
+    send(E?device, edited),
+    (   Context = cite(_) -> true ; send(E, suggest) ).
+
+close_brace(E) :->
+    "After a key: step over the brace, or add it"::
+    get(E, caret, C),
+    get(E, text_buffer, TB),
+    (   get(TB, character, C, Char),
+        memberchk(Char, `},`)
+    ->  (   Char == 0'} -> C1 is C+1, send(E, caret, C1) ; true )
+    ;   send(TB, insert, C, '}'),
+        C1 is C+1,
+        send(E, caret, C1)
+    ).
 
 :- pce_end_class(lc_editor).
+
+
+%   Keys that work on the list while it is open. Return does not start a new
+%   paragraph then.
+
+popup_key(Ev, Action) :-
+    (   object(Ev) -> get(Ev, id, Id) ; Id = Ev ),
+    popup_id(Id, Action).
+
+popup_id(cursor_up,   up).
+popup_id(cursor_down, down).
+popup_id(page_up,     page_up).
+popup_id(page_down,   page_down).
+popup_id(13,          choose).
+popup_id('RET',       choose).
+popup_id(9,           choose).
+popup_id('TAB',       choose).
+popup_id(27,          close).
+popup_id('ESC',       close).
+
+popup_step(up,        -1).
+popup_step(down,       1).
+popup_step(page_up,   -8).
+popup_step(page_down,  8).
 
 
                 /*******************************
@@ -551,7 +702,25 @@ boxes(P, Boxes:prolog) :<-
     findall(B, ( member(Id, Ids), get(P, box, Id, B) ), Boxes).
 
 box(P, Id:int, B:lc_box) :<-
-    get(P?graphicals, find, @arg1?ident == Id, B).
+    get(P?graphicals, find,
+        and(message(@arg1, instance_of, lc_box), @arg1?ident == Id), B).
+
+close_suggestions(P) :->
+    (   get(P, member, suggestions, L)
+    ->  send(L, destroy)
+    ;   true
+    ).
+
+event(P, Ev:event) :->
+    "A click elsewhere closes the suggestions"::
+    (   send(Ev, is_a, button),
+        send(Ev, is_down),
+        get(P, member, suggestions, L),
+        \+ send(Ev, inside, L)
+    ->  send(P, close_suggestions)
+    ;   true
+    ),
+    send_super(P, event, Ev).
 
 stack(P) :->
     "One box below the other"::
@@ -656,6 +825,7 @@ initialise(F) :->
     send(F, append, P),
     send(F, done_message, message(F, quit)),
     listen(F, lc(file), send(F, update_label)),
+    listen(F, lc(bibliography), send(F, check_references)),
     send(F, show_selection),
     send(F, report, status,
          'Double-click the graph: new idea. Right-drag from one node to another: arrow. \
@@ -670,7 +840,8 @@ fill_tools(F, D) :-
     forall(member(Name-Sel,
                   [ 'New idea'-new_node, 'Delete'-delete_selection,
                     'Undo'-undo, 'Auto layout'-auto_layout, 'Open...'-open_project, 'Save'-save,
-                    'Save as...'-save_as, 'View LaTeX'-show_latex,
+                    'Save as...'-save_as, 'Bibliography...'-choose_bibliography,
+                    'View LaTeX'-show_latex,
                     'Create .tex'-export,
                     'Create PDF'-pdf ]),
            ( send(D, append, new(B, button(Sel, message(F, Sel))), right),
@@ -929,9 +1100,12 @@ open_project(F) :->
 %   only during a call to Prolog: the timer makes a short one every quarter
 %   of a second while the dialog is open.
 ask_file(F, Which, File) :-
+    ask_file(F, Which, 'LogicalCompose', lcp, File).
+
+ask_file(F, Which, Kind, Ext, File) :-
     setup_call_cleanup(
         ( new(T, timer(0.25, message(@prolog, sleep, 0.01))), send(T, start) ),
-        get(F, Which, chain(tuple('LogicalCompose', lcp)), File),
+        get(F, Which, chain(tuple(Kind, Ext)), File),
         ( send(T, stop), free(T) )).
 
 load(F, File:name) :->
@@ -939,6 +1113,58 @@ load(F, File:name) :->
     (   var(Error)
     ->  send(F, show_only, none)
     ;   send(F, report_error, 'File not opened', Error)
+    ).
+
+%   --- references ---
+
+choose_bibliography(F) :->
+    "Choose the .bib file, which this program only reads"::
+    (   ask_file(F, open_file, 'BibTeX', bib, File)
+    ->  session_set_bib(File),
+        send(F, check_references)
+    ;   true
+    ).
+
+check_references(F) :->
+    "Read the .bib file and say how it went"::
+    session_bib(Bib),
+    file_base_name(Bib, Name),
+    catch(bib_refs(Bib, Refs, Problem), Error, true),
+    (   nonvar(Error)
+    ->  send(F, report_error, 'References not read', Error)
+    ;   length(Refs, N),
+        (   Problem == none
+        ->  send(F, report, status, '%d references in %s', N, Name)
+        ;   send(F, report, warning, '%d references in %s, but %s', N, Name, Problem)
+        )
+    ).
+
+references(F, Context:prolog, Refs:prolog) :<-
+    "References to suggest; fails, and says why, if there are none"::
+    (   Context \= cite(_)
+    ->  Refs = []
+    ;   session_bib(Bib)
+    ->  catch(bib_refs(Bib, Refs, _), Error, true),
+        (   var(Error)
+        ->  true
+        ;   send(F, report_error, 'References not read', Error),
+            fail
+        )
+    ;   send(F, report, status,
+             'To choose from a list of references, press "Bibliography..." first'),
+        fail
+    ).
+
+report_unknown(F, Doc:prolog) :->
+    "Name the first citation that is not in the .bib; fail if there is none"::
+    (   session_bib(Bib) -> bib_refs(Bib, Refs, _) ; Refs = [] ),
+    unknown_citations(Doc, Refs, [Id-Key|_]),
+    title(Doc, Id, T),
+    (   session_bib(_)
+    ->  send(F, report, warning,
+             'PDF created, but "%s", cited in "%s", is not in the .bib file', Key, T)
+    ;   send(F, report, warning,
+             'PDF created, but "%s" is cited in "%s" and there is no .bib file', Key, T)
     ).
 
 report_error(F, What:name, Error:prolog) :->
@@ -983,7 +1209,8 @@ export(F) :->
     send(F, save),
     get(F, tex_file, Tex),
     session_doc(Doc),
-    catch(export_tex(Doc, Tex), Error, true),
+    (   session_bib(Bib) -> true ; Bib = none ),
+    catch(export_tex(Doc, Bib, Tex), Error, true),
     (   var(Error)
     ->  send(F, report, status, 'Created %s', Tex)
     ;   send(F, report_error, '.tex not created', Error),
@@ -1014,7 +1241,11 @@ finish_compile(F, Result) :-
 
 compiled(F, Result:prolog) :->
     (   Result = ok(Pdf)
-    ->  send(F, report, status, 'PDF created: %s', Pdf),
+    ->  session_doc(Doc1),
+        (   catch(send(F, report_unknown, Doc1), _, fail)
+        ->  true
+        ;   send(F, report, status, 'PDF created: %s', Pdf)
+        ),
         open_pdf(Pdf)
     ;   Result = failed(Id, Msg)
     ->  (   session_doc(Doc), doc_node(Doc, Id, _)

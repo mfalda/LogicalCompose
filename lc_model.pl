@@ -28,7 +28,9 @@
             doc_node/3,             % +Doc, ?Id, -Node
             valid_doc/1,            % @Doc
             save_doc/2,             % +File, +Doc
-            load_doc/2              % +File, -Doc
+            save_doc/3,             % +File, +Doc, +Bib
+            load_doc/2,             % +File, -Doc
+            load_doc/3              % +File, -Doc, -Bib
           ]).
 :- use_module(library(lists)).
 :- use_module(library(apply)).
@@ -273,32 +275,46 @@ valid_node(node(I, K, T, S, X, Y)) :-
     string(T), string(S), integer(X), integer(Y).
 
 %!  save_doc(+File, +Doc)
+%!  save_doc(+File, +Doc, +Bib)
 %   Writes a temporary file first: if something goes wrong halfway, the
-%   previous save stays intact.
+%   previous save stays intact. Bib, the path of the .bib file or none, is a
+%   second term, which earlier versions of the program ignore.
 
 save_doc(File, Doc) :-
+    save_doc(File, Doc, none).
+
+save_doc(File, Doc, Bib) :-
     must_be(ground, Doc),
     atom_concat(File, '.tmp', Tmp),
     setup_call_cleanup(
         open(Tmp, write, Out, [encoding(utf8)]),
         ( format(Out, '% LogicalCompose 2~n', []),
-          write_term(Out, Doc, [quoted(true), fullstop(true), nl(true)])
+          write_term(Out, Doc, [quoted(true), fullstop(true), nl(true)]),
+          (   Bib == none
+          ->  true
+          ;   write_term(Out, bibliography(Bib),
+                         [quoted(true), fullstop(true), nl(true)])
+          )
         ),
         close(Out)),
     rename_file(Tmp, File).
 
 %!  load_doc(+File, -Doc)
+%!  load_doc(+File, -Doc, -Bib)
 %   Also reads version 1 files, which used Italian names for the kinds.
 
 load_doc(File, Doc) :-
+    load_doc(File, Doc, _).
+
+load_doc(File, Doc, Bib) :-
     setup_call_cleanup(
         open(File, read, In, [encoding(utf8)]),
-        read_term(In, Doc0, []),
+        ( read_term(In, Doc0, []), read_term(In, Bib0, []) ),
         close(In)),
     (   ground(Doc0),
         upgrade(Doc0, Doc),
         valid_doc(Doc)
-    ->  true
+    ->  (   Bib0 = bibliography(Bib1), atom(Bib1) -> Bib = Bib1 ; Bib = none )
     ;   domain_error(logicalcompose_file, File)
     ).
 

@@ -6,6 +6,7 @@
       lc(document(Doc))    structure changed: nodes, positions, edges, kinds
       lc(text(Doc, Id))    only the title or text of node Id changed
       lc(file)             the file or the "unsaved" state changed
+      lc(bibliography)     another .bib file, or none
       lc(closed)           the window was closed (sent by the window)
 
     It does not depend on XPCE: graph and text are just two of the observers.
@@ -15,6 +16,8 @@
             session_doc/1,          % -Doc
             session_file/1,         % -File, fails if there is none
             session_dirty/0,
+            session_bib/1,          % -BibFile, fails if there is none
+            session_set_bib/1,      % +BibFile
             session_do/2,           % +Action, -Result
             session_edit/4,         % +Id, +Kind, +Title, +Text
             session_end_edit/0,
@@ -23,6 +26,7 @@
             session_save/1          % +File
           ]).
 :- use_module(library(broadcast)).
+:- use_module(library(filesex)).
 :- use_module(lc_model).
 
 :- dynamic
@@ -30,18 +34,20 @@
     past/1,                         % previous states, most recent first
     file/1,
     dirty/0,
+    bib/1,                          % absolute path of the .bib file
     editing/1.                      % node being typed in
 
 session_doc(Doc) :- doc(Doc), !.
 session_file(F)  :- file(F), !.
 session_dirty    :- dirty, !.
+session_bib(F)   :- bib(F), !.
 
 session_reset :-
     empty_doc(Doc),
     start(Doc).
 
 start(Doc) :-
-    forall(member(G, [past(_), file(_), dirty, editing(_)]), retractall(G)),
+    forall(member(G, [past(_), file(_), dirty, bib(_), editing(_)]), retractall(G)),
     set_doc(Doc),
     broadcast(lc(document(Doc))),
     broadcast(lc(file)).
@@ -125,16 +131,45 @@ session_undo :-
     broadcast(lc(document(Doc))).
 
 session_load(File0) :-
-    load_doc(File0, Doc),
+    load_doc(File0, Doc, Bib0),
     absolute_file_name(File0, File),
     start(Doc),
     assertz(file(File)),
-    broadcast(lc(file)).
+    (   Bib0 == none
+    ->  true
+    ;   file_directory_name(File, Dir),
+        absolute_file_name(Bib0, Bib, [relative_to(Dir)]),
+        assertz(bib(Bib))
+    ),
+    broadcast(lc(file)),
+    broadcast(lc(bibliography)).
 
 session_save(File) :-
     session_doc(Doc),
-    save_doc(File, Doc),
+    (   session_bib(Bib0) -> stored_path(File, Bib0, Bib) ; Bib = none ),
+    save_doc(File, Doc, Bib),
     retractall(file(_)),
     assertz(file(File)),
     retractall(dirty),
     broadcast(lc(file)).
+
+%   A .bib file inside the folder of the project is stored with a relative
+%   path, so that the folder can be moved or synchronised.
+
+stored_path(File0, Bib, Path) :-
+    absolute_file_name(File0, File),
+    file_directory_name(File, Dir),
+    (   directory_file_path(Dir, Path0, Bib) -> Path = Path0 ; Path = Bib ).
+
+%!  session_set_bib(+BibFile)
+%   Not an "Undo" step: the document does not change.
+
+session_set_bib(File0) :-
+    absolute_file_name(File0, File),
+    (   session_bib(File)
+    ->  true
+    ;   retractall(bib(_)),
+        assertz(bib(File)),
+        set_dirty,
+        broadcast(lc(bibliography))
+    ).
