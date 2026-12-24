@@ -18,6 +18,7 @@
 :- use_module(lc_synctex).
 :- use_module(lc_package).
 :- use_module(lc_recent).
+:- use_module(lc_ai).
 :- use_module(library(zip)).
 :- use_module(library(readutil)).
 :- use_module(library(broadcast)).
@@ -533,6 +534,81 @@ pdf_text(Pdf, Text) :-
     read_string(O, _, Text), close(O).
 
 :- end_tests(bib).
+
+%   Without Ollama: what the program does with an answer
+
+:- begin_tests(ai, [cleanup(session_reset)]).
+
+one_idea :-
+    session_reset,
+    session_do(add(text, "A", "One. Two \\cite{k}.", 10-10), ok(1)).
+
+test(proposal_not_in_article) :-
+    one_idea, session_article_doc(D0),
+    session_do(propose(1, "suggests", "P", "text", 300-20), ok(P)),
+    session_proposals(Ps), assertion(Ps == [P]),
+    session_article_doc(D1), assertion(D1 == D0),
+    session_accept(P), session_doc(D2), session_article_doc(D3), assertion(D3 == D2),
+    assertion(\+ session_accept(P)).
+test(rewrite_undo_redo_accept) :-
+    one_idea, session_doc(D0),
+    session_do(rewrite(1, 0, 4, "Uno."), ok),
+    session_passages(1, Ps), assertion(Ps == ["Uno."-"One."]),
+    session_article_doc(D1), assertion(D1 == D0),
+    session_undo, session_doc(D2), assertion(D2 == D0), assertion(\+ session_passages(1, _)),
+    session_redo, session_do(put_back(1), ok), session_doc(D3), assertion(D3 == D0),
+    session_undo, session_accept(1), session_article_doc(D4), session_doc(D5),
+    assertion(D4 == D5), assertion(D4 \== D0).
+test(edited_passage_is_accepted) :-
+    one_idea, session_do(rewrite(1, 0, 4, "Uno."), ok),
+    session_edit(1, text, "A", "Un. Two \\cite{k}."),
+    assertion(\+ session_passages(1, _)),
+    session_article_doc(D), session_doc(D1), assertion(D == D1).
+test(save_and_load) :-
+    one_idea, session_do(propose(1, "suggests", "P", "text", 300-20), ok(P)),
+    session_do(rewrite(1, 0, 4, "Uno."), ok), session_article_doc(D0),
+    tmp_file_stream(File, O, [encoding(utf8), extension(lcp)]), close(O),
+    call_cleanup(( session_save(File), session_reset, session_load(File) ), delete_file(File)),
+    session_proposals(Ps), assertion(Ps == [P]), session_article_doc(D1), assertion(D1 == D0).
+
+test(changes, W == "") :-                   % null control
+    lc_ai:changes("a \\cite{x} $a+b$", "b $a + b$ \\cite{x}", W).
+test(changes_found, W == "lost \\cite{x}; added \\cite{y}, $c$") :-
+    lc_ai:changes("a \\cite{x}", "a \\cite{y} $c$", W).
+test(json_backslash, S == "$\\text{a} \\neq \\frac{1}{2}$ b") :-
+    lc_ai:normalize("$\text{a} \neq \frac{1}{2}$\nb", S).
+test(evidence_checked) :-
+    Pairs = [ref("k", ["N"], "2020", "T", "")-"The order matters, we found.",
+             ref("z", ["N"], "2020", "T", "")-""],
+    Item = _{key:"k", quote:"the order matters", reason:"R"},
+    lc_ai:evidence(abstracts(Pairs), [_{evidence:[Item, Item.put(quote, "the order is irrelevant"),
+                                                  Item.put(key, "other")]}], A),
+    A = proposal(_, Text, Note),
+    assertion(Text == "\\begin{itemize}\n  \\item \\cite{k}: ``the order matters''. R\n\\end{itemize}"),
+    assertion(sub_string(Note, _, _, 0, "abstract: 2")).
+test(no_abstract_left_out, Keys == Wanted) :-       % asked in more than one group
+    numlist(1, 30, Is),
+    findall(ref(K, [], "", "T", "")-A, ( member(I, Is), format(string(K), "k~d", [I]),
+                                         length(L, 2000), maplist(=(0'x), L), string_codes(A, L) ), Pairs),
+    findall(M, lc_ai:about(abstracts(Pairs), 0, M), Ms), length(Ms, N), assertion(N > 1),
+    findall(K, ( member(M, Ms), member(ref(K,_,_,_,_)-_, Pairs), format(string(B), "[~w]", [K]),
+                 once(sub_string(M, _, _, _, B)) ), Keys),
+    findall(K, member(ref(K,_,_,_,_)-_, Pairs), Wanted).
+test(no_ollama, S == "AI: no Ollama at http://127.0.0.1:9. Is it running?") :-
+    config(ai, model, _),
+    setup_call_cleanup(asserta(lc_config:value(ai, address, 'http://127.0.0.1:9')),
+                       ( catch(ai_models(_), E, true), ai_error(E, S) ),
+                       retract(lc_config:value(ai, address, 'http://127.0.0.1:9'))).
+test(ini_keeps_the_rest, S == "; a\r\n[x]\r\nmodel = no\r\n[ai]\r\n; model = c\r\nmodel = m:1\r\nrole = r\r\n") :-
+    config(ai, model, _),
+    tmp_file_stream(File, O, [encoding(utf8), newline(posix)]),
+    write(O, "; a\r\n[x]\r\nmodel = no\r\n[ai]\r\n; model = c\r\nmodel = old\r\nrole = r\r\n"), close(O),
+    setup_call_cleanup(asserta(lc_config:ini_file(File), Ref),
+                       once(config_write(ai, model, 'm:1')), erase(Ref)),
+    setup_call_cleanup(open(File, read, In, [newline(posix)]), read_string(In, _, S), close(In)),
+    delete_file(File).
+
+:- end_tests(ai).
 
 :- begin_tests(config, [cleanup(retractall(lc_config:loaded))]).   % back to the real file
 

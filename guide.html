@@ -9,7 +9,8 @@
 <h1>Quick guide</h1>
 <p>Each idea is a node of the graph and a text box on the right. The height of
 the nodes is the order of the article; the arrows say what must come before
-what.</p>
+what. A click on a node shows its text box, and a click in a text box shows its
+node. Undo and Redo (Ctrl+Z, Ctrl+Y) cover ideas, arrows and texts.</p>
 <p><a href="#ideas">Ideas</a> | <a href="#arrows">Arrows</a> |
 <a href="#text">Text</a> | <a href="#article">Article</a> |
 <a href="#marks">Colours and problems</a> | <a href="#ai">AI</a> |
@@ -30,7 +31,8 @@ box.</td></tr>
 sub-sections, texts and figures in columns. The order stays as it is.</td></tr>
 <tr><th>Move the view</th><td>Drag an empty area of the graph.</td></tr>
 <tr><th>Zoom</th><td>Ctrl and the mouse wheel. The wheel alone scrolls, and with
-Shift it scrolls sideways.</td></tr>
+Shift it scrolls sideways. F8 fits the whole graph, Ctrl+0 goes back to
+100%.</td></tr>
 </table>
 
 <h3>Special kinds</h3>
@@ -60,11 +62,13 @@ button.</td></tr>
 order.</td></tr>
 <tr><th>Change the style</th><td>The <i>Arrow: ...</i> button. With no arrow
 selected, it sets the style of the next ones.</td></tr>
-<tr><th>Label</th><td>Double-click the arrow.</td></tr>
+<tr><th>Label</th><td>Double-click the arrow, or select it and press F2. The
+labels suggested are in <tt>logicalcompose.ini</tt>.</td></tr>
+<tr><th>Delete</th><td>Click the arrow, then press Canc.</td></tr>
 <tr><th>"ref"</th><td>Drawn by itself when a text has <tt>\ref{x}</tt> and
 another one <tt>\label{x}</tt>. It does not affect the order. An arrow drawn to
 a figure, a table or an equation also writes the <tt>\ref</tt> or
-<tt>\eqref</tt>.</td></tr>
+<tt>\eqref</tt>. F9 hides or shows these arrows.</td></tr>
 </table>
 
 <h2><a name="text">Text (LaTeX)</a></h2>
@@ -82,8 +86,10 @@ closes. Ctrl+Space opens the list again, also inside an existing
 each.</td></tr>
 <tr><th>Find and replace</th><td>Ctrl+F, in all titles and texts. F3 goes to the
 next place.</td></tr>
-<tr><th>See it rendered</th><td>The <i>Text: ...</i> button switches between edit
-and view.</td></tr>
+<tr><th>See it rendered</th><td>The <i>Text: ...</i> button, or F7, switches
+between edit and view, where LaTeX draws each text.</td></tr>
+<tr><th>See the LaTeX</th><td>F6 opens a window with the source of the whole
+article, which follows what you write.</td></tr>
 </table>
 
 <h2><a name="article">Article</a></h2>
@@ -92,8 +98,14 @@ and view.</td></tr>
 the journal template. What you set there wins over the preamble file, which the
 program never changes; what you leave empty is taken from it.</td></tr>
 <tr><th>PDF</th><td>F5 creates it and shows it in a window. Double-click a place
-there to go to its text; Ctrl+J goes from the text to its place in the
-PDF.</td></tr>
+there to go to its text; Ctrl+J goes from the text to its place in the PDF. Its
+<i>Open with the PDF program</i> button uses the program of Windows. To always use that
+one, write <tt>viewer = program</tt> under <tt>[pdf]</tt> in
+<tt>logicalcompose.ini</tt>.</td></tr>
+<tr><th>Other formats</th><td><i>File &gt; Create .tex</i> writes only the LaTeX.
+<i>File &gt; Create .ttl (RDF)</i> writes the graph as Turtle: the label of an
+arrow is the verb.</td></tr>
+<tr><th>Recent projects</th><td><i>File &gt; Open recent</i></td></tr>
 <tr><th>Package</th><td><i>File &gt; Save as package...</i> puts the article, the
 .bib file, the images and the LaTeX in one ZIP, to send or to move them.</td></tr>
 <tr><th>Settings</th><td>Commands, arrow labels, colours and other settings are
@@ -104,7 +116,7 @@ in <tt>logicalcompose.ini</tt>, next to the program.</td></tr>
 <table>
 <tr><th><font color="#c030c0">Magenta</font></th><td>This text now follows
 something else: read again how it connects. Then press Ctrl+R, or right-click
-its header. The colour also goes away if the old neighbour comes back.</td></tr>
+it. <i>Edit &gt; All transitions read again</i> clears them all. The colour also goes away if the old neighbour comes back.</td></tr>
 <tr><th><font color="#d97000">Orange</font></th><td>A warning about this
 text.</td></tr>
 <tr><th><font color="#d02020">Red</font></th><td>An error in this
@@ -116,7 +128,8 @@ LaTeX's messages about it go away until the next PDF.</td></tr>
 </table>
 
 <h2><a name="ai">AI</a></h2>
-<p>The questions go to a model of Ollama, which must already be running. The
+<p>Optional: everything else works without it. The questions go to a model of
+Ollama, which must already be installed and running, with a model. The
 models of this computer keep your text here; those in the cloud are marked. The
 answers are opinions: check them.</p>
 <table>
@@ -139,7 +152,8 @@ change the grey text. The same menu puts the original back.</td></tr>
 supports the idea, each with a quotation, in a new idea with an arrow "supported
 by". Entries without an <tt>abstract</tt> are skipped, and the status line says
 how many. The quotations are checked; whether they really support the idea is
-for you to judge.</td></tr>
+for you to judge. The abstracts in <tt>example-article.bib</tt> are invented, to
+try this command.</td></tr>
 <tr><th>Grey ideas</th><td>Proposals of the AI. They are saved, but they are not
 in the PDF, the <tt>.tex</tt> or the <tt>.ttl</tt>. To make one part of the
 article, right-click it and choose <i>Clear the grey</i>. To refuse it, press

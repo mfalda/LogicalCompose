@@ -14,6 +14,8 @@ B means that A comes before B, and the program never lets the text break it.
 - The paragraphs whose neighbour changed are marked, to be read again
 - LaTeX, PDF and Turtle (RDF) output; errors of LaTeX traced to their idea
 - A window with the PDF: double-click a place to go to its text, and back
+- The whole article in one ZIP, with its `.bib` file and its images
+- Optional: questions about an idea to a language model on your own computer
 
 ## What it needs
 
@@ -23,7 +25,11 @@ B means that A comes before B, and the program never lets the text break it.
   `pdflatex`, `bibtex`, `pdftocairo` and `synctex` in the PATH. Developed with
   [MiKTeX](https://miktex.org) 24.1; its `latexmk` needs Perl.
 
-Without LaTeX, the graph, the texts and the `.tex` still work.
+- Optional, for the AI menu: [Ollama](https://ollama.com), running, with at least
+  one model. Tried with version 0.40.25 and `gemma4:12b`.
+
+Without LaTeX, the graph, the texts and the `.tex` still work. Without Ollama,
+everything but the AI menu does.
 
 ## Start
 
@@ -37,6 +43,27 @@ From a command line:
 `example-article.lcp` shows most of what the program can do. The Quick guide is
 in the Help menu (F1).
 
+The entries of `example-article.bib` whose key starts with `fake-` are invented,
+abstracts included: they are there to try the AI. Do not cite them.
+
+## AI
+
+Choose a model with AI > Choose the model..., then right-click an idea:
+
+- **Points to discuss**, and **counterarguments and logical weaknesses**
+- **Rewrite** the selected text, or all of it
+- **Supporting evidence**, among the entries of the `.bib` file that have an
+  abstract, each with a quotation
+
+The answers are proposals, in grey: they are saved in the project, but they are
+not in the `.tex`, the PDF or the `.ttl` until you clear the grey. The program
+checks that a quotation is in the abstract, and says if rewriting has lost a
+citation, a reference, a label or a formula. It cannot check whether an answer is
+right: that is for you to judge.
+
+With a model of your computer, your text does not leave it. Ollama can also run
+models in the cloud: the list marks them.
+
 ## Files
 
 | File | What it is |
@@ -44,7 +71,8 @@ in the Help menu (F1).
 | `NAME.lcp` | A project: a text file with one Prolog fact for each statement |
 | `NAME.tex`, `NAME.pdf` | Made from it; changes made there are overwritten |
 | `NAME-preamble.tex` | Made once, then yours: packages, class, macros |
-| `logicalcompose.ini` | Settings: colours, LaTeX commands, arrow labels, templates, AI |
+| `logicalcompose.ini` | Settings: colours, LaTeX commands, arrow labels, templates, PDF window, AI and its prompts |
+| `recent-files.txt` | The list of File > Open recent; not in git |
 
 `ROADMAP.md` lists what is done, what is planned and the known limits.
 
@@ -52,10 +80,12 @@ in the Help menu (F1).
 
     swipl -g run_tests -t halt test_lc.pl
     swipl-win -Depilog=false test_gui.pl example.lcp result.txt
+    swipl-win -Depilog=false test_startup.pl example-article.lcp result.txt
 
-The first one tests the logic and, if there is a LaTeX distribution, the PDF.
-The second one drives the real window with simulated mouse and keyboard, off the
-screen.
+The first one tests the logic and, if there is a LaTeX distribution, the PDF. It
+does not need Ollama. The second one drives the real window with simulated mouse
+and keyboard, off the screen: leave the computer alone meanwhile, or some tests
+may fail. The third one opens a project and checks what the window shows.
 
 ## Licence
 
