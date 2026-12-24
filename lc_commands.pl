@@ -41,6 +41,7 @@ command(view,   auto_layout,         'Auto layout',               'Ctrl+L').
 command(view,   fit_graph,           'Fit graph',                 'F8').
 command(view,   actual_size,         'Zoom 100%',                 'Ctrl+0').
 command(view,   -,                   -,                           -).
+command(view,   toggle_refs,         'Show / hide ref arrows',    'F9').
 command(view,   toggle_view,         'Edit / rendered text',      'F7').
 command(view,   show_latex,          'LaTeX source',              'F6').
 command(help,   show_help,           'Quick guide',               'F1').

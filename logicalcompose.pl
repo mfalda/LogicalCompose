@@ -24,6 +24,7 @@
 :- use_module(lc_turtle).
 :- use_module(lc_commands).
 :- use_module(lc_render).
+:- use_module(lc_refs).
 :- use_module(library(filesex)).
 
 
@@ -54,6 +55,12 @@ open_window(F) :-
 :- pce_global(@lc_link, new(link(link, link, line(0,0,0,0,second)))).
 :- pce_global(@lc_move, new(lc_move_gesture)).
 :- pce_global(@lc_connect, new(lc_connect_gesture)).
+:- pce_global(@lc_ref_link, new(link(reference, reference, line(0,0,0,0,second)))).
+:- pce_global(@lc_ref_click,
+              new(click_gesture(left, '', single,
+                                message(@receiver?frame, explain_ref,
+                                        @receiver?from?ident,
+                                        @receiver?to?ident)))).
 :- pce_global(@lc_relation, new(link(relation, relation, line(0,0,0,0,second)))).
 :- pce_global(@lc_arrow_click,
               new(click_gesture(left, '', single,
@@ -115,6 +122,10 @@ handle(w*3/4, 0,     relation, top).
 handle(w*3/4, h,     relation, bottom).
 handle(0,     h*3/4, relation, left).
 handle(w,     h*3/4, relation, right).
+handle(w/4,   0,     reference, top).
+handle(w/4,   h,     reference, bottom).
+handle(0,     h/4,   reference, left).
+handle(w,     h/4,   reference, right).
 
 initialise(N, Id:int, Kind:name, Title:string, Rank:int) :->
     send_super(N, initialise),
@@ -293,6 +304,32 @@ event(C, Ev:event) :->
     ).
 
 :- pce_end_class(lc_arrow).
+
+
+:- pce_begin_class(lc_ref_arrow, connection, "A reference in the text: see lc_refs").
+
+initialise(C, From:lc_node, To:lc_node) :->
+    send_super(C, initialise, From, To, @lc_ref_link),
+    send(C, texture, dotted),
+    send(C, colour, '#8a8a8a'),
+    send(C, arrows, second).
+
+show_label(C) :->
+    get(C, device, G),
+    new(T, text(ref)),
+    send(T, name, ref_label),
+    send(T, colour, '#8a8a8a'),
+    send(T, background, C?window?background),
+    send(G, display, T),
+    new(_, constraint(C, T, identity(center))).
+
+event(C, Ev:event) :->
+    (   send(@lc_ref_click, event, Ev)
+    ->  true
+    ;   send_super(C, event, Ev)
+    ).
+
+:- pce_end_class(lc_ref_arrow).
 
 
 :- pce_begin_class(lc_arrow_label, text, "Label of an arrow; a click acts on the arrow").
@@ -878,11 +915,14 @@ terminate(G, Ev:event) :->
 variable(selection, prolog, get, "none, node(Id) or edge(A-B, Style)").
 variable(zoom,      num := 1, get, "Only how the graph is shown").
 variable(graph,     figure,   get, "Holds the nodes and the arrows").
+variable(show_refs, bool := @on, get, "Show the arrows found by lc_refs").
+variable(refs,      prolog,   get, "The ones shown, see lc_refs").
 
 initialise(P) :->
     panel_size(620, 560, Size),
     send_super(P, initialise, size := Size),
     send(P, slot, selection, none),
+    send(P, slot, refs, none),
     new(G, figure),
     send(P, slot, graph, G),
     send(P, display, G),
@@ -949,13 +989,41 @@ draw(P, Doc:prolog) :->
              send(G, display, new(C, lc_arrow(NA, NB, Style))),
              (   Label == "" -> true ; send(C, show_label, Label) ),
              send(C, hide) )),              % behind the nodes
+    send(P, slot, refs, none),
+    send(P, draw_refs, Doc),
     keep_in_sight(P, Pos),
     send(P, mark_selection).
 
 retitle(P, Doc:prolog, Id:int) :->
     doc_node(Doc, Id, node(_, _, T, _, _, _)),
     get(P, node, Id, N),
-    send(N, title, T).
+    send(N, title, T),
+    send(P, draw_refs, Doc).
+
+draw_refs(P, Doc:prolog) :->
+    "The arrows found by lc_refs, if they changed"::
+    (   get(P, show_refs, @on) -> doc_refs(Doc, Refs, _) ; Refs = [] ),
+    (   get(P, refs, Refs0), Refs0 == refs(Refs)
+    ->  true
+    ;   send(P, slot, refs, refs(Refs)),
+        get(P, graph, G),
+        send(G?graphicals, for_all,
+             if(or(message(@arg1, instance_of, lc_ref_arrow),
+                   @arg1?name == ref_label),
+                message(@arg1, destroy))),
+        forall(member(ref(A, B, _), Refs),
+               ( get(P, node, A, NA),
+                 get(P, node, B, NB),
+                 send(G, display, new(C, lc_ref_arrow(NA, NB))),
+                 send(C, show_label),
+                 send(C, hide) ))
+    ).
+
+toggle_refs(P) :->
+    get(P?show_refs, negate, Show),
+    send(P, slot, show_refs, Show),
+    session_doc(Doc),
+    send(P, draw_refs, Doc).
 
 node(P, Id:int, N:lc_node) :<-
     get(P?graph?graphicals, find,
@@ -1480,7 +1548,7 @@ select(F, Sel:prolog) :->
     send(F, commit),
     session_end_edit,
     send(F, show_only, Sel),
-    send(F, report, status, '').
+    (   send(F, report_refs) -> true ; send(F, report, status, '') ).
 
 show_only(F, Sel:prolog) :->
     "Change the selection without reading the fields, which may be stale"::
@@ -1637,6 +1705,35 @@ actual_size(F) :->
 fit_graph(F) :->
     send(F?canvas, fit).
 
+toggle_refs(F) :->
+    get(F, canvas, P),
+    send(P, toggle_refs),
+    (   get(P, show_refs, @on)
+    ->  send(F, report, status, 'References between ideas: shown')
+    ;   send(F, report, status, 'References between ideas: hidden')
+    ).
+
+explain_ref(F, A:int, B:int) :->
+    session_doc(Doc),
+    doc_refs(Doc, Refs, _),
+    memberchk(ref(A, B, Labels), Refs),
+    atomic_list_concat(Labels, ', ', Names),
+    title(Doc, A, TA), title(Doc, B, TB),
+    send(F, report, status,
+         'From the text: "%s" refers to %s, which is in "%s"', TA, Names, TB).
+
+report_refs(F) :->
+    "Say which label is missing or repeated; fail if none is"::
+    session_doc(Doc),
+    doc_refs(Doc, _, [Problem|_]),
+    (   Problem = undefined(Id, L)
+    ->  title(Doc, Id, T),
+        send(F, report, warning, '"%s" refers to %s, but no text has that label', T, L)
+    ;   Problem = duplicate(Id, L),
+        title(Doc, Id, T),
+        send(F, report, warning, 'The label %s is defined more than once, the last time in "%s"', L, T)
+    ).
+
 toggle_view(F) :->
     "Text boxes: editable, or as LaTeX renders them"::
     send(F, commit),
@@ -1733,6 +1830,8 @@ ARROWS
   Change the style     the "Arrow: ..." button. With no arrow selected, it
                        sets the style of the next ones
   Label                double-click the arrow
+  "ref"                drawn by itself when a text has \ref{x} and another one
+                       \label{x}. It does not affect the order
 
 TEXT (LaTeX)
   \                    suggests commands
@@ -1835,7 +1934,8 @@ load(F, File:name) :->
     (   var(Error)
     ->  send(F?canvas, slot, zoom, 1),
         send(F, show_only, none),
-        send(F?canvas, scroll_to, point(0, 0))
+        send(F?canvas, scroll_to, point(0, 0)),
+        ignore(send(F, report_refs))
     ;   send(F, report_error, 'File not opened', Error)
     ).
 
@@ -1977,6 +2077,8 @@ compiled(F, Result:prolog) :->
     (   Result = ok(Pdf)
     ->  session_doc(Doc1),
         (   catch(send(F, report_unknown, Doc1), _, fail)
+        ->  true
+        ;   send(F, report_refs)
         ->  true
         ;   send(F, report, status, 'PDF created: %s', Pdf)
         ),

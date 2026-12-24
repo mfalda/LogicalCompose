@@ -6,7 +6,9 @@
 
     A solid arrow also gives ":n1 :before :n2", so that the constraint is not
     lost, whatever its label; a dotted arrow without a label gives
-    ":n1 :relatedTo :n2". The .lcp file remains the format of the program.
+    ":n1 :relatedTo :n2". An idea that refers, with \ref, to a \label in
+    another one gives ":n1 :ref :n2". The .lcp file remains the format of the
+    program.
 */
 :- module(lc_turtle,
           [ export_turtle/2,        % +Doc, +File
@@ -17,6 +19,7 @@
 :- use_module(library(semweb/turtle)).
 :- use_module(lc_model).
 :- use_module(lc_config).
+:- use_module(lc_refs).
 
 rdf_ns('http://www.w3.org/1999/02/22-rdf-syntax-ns#').
 rdfs_ns('http://www.w3.org/2000/01/rdf-schema#').
@@ -47,7 +50,12 @@ doc_triples(Doc, NS, Triples) :-
                  doc_node(Doc, Id, Node),
                  node_triple(Node, Rank, NS, T) ), Ts1),
     findall(T, ( member(Arrow, Arrows), arrow_triple(Arrow, NS, T) ), Ts2),
-    append(Ts1, Ts2, Ts),
+    doc_refs(Doc, Refs, _),
+    findall(rdf(S, P, O),
+            ( member(ref(A, B, _), Refs),
+              node_iri(NS, A, S), node_iri(NS, B, O),
+              atom_concat(NS, ref, P) ), Ts3),
+    append([Ts1, Ts2, Ts3], Ts),
     sort(Ts, Triples).
 
 node_triple(node(Id, Kind, Title, Text, _, _), Rank, NS, rdf(S, P, O)) :-

@@ -10,10 +10,13 @@
             ref_matches/2,          % +Words, +Ref
             search_words/2,         % +Text, -Words
             cited_keys/2,           % +LaTeX, -Keys
+            command_arguments/3,    % +LaTeX, :Test, -Pairs
             unknown_citations/3,    % +Doc, +Refs, -Pairs
             bibtex_error/3          % +Log, -Line, -Message
           ]).
+:- meta_predicate command_arguments(+, 1, -).
 :- use_module(library(lists)).
+:- use_module(library(pairs)).
 :- use_module(library(apply)).
 :- use_module(library(process)).
 :- use_module(library(readutil)).
@@ -224,10 +227,21 @@ ref_matches(Words, ref(_, _, _, _, Search)) :-
 %   Keys in \cite{...}, \citep[...]{...}, \nocite{...}, without comments
 
 cited_keys(Text, Keys) :-
+    command_arguments(Text, cites, Pairs),
+    pairs_values(Pairs, Keys).
+
+cites(Name) :-
+    once(sub_string(Name, _, _, _, "cite")).
+
+%!  command_arguments(+LaTeX, :Test, -Pairs)
+%   Name-Argument for the commands whose name, in lower case, passes Test. An
+%   argument like {a,b} gives two pairs. Comments are left out.
+
+command_arguments(Text, Test, Pairs) :-
     split_string(Text, "\n", "", Lines),
     maplist(uncomment, Lines, Codes),
     append(Codes, All),
-    phrase(cited(Keys), All).
+    phrase(arguments(Test, Pairs), All).
 
 uncomment(Line, Codes) :-
     string_codes(Line, Cs),
@@ -238,20 +252,20 @@ code_part([]) --> "%", !.
 code_part([C|Cs]) --> [C], !, code_part(Cs).
 code_part([0'\n]) --> [].
 
-cited(Keys) -->
-    "\\", letters(Name),
-    { Name \== [], string_codes(NS, Name), string_lower(NS, L),
-      once(sub_string(L, _, _, _, "cite")) },
+arguments(Test, Pairs) -->
+    "\\", letters(Codes),
+    { Codes \== [], string_codes(Name0, Codes), string_lower(Name0, Name),
+      call(Test, Name) },
     ( "*" -> [] ; [] ), options, "{", until_brace(Arg),
     !,
     { string_codes(S, Arg),
-      split_string(S, ",", " \t\n", Ks0),
-      exclude(==(""), Ks0, Ks),
-      append(Ks, Rest, Keys) },
-    cited(Rest).
-cited(Keys) --> "\\", [_], !, cited(Keys).
-cited(Keys) --> [_], !, cited(Keys).
-cited([]) --> [].
+      split_string(S, ",", " \t\n", Ks),
+      findall(Name-K, ( member(K, Ks), K \== "" ), Ps),
+      append(Ps, Rest, Pairs) },
+    arguments(Test, Rest).
+arguments(Test, Pairs) --> "\\", [_], !, arguments(Test, Pairs).
+arguments(Test, Pairs) --> [_], !, arguments(Test, Pairs).
+arguments(_, []) --> [].
 
 letters([C|Cs]) --> [C], { code_type(C, alpha) }, !, letters(Cs).
 letters([]) --> [].
