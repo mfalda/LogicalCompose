@@ -16,6 +16,9 @@
 :- use_module(lc_complete).
 :- use_module(lc_insert).
 :- use_module(lc_synctex).
+:- use_module(lc_package).
+:- use_module(library(zip)).
+:- use_module(library(readutil)).
 :- use_module(library(broadcast)).
 
 % A(1) above B(2) above C(3), no edges
@@ -171,6 +174,44 @@ test(there_and_back, [ condition(absolute_file_name(path(synctex), _,
     assertion(\+ pdf_place(Dir, 99, "", 0, _)).       % null control
 
 :- end_tests(synctex).
+
+:- begin_tests(package).
+
+put(Dir, Name, Text) :-
+    directory_file_path(Dir, Name, File), file_directory_name(File, D),
+    make_directory_path(D), write_file(File, Text).
+
+test(moved_files, [ setup(( tmp_file(lc, Dir0), atom_concat(Dir0, ' è', Dir), make_directory(Dir) )),
+                    cleanup(delete_directory_and_contents(Dir)) ]) :-
+    put(Dir, 'p/img/in.png', "IN"), put(Dir, 'q/same.png', "Q"), put(Dir, 'r/same.png', "R"),
+    put(Dir, 'q/refs.bib', "@misc{k, title={T}}"), put(Dir, 'p/j.cls', "CLS"),
+    directory_file_path(Dir, 'q/same.png', Q), directory_file_path(Dir, 'r/same.png', R),
+    directory_file_path(Dir, 'q/refs.bib', Bib), directory_file_path(Dir, 'p/a.lcp', Lcp),
+    session_reset, session_set_bib(Bib),
+    format(string(S1), "\\includegraphics[width=1cm]{~w} \\cite{k} \\includegraphics{img/in}", [Q]),
+    format(string(S2), "\\includegraphics{~w}\\inputx{y}\\input{gone}", [R]),
+    session_do(add(figure, "A", S1, 0-0), ok(A)), session_do(add(figure, "B", S2, 0-50), ok(B)),
+    session_save(Lcp), session_doc(D0),
+    directory_file_path(Dir, 'z.zip', Zip),
+    package(Zip, report(Names, Missing)),
+    assertion(Missing == [gone]),
+    assertion(Names == ['a-preamble.tex', 'a.lcp', 'a.tex', 'files/same-2.png', 'files/same.png',
+                        'img/in.png', 'j.cls', 'refs.bib']),
+    session_doc(D1), assertion(D1 == D0),     % the project did not change
+    zip_open(Zip, read, Z, []), zipper_members(Z, Members), msort(Members, Sorted),
+    assertion(Sorted == Names),
+    zipper_goto(Z, file('files/same-2.png')), zipper_open_current(Z, In, []),
+    read_string(In, _, Data), close(In), assertion(Data == "Q"),
+    zipper_goto(Z, file('a.lcp')), zipper_open_current(Z, In2, [encoding(utf8)]),
+    read_string(In2, _, Saved), close(In2), zip_close(Z),
+    put(Dir, 'new/a.lcp', Saved), directory_file_path(Dir, 'new/a.lcp', New),
+    load_doc(New, D2, Settings),
+    assertion(memberchk(bibliography('refs.bib'), Settings)),
+    doc_node(D2, A, node(_, _, _, T1, _, _)), doc_node(D2, B, node(_, _, _, T2, _, _)),
+    assertion(T1 == "\\includegraphics[width=1cm]{files/same-2.png} \\cite{k} \\includegraphics{img/in}"),
+    assertion(T2 == "\\includegraphics{files/same.png}\\inputx{y}\\input{gone}").
+
+:- end_tests(package).
 
 :- begin_tests(insert).
 

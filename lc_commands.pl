@@ -24,6 +24,7 @@ command(file,   new_project,         'New',                       'Ctrl+N').
 command(file,   open_project,        'Open...',                   'Ctrl+O').
 command(file,   save,                'Save',                      'Ctrl+S').
 command(file,   save_as,             'Save as...',                'Ctrl+Shift+S').
+command(file,   save_package,        'Save as package...',        -).
 command(file,   -,                   -,                           -).
 command(file,   edit_article,        'Title and authors...',      'Ctrl+T').
 command(file,   choose_bibliography, 'Bibliography...',           -).

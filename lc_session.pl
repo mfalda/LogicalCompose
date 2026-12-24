@@ -31,6 +31,7 @@
             session_redo/0,         % fails if there is nothing to redo
             session_load/1,         % +File
             session_save/1,         % +File
+            session_save_copy/3,    % +File, +Doc, +BibFile
             stored_path/3           % +Project, +File, -Path
           ]).
 :- use_module(library(broadcast)).
@@ -248,20 +249,28 @@ session_load(File0) :-
 
 session_save(File) :-
     session_doc(Doc),
+    ( session_bib(Bib) -> true ; Bib = none ),
+    session_save_copy(File, Doc, Bib),
+    retractall(file(_)),
+    assertz(file(File)),
+    retractall(dirty),
+    broadcast(lc(file)).
+
+%!  session_save_copy(+File, +Doc, +BibFile)
+%   Doc, with the title, the authors and the marks of the session. BibFile
+%   may be none. The session does not change.
+
+session_save_copy(File, Doc, Bib0) :-
     session_article(Article),
     article_facts(Article, Settings0),
-    (   session_bib(Bib0)
+    (   Bib0 \== none
     ->  stored_path(File, Bib0, Bib),
         append(Settings0, [bibliography(Bib)], Settings)
     ;   Settings = Settings0
     ),
     findall(reread(Id, Before), marked(Id, Before), Marks),
     append(Settings, Marks, Facts),
-    save_doc(File, Doc, Facts),
-    retractall(file(_)),
-    assertz(file(File)),
-    retractall(dirty),
-    broadcast(lc(file)).
+    save_doc(File, Doc, Facts).
 
 is_reread(reread(_, _)).
 

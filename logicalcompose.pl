@@ -32,6 +32,7 @@
 :- use_module(lc_guide).
 :- use_module(lc_insert).
 :- use_module(lc_synctex).
+:- use_module(lc_package).
 :- use_module(lc_render).
 :- use_module(lc_refs).
 :- use_module(lc_article).
@@ -3359,6 +3360,28 @@ save_as(F) :->
     ;   atom_concat(File0, '.lcp', File)
     ),
     send(F, save_to, File).
+
+save_package(F) :->
+    "The article and all the files it needs, in a ZIP"::
+    ask_file(F, save_file, 'ZIP', zip, File0),
+    (   file_name_extension(_, zip, File0)
+    ->  File = File0
+    ;   atom_concat(File0, '.zip', File)
+    ),
+    send(F, package_to, File).
+
+package_to(F, File:name) :->
+    send(F, commit),
+    catch(package(File, report(Names, Missing)), Error, true),
+    (   nonvar(Error)
+    ->  send(F, report_error, 'Package not made', Error)
+    ;   Missing == []
+    ->  length(Names, N),
+        send(F, report, status, '%d files in %s', N, File)
+    ;   atomic_list_concat(Missing, ', ', List),
+        length(Missing, M),
+        send(F, report, warning, 'Package made, but %d files were not found: %s', M, List)
+    ).
 
 save_to(F, File:name) :->
     send(F, commit),
