@@ -1029,6 +1029,20 @@ label(B, Label:string) :->
     TW is max(Gap, X-TX-Gap),
     send(T, margin, TW, clip).
 
+new_width(B, W:int) :->
+    "The panel is wider or narrower; the label comes after this"::
+    get(B, member, header, H),
+    send(H, width, W),
+    get(B, member, title, T),
+    px(44, Rest),
+    TW is W-Rest,
+    send(T, margin, TW, clip),
+    (   get(B, member, paper, P)            % LaTeX draws its image again later
+    ->  send(P, width, W)
+    ;   send(B, slot, rows, 0),
+        ignore(send(B, fit))
+    ).
+
 edited(_B) :->
     "Pass the text to the session, if it can be edited"::
     true.
@@ -1074,7 +1088,15 @@ event(B, Ev:event) :->
 variable(rows,  int := 0, get, "Rows shown").
 
 header_height(H) :- px(26, H).
-box_width(W) :- px(635, W).             % rounded to whole columns
+
+%   All the boxes are as wide as their panel allows, rounded to whole columns
+
+:- dynamic room_for_boxes/1.
+
+box_width(W) :-
+    (   room_for_boxes(W0) -> true ; px(635, W0) ),
+    px(200, Min),
+    W is max(Min, W0).
 
 initialise(B, Id:int, Kind:name, Title:string, Text:string, Rank:int) :->
     send_super(B, initialise, Id),
@@ -1707,6 +1729,7 @@ variable(font,   font,           get, "Font of the editors: gives the width").
 variable(rendered_doc, prolog := none, get, "Document given to LaTeX").
 variable(tints,  prolog := none, get, "The colours shown, see tints/1").
 variable(stale,  bool := @off,   get, "To be redrawn when the title is written").
+variable(settle, timer*,         get, "Runs while the width is changing").
 
 initialise(P) :->
     panel_size(680, 560, Size),
@@ -1723,7 +1746,56 @@ initialise(P) :->
 
 unlink(P) :->
     unlisten(P),
+    (   get(P, settle, T), T \== @nil -> send(T, stop) ; true ),
+    retractall(room_for_boxes(_)),
     send_super(P, unlink).
+
+resize(P) :->
+    "The boxes follow the width of the panel"::
+    send_super(P, resize),
+    (   get(P, font, Font), Font \== @nil
+    ->  box_columns(Font, _, W0),
+        get(P?visible, width, VW),
+        Room is VW-16,                      % 8 at each side
+        retractall(room_for_boxes(_)),
+        assertz(room_for_boxes(Room)),
+        box_columns(Font, _, W),
+        (   W =:= W0 -> true ; send(P, new_width, W) )
+    ;   true
+    ).
+
+new_width(P, W:int) :->
+    get(P, boxes, Boxes),
+    get(P?visible, y, VY),
+    (   member(Top, Boxes), get(Top, y, Y0), get(Top, height, H0), Y0+H0 > VY
+    ->  Above is VY-Y0                      % what is on top stays there
+    ;   Top = none
+    ),
+    session_doc(Doc),
+    forall(member(B, Boxes),
+           ( send(B, new_width, W),
+             get(B, ident, Id),
+             (   doc_node(Doc, Id, _) -> send(P, show_label, Doc, Id) ; true ) )),
+    send(P, stack),
+    (   Top == none
+    ->  true
+    ;   get(Top, y, Y1), get(Top, height, H1),
+        Y is max(0, Y1+min(Above, H1-1)),
+        send(P, scroll_to, point(0, Y))
+    ),
+    (   get(P, mode, view)                  % LaTeX, once the width is settled
+    ->  (   get(P, settle, T0), T0 \== @nil
+        ->  T = T0, send(T, stop)
+        ;   new(T, timer(0.5, message(P, settled))),
+            send(P, slot, settle, T)
+        ),
+        send(T, start)
+    ;   true
+    ).
+
+settled(P) :->
+    send(P?settle, stop),
+    send(P, render).
 
 show_tints(P) :->
     "Colour the boxes that need attention"::
@@ -1787,13 +1859,14 @@ render(P) :->
         get(P, busy, @off),
         session_doc(Doc),
         render_context(Context),
-        render_key(Doc, Context, Key),
+        get(P, font, Font),
+        box_columns(Font, _, W0),
+        render_key(Doc, Context, Key0),
+        Key = Key0-W0,
         \+ get(P, shown, Key)
     ->  send(P, slot, busy, @on),
         send(P, slot, rendered_doc, Doc),
         send(P?frame, report, progress, 'Rendering ...'),
-        get(P, font, Font),
-        box_columns(Font, _, W0),
         W is W0-4,
         thread_create(render_in_background(P, Doc, Context, W, Key), _, [detached(true)])
     ;   true
@@ -2500,6 +2573,8 @@ initialise(F) :->
     send(P, recogniser, new(lc_pan_gesture)),
     new(D, dialog),
     send(D, name, props),
+    forall(member(Give, [hor_stretch, hor_shrink]),  % a dialog has 0, and then the
+           send(D?tile, Give, 100)),                  % split next to it cannot move
     send(D, append, new(TI, lc_title_item(title, ''))),
     send(TI, label, 'Title:'),
     send(TI, length, 45),
@@ -2517,6 +2592,9 @@ initialise(F) :->
     send(new(B, lc_problem_list), below, P),
     send(S, below, B),
     send(B?tile, ver_stretch, 0),       % a larger window is for the graph
+    px(4, Gap),                         % the default is 4 pixels, on any display
+    send(P?tile?super, border, Gap),
+    send(P?tile?root, border, Gap),
     send(F, append, P),
     send(F, done_message, message(F, quit)),
     listen(F, lc(file), send(F, update_label)),
