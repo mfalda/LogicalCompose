@@ -70,6 +70,10 @@ parameter(ai,        rewrite,          line,
     'Rewrite the passage so that it is clearer, with the same meaning. Answer with the new passage only, in LaTeX.').
 parameter(ai,        evidence,         line,
     'Which of these abstracts support what the idea in question claims? Quote a sentence of each, word for word.').
+parameter(ai,        abstract,         line,
+    'Write the abstract of this article, in one paragraph and in its language, with only what the article says. Answer with the paragraph only, in LaTeX.').
+parameter(ai,        conclusions,      line,
+    'Write the conclusions of this article, in its language, with only what the article says. The first line is the heading. Answer in LaTeX.').
 parameter(turtle,    namespace,        iri,         'http://example.org/article#').
 parameter(scrolling, speed,            integer(1, 20), 2).
 

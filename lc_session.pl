@@ -155,6 +155,11 @@ session_accept(Id) :-
     !,
     retractall(rewritten(Id, _, _)),
     session_doc(Doc),
+    (   doc_node(Doc, Id, node(_, section, _, _, _, _)),    % with the text just below it
+        block(Doc, Id, [_, Next|_])
+    ->  retractall(proposal(Next))
+    ;   true
+    ),
     set_doc(Doc),
     set_dirty,
     broadcast(lc(marks)).
@@ -207,6 +212,8 @@ change(Old, New) :-
 %   add(Kind, Title, Text, X-Y)  the same
 %   propose(Of, Label, Title, Text, X-Y)  ok(Id); a proposal, with a dotted
 %                                arrow from the idea Of
+%   propose_all(Items)           ok(Id) of the first; Items is a list of
+%                                item(Kind, Title, Text, X-Y), all proposals
 %   rewrite(Id, Start, Length, New)  ok; New is a proposal for that passage
 %   put_back(Id)                 ok; the passages as they were before that
 %   delete(Id), disconnect(A-B)  ok
@@ -228,14 +235,20 @@ session_do(Action, Result) :-
     act(Action, Doc, R),
     (   R = ok(New), New == Doc -> Result = ok
     ;   R = ok(New)          -> change(Doc, New), Result = ok
-    ;   R = ok(New, Id)      -> retractall(read_after(Id, _)),    % a used number
-                                retractall(proposal(Id)),
-                                retractall(rewritten(Id, _, _)),
+    ;   R = ok(New, Id)      -> forget_marks(Id),
                                 ( Action = propose(_, _, _, _, _) -> assertz(proposal(Id)) ; true ),
                                 change(Doc, New), Result = ok(Id)
+    ;   R = all(New, Ids)    -> maplist(forget_marks, Ids),
+                                forall(member(I, Ids), assertz(proposal(I))),
+                                change(Doc, New), Ids = [Id|_], Result = ok(Id)
     ;   Result = R
     ),
     !.
+
+forget_marks(Id) :-                         % a used number
+    retractall(read_after(Id, _)),
+    retractall(proposal(Id)),
+    retractall(rewritten(Id, _, _)).
 
 act(add(K, T, Pos), D, ok(New, Id)) :- add_node(D, K, T, Pos, New0, Id), relabel(New0, Id, New).
 act(add(K, T, S, Pos), D, ok(New, Id)) :-
@@ -244,6 +257,8 @@ act(add(K, T, S, Pos), D, ok(New, Id)) :-
 act(propose(Of, Label, T, S, Pos), D, ok(New, Id)) :-
     act(add(text, T, S, Pos), D, ok(New0, Id)),
     add_arrow(New0, arrow(Of, Id, dotted, Label), ok(New)).
+act(propose_all(Items), D, all(New, Ids)) :-
+    foldl(add_item, Items, Ids, D, New).
 act(rewrite(Id, S, L, New), D0, ok(D)) :-
     doc_node(D0, Id, node(_, _, _, Text0, _, _)),
     sub_string(Text0, 0, S, _, Before),
@@ -274,6 +289,9 @@ act(disconnect(E, Style), D, ok(New)) :- delete_arrow(D, E, Style, New).
 act(change_arrow(E, S0, S, L), D, R) :- change_arrow(D, E, S0, S, L, R).
 act(replace(Changes), D0, ok(D))    :- foldl(replace_node, Changes, D0, D).
 act(arrange(Ps), D, ok(New))        :- arrange(D, Ps, New).
+
+add_item(item(K, T, S, Pos), Id, D0, D) :-
+    act(add(K, T, S, Pos), D0, ok(D, Id)).
 
 replace_node(Id-(Title-Text), D0, D) :-
     doc_node(D0, Id, node(_, Kind, Title0, _, _, _)),

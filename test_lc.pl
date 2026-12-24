@@ -575,6 +575,26 @@ test(changes, W == "") :-                   % null control
     lc_ai:changes("a \\cite{x} $a+b$", "b $a + b$ \\cite{x}", W).
 test(changes_found, W == "lost \\cite{x}; added \\cite{y}, $c$") :-
     lc_ai:changes("a \\cite{x}", "a \\cite{y} $c$", W).
+test(article_question) :-                   % without the part it already has
+    D = doc([node(1,abstract,"Abstract","Old.",0,0), node(2,section,"Intro","",0,50), node(3,text,"T","New \\cite{k}.",0,100),
+             node(4,section,"Conclusioni","",0,150), node(5,text,"C","End.",0,200)], [], []),
+    ai_article_question(abstract, D, "A", question(_, article(B1), _, _)),
+    ai_article_question(conclusions, D, "A", question(_, article(B2), _, _)),
+    forall(member(B-Yes-No, [B1-"End."-"Old.", B2-"Old."-"End."]),
+           ( assertion(sub_string(B, _, _, _, Yes)), assertion(\+ sub_string(B, _, _, _, No)),
+             assertion(sub_string(B, _, _, _, "\\cite{k}")), assertion(\+ sub_string(B, _, _, _, "[node")) )).
+test(new_numbers, New == ["46", "z"]) :-
+    lc_ai:not_in_article("45 of 1,200, 46 and \\cite{k, z}", "45 1,200 \\cite{k}", New).
+test(conclusions_answer) :-
+    lc_ai:article_part_answer(conclusions, "10", "## Conclusioni\n\nIl 10% e il 10\\%.", article(Items, Note)),
+    assertion(Note == ""),
+    assertion(Items == [item(section, "Conclusioni", ""), item(text, "Conclusioni", "Il 10\\% e il 10\\%.")]).
+test(proposals_together) :-                 % one Undo step; the heading takes its text along
+    one_idea, session_doc(D0), session_article_doc(A0),
+    session_do(propose_all([item(section, "C", "", 40-500), item(text, "C", "x", 300-600)]), ok(Id)),
+    session_article_doc(A1), assertion(A1 == A0), session_proposals(Ps), assertion(length(Ps, 2)),
+    session_accept(Id), session_proposals(Left), assertion(Left == []),
+    session_undo, session_doc(D1), assertion(D1 == D0).
 test(json_backslash, S == "$\\text{a} \\neq \\frac{1}{2}$ b") :-
     lc_ai:normalize("$\text{a} \neq \frac{1}{2}$\nb", S).
 test(evidence_checked) :-

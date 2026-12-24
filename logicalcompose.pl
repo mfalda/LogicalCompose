@@ -2489,7 +2489,8 @@ show_models(F, E, Models, Next) :-
 
 report_ai_error(F, E) :-
     (   ai_error(E, Msg) -> send(F?ai_bar, tell, failed, Msg)
-    ;   send(F, report_error, 'AI', E)
+    ;   send(F?ai_bar, tell, failed, 'AI: something went wrong, see the line below'),
+        send(F, report_error, 'AI', E)
     ).
 
 ask_in_background(F, N, Id, Command, Model, Question) :-
@@ -2503,6 +2504,20 @@ finish_question(F, N, Id, Command, Result) :-
     ;   true                                % stopped, or the window is closed
     ).
 
+
+%   An abstract goes above all the ideas, the conclusions below them
+
+article_places(doc(Ns, _, _), Items0, Items) :-
+    findall(Y, member(node(_, _, _, _, _, Y), Ns), Ys),
+    (   Items0 = [item(abstract, T, S)]
+    ->  min_list([90|Ys], Min),
+        Y1 is Min-70,
+        Items = [item(abstract, T, S, 30-Y1)]
+    ;   Items0 = [item(K1, T1, S1), item(K2, T2, S2)],
+        max_list([0|Ys], Max),
+        Y1 is Max+90, Y2 is Max+160,
+        Items = [item(K1, T1, S1, 30-Y1), item(K2, T2, S2, 265-Y2)]
+    ).
 
 :- pce_begin_class(lc_ai_bar, dialog, "What the AI is doing, above the status line").
 
@@ -2929,6 +2944,12 @@ ask_ai(F) :->
     ;   send(F, report, status, 'Select an idea first')
     ).
 
+create_abstract(F) :->
+    send(F, ask, 0, abstract).
+
+create_conclusions(F) :->
+    send(F, ask, 0, conclusions).
+
 accept_selected(F) :->
     (   get(F?canvas, selection, node(Id))
     ->  send(F, accept, Id)
@@ -2980,18 +3001,25 @@ model_chosen(F, Model:name, Next:prolog) :->
     (   Next = ask(Id, Command) -> send(F, ask, Id, Command) ; true ).
 
 ask(F, Id:int, Command:name) :->
-    "Ask in a thread; the answer becomes a proposal"::
+    "Ask in a thread; the answer becomes a proposal. Id is 0 for the whole article"::
     send(F, commit),
     session_end_edit,
     config(ai, model, Model),
     session_doc(Doc),
     (   ai_job(_)
     ->  send(F, report, warning, 'AI: one question at a time. AI > Stop the answer ends the last one')
-    ;   \+ doc_node(Doc, Id, _)
+    ;   Id \== 0, \+ doc_node(Doc, Id, _)
     ->  send(F, report, warning, 'AI: the idea is no longer there')
     ;   Model == none
     ->  send(F, report, progress, 'Asking Ollama for its models ...'),
         thread_create(models_in_background(F, ask(Id, Command)), _, [detached(true)])
+    ;   ai_article_command(Command, What)
+    ->  session_article(article(Title, _, _)),
+        session_article_doc(Article),
+        (   ai_article_question(Command, Article, Title, Question)
+        ->  send(F, send_question, 0, Command-none, Model, Question, What)
+        ;   send(F, report, warning, 'AI: the article has no text yet')
+        )
     ;   Command == rewrite, session_passages(Id, _)
     ->  send(F, report, warning,
              'AI: this idea already has a new text in grey. Accept it, or put the original back')
@@ -3007,16 +3035,18 @@ ask(F, Id:int, Command:name) :->
         ;   Place = none, About = none
         ),
         ai_question(Command, Doc, Title, Id, About, Question),
-        flag(lc_ai_job, N, N+1),
-        assertz(ai_job(N)),
         title(Doc, Id, T),
         ai_command(Command, Text, _),
         string_concat("AI: ", Name, Text),
         format(string(What), "~w, about \"~w\"", [Name, T]),
-        send(F, question_sent, Model, What),
-        thread_create(ask_in_background(F, N, Id, Command-Place, Model, Question),
-                      _, [detached(true)])
+        send(F, send_question, Id, Command-Place, Model, Question, What)
     ).
+
+send_question(F, Id:int, Command:prolog, Model:name, Question:prolog, What:prolog) :->
+    flag(lc_ai_job, N, N+1),
+    assertz(ai_job(N)),
+    send(F, question_sent, Model, What),
+    thread_create(ask_in_background(F, N, Id, Command, Model, Question), _, [detached(true)]).
 
 question_sent(F, Model:name, What:string) :->
     "Say so, count the seconds and change the pointer: the program goes on working"::
@@ -3086,13 +3116,22 @@ answered(F, Id:int, Question:prolog, Result:prolog) :->
     session_doc(Doc),
     (   Result = error(E)
     ->  report_ai_error(F, E)
-    ;   \+ doc_node(Doc, Id, _)
+    ;   Id \== 0, \+ doc_node(Doc, Id, _)
     ->  send(F?ai_bar, tell, failed, 'AI: answer discarded, the idea is no longer there')
     ;   Result = nothing(Msg)
     ->  send(F?ai_bar, tell, failed, Msg)
     ;   Result = passage(New, Changes)
     ->  Question = _-Place,
         send(F, new_passage, Id, Place, New, Changes, Position)
+    ;   Result = article(Items0, Note)
+    ->  article_places(Doc, Items0, Items),
+        session_do(propose_all(Items), ok(New)),
+        ( Position = At-text-C -> send(F, show_hit, hit(At, text, C, C)) ; true ),
+        Items = [item(_, Title, _, _)|_],
+        ( Note == "" -> Check = "" ; string_concat(". Check: ", Note, Check) ),
+        format(string(Msg), "AI answer ready: \"~w\", in grey, not part of the article. \c
+                             Right-click it to accept it~w", [Title, Check]),
+        send(F?ai_bar, tell, ready, Msg, New-none)
     ;   (   Result = proposal(Title, Text, Note0)
         ->  string_concat(". ", Note0, Note)
         ;   Result = proposal(Title, Text), Note = ""

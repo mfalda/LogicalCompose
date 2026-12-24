@@ -15,6 +15,8 @@
           [ ai_models/1,            % -Models
             ai_command/3,           % ?Command, ?MenuText, ?ArrowLabel
             ai_question/6,          % +Command, +Doc, +ArticleTitle, +Id, +About, -Question
+            ai_article_command/2,   % ?Command, ?MenuText
+            ai_article_question/4,  % +Command, +Doc, +ArticleTitle, -Question
             ai_ask/4,               % +Model, +Question, :Continue, -Answer
             ai_error/2              % +Error, -Message; fails if unknown
           ]).
@@ -25,11 +27,13 @@
 :- use_module(library(aggregate)).
 :- use_module(library(http/http_open)).
 :- use_module(library(json)).
+:- use_module(library(dcg/basics), [digits//1]).
 :- use_module(lc_model).
 :- use_module(lc_config).
 :- use_module(lc_insert).
 :- use_module(lc_bib).
 :- use_module(lc_syntax).
+:- use_module(lc_latex).
 
 :- meta_predicate ai_ask(+, +, 0, -).
 
@@ -41,6 +45,11 @@ ai_command(points,   "AI: suggest points to discuss",                "suggests")
 ai_command(critique, "AI: counterarguments and logical weaknesses",  "attacked by").
 ai_command(rewrite,  "AI: rewrite the selected text, or all of it",  none).
 ai_command(evidence, "AI: supporting evidence in the .bib",          "supported by").
+
+%   The ones about the whole article, whose answer has no arrow
+
+ai_article_command(abstract,    "create an abstract").
+ai_article_command(conclusions, "create the conclusions").
 
 %!  ai_models(-Models)
 %   List of model(Name, Where) that can write text, the ones of this computer
@@ -103,6 +112,43 @@ ai_question(Command, Doc, Title, Id, About, question(Command, About, Prompts, Sc
             ( about(About, Used, More),
               format(string(Prompt), "~w~n~n~w~w", [Part, More, Task]) ),
             Prompts).
+
+%!  ai_article_question(+Command, +Doc, +ArticleTitle, -Question) is semidet.
+%
+%   The model gets the LaTeX of the whole article, but for the part of the same
+%   kind that it already has, if any. Fails if nothing is left. Doc is without
+%   the proposals.
+
+ai_article_question(Command, Doc0, Title, question(Command, article(Body), [Prompt], none)) :-
+    doc_order(Doc0, Ids),
+    findall(I, ( member(Id, Ids), doc_node(Doc0, Id, node(_, Kind, T, _, _, _)),
+                 same_part(Command, Kind, T),
+                 block(Doc0, Id, Block), member(I, Block) ), Is0),
+    sort(Is0, Is),
+    foldl(delete_idea, Is, Doc0, Doc),
+    Doc = doc([_|_], _, _),
+    doc_body(Doc, Body0),
+    split_string(Body0, "\n", "", Lines0),
+    exclude(node_comment, Lines0, Lines),
+    atomic_list_concat(Lines, '\n', Body1),
+    trim(Body1, Body),
+    config(ai, Command, Task),
+    format(string(Prompt), "Title of the article: ~w~n~nThe article, in LaTeX:~n<<<~n~w~n>>>~n~n~w",
+           [Title, Body, Task]).
+
+same_part(abstract, abstract, _).
+same_part(conclusions, Kind, Title) :-
+    memberchk(Kind, [section, subsection]),
+    string_lower(Title, T),
+    member(Start, ["conclu", "schluss", "fazit"]),
+    string_concat(Start, _, T),
+    !.
+
+delete_idea(Id, Doc0, Doc) :-
+    delete_node(Doc0, Id, Doc).
+
+node_comment(Line) :-
+    string_concat("% [node ", _, Line).
 
 about(none, _, "").
 about(passage(Text), _, More) :-
@@ -177,13 +223,18 @@ outline(Doc, Id, I, Line) :-
 %!  ai_ask(+Model, +Question, :Continue, -Answer)
 %
 %   Answer is proposal(Title, Text), or proposal(Title, Text, Note), with Text in
-%   LaTeX, passage(New, Warning) or nothing(Message). The words arrive one
+%   LaTeX, passage(New, Warning), article(Items, Note), where each of Items is
+%   item(Kind, Title, Text), or nothing(Message). The words arrive one
 %   at a time: when Continue fails, the connection is closed, which also stops
 %   the model.
 
 ai_ask(Model, question(Command, About, Prompts, Schema), Continue, Answer) :-
-    maplist(chat(Model, Schema, Continue), Prompts, Texts),
-    (   Schema == none
+    context(About, Model, Prompts, Context),
+    maplist(chat(Model, Context, Schema, Continue), Prompts, Texts),
+    (   About = article(Body)
+    ->  Texts = [Text],
+        article_part_answer(Command, Body, Text, Answer)
+    ;   Schema == none
     ->  Texts = [Text],
         passage(About, Text, Answer)
     ;   catch(maplist(json_answer, Texts, Dicts), _, fail),
@@ -201,9 +252,42 @@ json_answer(Text, Dict) :-
     atom_json_dict(Text, Dict, []),
     is_dict(Dict).
 
-chat(Model, Schema, Continue, Prompt, Text) :-
+%   A whole article may need more room than the setting gives: then the model is
+%   asked for as much as it takes, if it can. Two and a half letters for each
+%   token is more than LaTeX in English takes; the rest is for the answer. If
+%   it is still not enough, Ollama refuses the question: it does not cut it.
+
+context(article(_), Model, [Prompt], Context) :-
+    !,
+    config(ai, context, Usual),
+    string_length(Prompt, L),
+    Needed is L*2//5+2000,
+    (   Needed =< Usual
+    ->  Context = Usual
+    ;   Context is (Needed+1023)//1024*1024,
+        model_context(Model, Max),
+        (   Context =< Max -> true ; throw(ai(article_too_long(Needed, Max))) )
+    ).
+context(_, _, _, Context) :-
+    config(ai, context, Context).
+
+model_context(Model, Max) :-
+    atom_json_dict(Body, _{model:Model}, [as(string)]),
+    address('/api/show', URL),
+    setup_call_cleanup(
+        http_open(URL, In, [ post(string('application/json', Body)),
+                             status_code(Code), timeout(10) ]),
+        ( check_status(Code, In), json_read_dict(In, Reply) ),
+        close(In)),
+    (   get_dict(model_info, Reply, Info),
+        get_dict(Key, Info, Max),
+        atom_concat(_, '.context_length', Key)
+    ->  true
+    ;   Max = inf                           % unknown: Ollama will tell
+    ).
+
+chat(Model, Context, Schema, Continue, Prompt, Text) :-
     config(ai, role, Role),
-    config(ai, context, Context),
     config(ai, timeout, Timeout),
     config(ai, thinking, Thinking),
     Request0 = _{ model:Model, stream:true,
@@ -312,6 +396,93 @@ letters(S0, S) :-
     string_codes(S, Cs).
 
 letter(C) :- code_type(C, alnum).
+
+%   The abstract, or the conclusions with their heading, which the model writes
+%   in the language of the article
+
+article_part_answer(Command, Body, Text0, article(Items, Note)) :-
+    trim(Text0, Text1),
+    without_marks(Text1, Text2),
+    foldl(without_command, ["\\begin{abstract}", "\\end{abstract}"], Text2, Text3),
+    trim(Text3, Text4),
+    (   first_heading(Text4, Heading, Text5) -> true ; Heading = "Conclusions", Text5 = Text4 ),
+    escape_percent(Text5, Text),
+    Text \== "",
+    (   Command == abstract
+    ->  Items = [item(abstract, "Abstract", Text)]
+    ;   Items = [item(section, Heading, ""), item(text, Heading, Text)]
+    ),
+    not_in_article(Text, Body, New),
+    (   New == []
+    ->  Note = ""
+    ;   atomic_list_concat(New, ', ', L),
+        format(string(Note), "Not in the article: ~w", [L])
+    ).
+
+without_command(Command, S0, S) :-
+    atomic_list_concat(Parts, Command, S0),
+    atomic_list_concat(Parts, A),
+    atom_string(A, S).
+
+%   A short first line without a full stop, maybe as a \section or in Markdown
+
+first_heading(Text0, Heading, Text) :-
+    once(sub_string(Text0, B, 1, A, "\n")),
+    sub_string(Text0, 0, B, _, Line0),
+    foldl(without_command, ["\\section*{", "\\section{"], Line0, Line),
+    split_string(Line, "", "#*{}: \t\r", [Heading]),
+    string_length(Heading, L), L > 0, L =< 60,
+    \+ sub_string(Heading, _, 1, 0, "."),
+    sub_string(Text0, _, A, 0, Text1),
+    trim(Text1, Text).
+
+%   In LaTeX, what follows a bare % would vanish
+
+escape_percent(S0, S) :-
+    string_codes(S0, Cs0),
+    escaped(Cs0, Cs),
+    string_codes(S, Cs).
+
+escaped([], []).
+escaped([0'\\, C|Cs0], [0'\\, C|Cs]) :- !, escaped(Cs0, Cs).
+escaped([0'%|Cs0], [0'\\, 0'%|Cs]) :- !, escaped(Cs0, Cs).
+escaped([C|Cs0], [C|Cs]) :- escaped(Cs0, Cs).
+
+%   Numbers, citations and references of the answer that the article does not
+%   have. Numbers in words are not seen.
+
+not_in_article(Text, Body, New) :-
+    numbers(Text, Ns), numbers(Body, Known),
+    findall(N, ( member(N, Ns), \+ memberchk(N, Known) ), New1),
+    keys(Text, Ks), keys(Body, KnownKeys),
+    findall(K, ( member(K, Ks), \+ memberchk(K, KnownKeys) ), New2),
+    append(New1, New2, New3),
+    list_to_set(New3, New).
+
+keys(Text, Keys) :-
+    command_arguments(Text, fixed_command, Pairs),
+    findall(K, ( member(_-Arg, Pairs), split_string(Arg, ",", " \t\n", Ks), member(K, Ks) ), Keys).
+
+numbers(Text, Ns) :-
+    string_codes(Text, Cs),
+    phrase(numbers(Ns), Cs).
+
+numbers([N|Ns]) -->
+    digits([C|Cs]),
+    decimals(Ds),
+    !,
+    { append([C|Cs], Ds, All), string_codes(N, All) },
+    numbers(Ns).
+numbers(Ns) --> [_], !, numbers(Ns).
+numbers([]) --> [].
+
+decimals([P|Ds]) -->
+    [P], { memberchk(P, `.,`) },
+    digits([D|Ds1]),
+    decimals(Ds2),
+    !,
+    { append([D|Ds1], Ds2, Ds) }.
+decimals([]) --> [].
 
 %   A new passage. Fails if it is empty. Models often put marks around it.
 
@@ -433,6 +604,10 @@ ai_error(ai(stopped), "AI: stopped") :- !.
 ai_error(ai(invalid), "AI: the answer does not have the form asked for. Try again, or another model") :- !.
 ai_error(ai(interrupted), "AI: Ollama closed the connection before the end of the answer") :- !.
 ai_error(ai(too_long), "AI: no room left for the answer. Raise \"context\" in logicalcompose.ini") :- !.
+ai_error(ai(article_too_long(Needed, Max)), S) :-
+    !,
+    format(string(S), "AI: the article needs about ~d tokens, and this model can hold ~w. \c
+                       Nothing was sent: choose another model", [Needed, Max]).
 ai_error(ai(refused(_, Msg)), S) :-
     !,
     format(string(S), "AI: Ollama says: ~w", [Msg]).

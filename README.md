@@ -88,6 +88,8 @@ Choose a model with AI > Choose the model..., then right-click an idea:
 
 - **Points to discuss**, and **counterarguments and logical weaknesses**
 - **Rewrite** the selected text, or all of it
+- **An abstract** or **the conclusions**, from the whole article: these two are in
+  the AI menu
 - **Supporting evidence**, among the entries of the `.bib` file that have an
   abstract, each with a quotation
 

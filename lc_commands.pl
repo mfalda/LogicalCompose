@@ -65,6 +65,8 @@ command(view,   toggle_problems,     'Show / hide errors and warnings', 'F4').
 command(view,   show_in_pdf,         'Show in the PDF',           'Ctrl+J').
 command(view,   show_latex,          'LaTeX source',              'F6').
 command(ai,     ask_ai,              'Ask about the selected idea...', 'Ctrl+G').
+command(ai,     create_abstract,     'Create an abstract',        -).
+command(ai,     create_conclusions,  'Create the conclusions',    -).
 command(ai,     accept_selected,     'Clear the grey: accept the proposal', -).
 command(ai,     stop_ai,             'Stop the answer',           -).
 command(ai,     -,                   -,                           -).
