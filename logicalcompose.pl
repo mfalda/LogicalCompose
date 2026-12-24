@@ -2494,6 +2494,14 @@ undo(F) :->
     ;   send(F, report, status, 'Nothing to undo')
     ).
 
+redo(F) :->
+    send(F, commit),
+    (   session_redo
+    ->  send(F, show_only, none),
+        send(F, report, status, 'Change made again')
+    ;   send(F, report, status, 'Nothing to redo')
+    ).
+
 new_node(F) :->
     "New idea below all the others"::
     send(F, new_below, text).

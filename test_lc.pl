@@ -174,6 +174,16 @@ test(events_and_undo, [setup(watch), cleanup(unlisten(test)),
     session_doc(D2), assertion(D2 == D0),
     findall(E, seen(E), L).
 
+test(redo) :-
+    session_reset,
+    session_do(add(text, "A", 0-0), ok(1)), session_do(add(text, "B", 0-90), ok(2)),
+    session_edit(1, text, "A", "x"), session_doc(D1),
+    session_undo, session_undo, session_redo, session_redo,
+    session_doc(D2), assertion(D2 == D1),
+    assertion(\+ session_redo),
+    session_undo, session_edit(1, text, "A", "y"),       % a change forgets the rest
+    assertion(\+ session_redo).
+
 :- end_tests(session).
 
 :- begin_tests(layout).

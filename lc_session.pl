@@ -28,6 +28,7 @@
             session_marks/1,        % -Ids of the paragraphs to read again
             session_reread/1,       % +Id, or all: it has been read again
             session_undo/0,         % fails if there is nothing to undo
+            session_redo/0,         % fails if there is nothing to redo
             session_load/1,         % +File
             session_save/1          % +File
           ]).
@@ -42,6 +43,7 @@
 :- dynamic
     doc/1,                          % current document
     past/1,                         % previous states, most recent first
+    future/1,                       % states undone, most recent first
     file/1,
     dirty/0,
     bib/1,                          % absolute path of the .bib file
@@ -65,7 +67,7 @@ start(Doc) :-
 %   Marks is a list of reread(Id, Neighbour), as stored in the file
 
 start(Doc, Marks) :-
-    forall(member(G, [past(_), file(_), dirty, bib(_), article(_), editing(_), read_after(_, _)]), retractall(G)),
+    forall(member(G, [past(_), future(_), file(_), dirty, bib(_), article(_), editing(_), read_after(_, _)]), retractall(G)),
     forall(member(reread(Id, Before), Marks), assertz(read_after(Id, Before))),
     set_doc(Doc),
     broadcast(lc(document(Doc))),
@@ -105,6 +107,7 @@ set_dirty :-
 
 change(Old, New) :-
     asserta(past(Old)),
+    retractall(future(_)),
     retractall(editing(_)),
     set_doc(New),
     set_dirty,
@@ -186,6 +189,7 @@ session_edit(Id, Kind, Title, Text) :-
             assertz(editing(Id)),
             asserta(past(Doc))
         ),
+        retractall(future(_)),
         set_doc(New),
         set_dirty,
         (   Kind == K0
@@ -200,6 +204,20 @@ session_end_edit :-
 session_undo :-
     retract(past(Doc)),
     !,
+    session_doc(Now),
+    asserta(future(Now)),
+    go_to(Doc).
+
+%   Any other change empties what Redo could bring back
+
+session_redo :-
+    retract(future(Doc)),
+    !,
+    session_doc(Now),
+    asserta(past(Now)),
+    go_to(Doc).
+
+go_to(Doc) :-
     retractall(editing(_)),
     set_doc(Doc),
     set_dirty,

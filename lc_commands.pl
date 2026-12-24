@@ -12,6 +12,7 @@
           ]).
 :- use_module(library(pce)).
 :- use_module(library(toolbar)).
+:- use_module(library(pce_image)).
 :- use_module(library(lists)).
 :- use_module(library(apply)).
 
@@ -33,6 +34,7 @@ command(file,   export_turtle,       'Create .ttl (RDF)',         -).
 command(file,   -,                   -,                           -).
 command(file,   quit,                'Quit',                      'Ctrl+Q').
 command(edit,   undo,                'Undo',                      'Ctrl+Z').
+command(edit,   redo,                'Redo',                      'Ctrl+Y').
 command(edit,   delete_selection,    'Delete',                    'Canc').
 command(edit,   -,                   -,                           -).
 command(edit,   find,                'Find and replace...',       'Ctrl+F').
@@ -59,7 +61,11 @@ command(view,   toggle_problems,     'Show / hide errors and warnings', 'F4').
 command(view,   show_latex,          'LaTeX source',              'F6').
 command(help,   show_help,           'Quick guide',               'F1').
 
-%   tool(Method, Look, Explanation): Look is an image that comes with XPCE, or
+:- prolog_load_context(directory, Dir),
+   atom_concat(Dir, '/icons', Icons),
+   pce_image_directory(Icons).
+
+%   tool(Method, Look, Explanation): Look is an image, from XPCE or from icons, or
 %   the texts that a button can show. The order is that of the menus.
 
 tool(open_project,     'tool/open.svg',       'Open (Ctrl+O)').
@@ -67,6 +73,7 @@ tool(save,             'tool/save.svg',       'Save (Ctrl+S)').
 tool(edit_article,     'tool/user.svg',       'Title, authors and journal template (Ctrl+T)').
 tool(pdf,              'tool/print.svg',      'Create PDF (F5)').
 tool(undo,             'tool/undo.svg',       'Undo (Ctrl+Z)').
+tool(redo,             'redo.svg',           'Redo what was undone (Ctrl+Y)').
 tool(delete_selection, 'tool/trashcan.svg',   'Delete the selected idea or arrow (Canc)').
 tool(find,             ['Find'],             'Find and replace (Ctrl+F)').
 tool(toggle_style,     ['Arrow: solid', 'Arrow: dotted'],
