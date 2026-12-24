@@ -3503,6 +3503,27 @@ change_kind(F, Id:int, Kind:name) :->
     send(F, show_only, node(Id)),
     send(F, report_kind, Id).
 
+fill_kinds(F, P:popup) :->
+    "When the submenu opens: the kinds, with the present one marked"::
+    send(P, clear),
+    send(P, multiple_selection, @on),       % shows the mark
+    get(F?canvas, selection, Sel),
+    (   Sel = node(Id), session_doc(Doc), doc_node(Doc, Id, node(_, Now, _, _, _, _))
+    ->  Active = @on
+    ;   Active = @off, Now = none
+    ),
+    forall(kind_name(Kind, Name),
+           ( send(P, append, new(MI, menu_item(Kind, @default, Name))),
+             send(MI, active, Active),
+             ( Kind == Now -> send(MI, selected, @on) ; true ) )).
+
+selected_kind(F, Kind:name) :->
+    "From the submenu"::
+    (   get(F?canvas, selection, node(Id))
+    ->  send(F, change_kind, Id, Kind)
+    ;   send(F, report, status, 'Select an idea first')
+    ).
+
 kind_chosen(F) :->
     "From the menu above the text boxes"::
     session_end_edit,                       % an Undo step of its own

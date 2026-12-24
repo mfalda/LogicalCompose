@@ -42,6 +42,8 @@ command(edit,   -,                   -,                           -).
 command(edit,   find,                'Find and replace...',       'Ctrl+F').
 command(edit,   find_next,           'Find next',                 'F3').
 command(edit,   -,                   -,                           -).
+command(edit,   selected_kind,       'Kind of idea',              -).
+command(edit,   -,                   -,                           -).
 command(edit,   edit_selected_arrow, 'Label and reason of the arrow...', 'F2').
 command(edit,   toggle_style,        'Solid / dotted arrow',      'Ctrl+D').
 command(edit,   -,                   -,                           -).
@@ -158,13 +160,19 @@ fill_menu(F, Menu, P) :-
     forall(command(Menu, Method, Label, Key),
            (   Method == (-)
            ->  send(P, append, gap)
-           ;   Method == open_recent
-           ->  send(P, append, new(R, popup(Label, message(F, open_recent, @arg1)))),
-               send(R, update_message, message(F, fill_recent, R))
+           ;   submenu(Method, Fill)
+           ->  send(P, append, new(Sub, popup(Label, message(F, Method, @arg1)))),
+               send(Sub, update_message, message(F, Fill, Sub))
            ;   new(MI, menu_item(Method, message(F, Method), Label)),
                (   Key == (-) -> true ; send(MI, accelerator, Key) ),
                send(P, append, MI)
            )).
+
+%   submenu(Method, Fill): Fill writes the choices when the submenu opens, and
+%   Method gets the one chosen
+
+submenu(open_recent,   fill_recent).
+submenu(selected_kind, fill_kinds).
 
 %   The images are 24 pixels: scale them with the display, as the fonts
 
