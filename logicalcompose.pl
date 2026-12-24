@@ -944,6 +944,11 @@ event(P, Ev:event) :->
             get(E, contents, Label)
         ->  send(E, finish, Label)
         ;   true
+        ),
+        (   get(P, target_list, L0),
+            \+ send(Ev, inside, L0)
+        ->  send(P, target_key, L0, close)
+        ;   true
         )
     ;   true
     ),
@@ -954,6 +959,9 @@ event(P, Ev:event) :->
     ;   zoom_event(Ev, Factor)
     ->  get(Ev, area_position, P, At),
         send(P, zoom_by, Factor, At)
+    ;   get(P, target_list, L1),
+        send(Ev, is_a, keyboard)
+    ->  (   popup_key(Ev, Action) -> send(P, target_key, L1, Action) ; true )
     ;   send_super(P, event, Ev)
     ).
 
@@ -1011,13 +1019,49 @@ draw_refs(P, Doc:prolog) :->
              if(or(message(@arg1, instance_of, lc_ref_arrow),
                    @arg1?name == ref_label),
                 message(@arg1, destroy))),
-        forall(member(ref(A, B, _), Refs),
+        doc_edges(Doc, Solid),
+        forall(( member(ref(A, B, _), Refs),    % a solid arrow is enough
+                 \+ memberchk(A-B, Solid),
+                 \+ memberchk(B-A, Solid) ),
                ( get(P, node, A, NA),
                  get(P, node, B, NB),
                  send(G, display, new(C, lc_ref_arrow(NA, NB))),
                  send(C, show_label),
                  send(C, hide) ))
     ).
+
+%   Which figure or table an arrow refers to, if the idea has more than one
+
+choose_target(P, To:int, Choices:prolog) :->
+    "Open a list under the idea; the choice goes to the frame"::
+    new(L, lc_popup(P, Choices, 40)),
+    send(L, name, targets),
+    get(P, node, To, N),
+    get(N, area, area(X0, Y0, _, H)),
+    Y1 is Y0+H,
+    get(P, window_point, point(X0, Y1), At),
+    send(P, display, L, At),
+    send(P?frame, keyboard_focus, P).
+
+target_list(P, L:lc_popup) :<-
+    get(P, member, targets, L).
+
+target_key(P, L:lc_popup, Action:name) :->
+    (   Action == choose
+    ->  send(L, choose)
+    ;   Action == close
+    ->  send(L, destroy),
+        send(P?frame, report, status, 'No arrow added')
+    ;   popup_step(Action, Step),
+        send(L, go, Step)
+    ).
+
+insert_choice(P, Choice:prolog) :->
+    "Called by the list"::
+    Choice = choice(_, connect(A, B, Target), _),
+    get(P, target_list, L),
+    send(L, destroy),
+    send(P?frame, connect_with_ref, A, B, Target).
 
 toggle_refs(P) :->
     get(P?show_refs, negate, Show),
@@ -1680,6 +1724,17 @@ connect_nodes(F, A:int, B:int) :->
     send(F, commit),
     (   A == B
     ->  true
+    ;   session_doc(Doc),
+        missing_ref(Doc, A-B, _, To, Targets)
+    ->  (   Targets = [Target]
+        ->  send(F, connect_with_ref, A, B, Target)
+        ;   findall(choice(Label, connect(A, B, T), 0),
+                    ( member(T, Targets), target_label(T, Label) ),
+                    Choices),
+            get(F, canvas, P),
+            send(P, choose_target, To, Choices),
+            send(F, report, status, 'Which one does the text refer to?')
+        )
     ;   get(F, arrow_style, Style),
         session_do(connect(A-B, Style), Result),
         (   Result == ok
@@ -1688,6 +1743,24 @@ connect_nodes(F, A:int, B:int) :->
         ->  send(F, report, status, 'The arrow already exists')
         ;   Result = cycle(Path),
             send(F, report_cycle, 'Arrow refused', Path)
+        )
+    ).
+
+connect_with_ref(F, A:int, B:int, Target:prolog) :->
+    "Write the reference in the text, and add the arrow if it is solid"::
+    session_doc(Doc),
+    missing_ref(Doc, A-B, From, To, _),
+    add_ref(Doc, From, To, Target, Texts, Label),
+    get(F, arrow_style, Style),
+    session_do(connect(A-B, Style, Texts), Result),
+    (   Result = cycle(Path)
+    ->  send(F, report_cycle, 'Arrow refused', Path)
+    ;   title(Doc, From, T),
+        (   Target = unlabelled(_, _, false)
+        ->  send(F, report, warning,
+                 'Reference to %s added to "%s". Without a caption, its number is wrong',
+                 Label, T)
+        ;   send(F, report, status, 'Reference to %s added to "%s"', Label, T)
         )
     ).
 
@@ -1831,7 +1904,8 @@ ARROWS
                        sets the style of the next ones
   Label                double-click the arrow
   "ref"                drawn by itself when a text has \ref{x} and another one
-                       \label{x}. It does not affect the order
+                       \label{x}. It does not affect the order. An arrow drawn
+                       to a figure or a table also writes the \ref
 
 TEXT (LaTeX)
   \                    suggests commands
@@ -1844,6 +1918,10 @@ TEXT (LaTeX)
 Commands, arrow labels, colours and other settings are in
 logicalcompose.ini, next to the program.
 |}).
+
+target_label(label(L), L).
+target_label(unlabelled(fig, _, _), "a figure without a label").
+target_label(unlabelled(tab, _, _), "a table without a label").
 
 other_style(solid, dotted).
 other_style(dotted, solid).

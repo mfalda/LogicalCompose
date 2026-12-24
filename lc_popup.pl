@@ -10,11 +10,11 @@
 
 :- pce_begin_class(lc_popup, list_browser, "Suggestions for an editor").
 
-variable(editor,  editor, get, "Where the choice goes").
+variable(editor,  graphical, get, "Where the choice goes").
 variable(choices, prolog, get, "List of choice(Label, Insert, Back)").
 variable(current, int := 1, get, "Highlighted line, from 1; 0 if none").
 
-initialise(L, E:editor, Choices:prolog, Columns:int) :->
+initialise(L, E:graphical, Choices:prolog, Columns:int) :->
     length(Choices, N),
     Rows is min(8, N),
     send_super(L, initialise, @default, Columns, Rows),

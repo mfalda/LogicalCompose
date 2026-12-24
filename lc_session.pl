@@ -27,6 +27,7 @@
           ]).
 :- use_module(library(broadcast)).
 :- use_module(library(filesex)).
+:- use_module(library(apply)).
 :- use_module(lc_model).
 
 :- dynamic
@@ -76,7 +77,10 @@ change(Old, New) :-
 %   reorder(Id, Before)          ok | constraint(A-B)
 %   connect(A-B)                 ok | exists | cycle(Ids)
 %   connect(A-B, Style)          the same; the one above is for solid
-%   change_arrow(A-B, Style0, Style, Label)  the same
+%   connect(A-B, Style, Texts)   ok | cycle(Ids); also changes the texts, a
+%                                list of Id-Text. A dotted arrow is not added:
+%                                the reference in the text takes its place
+%   change_arrow(A-B, Style0, Style, Label)  the same as connect(A-B)
 %   arrange(Positions)           ok; fails if the text order would change
 
 session_do(Action, Result) :-
@@ -96,9 +100,20 @@ act(move(Id, Pos), D, R)            :- move_node(D, Id, Pos, R).
 act(reorder(Id, Before), D, R)      :- move_in_order(D, Id, Before, R).
 act(connect(E), D, R)               :- add_edge(D, E, R).
 act(connect(A-B, Style), D, R)      :- add_arrow(D, arrow(A, B, Style, ""), R).
+act(connect(A-B, Style, Texts), D0, R) :-
+    foldl(set_text, Texts, D0, D),
+    (   Style == dotted
+    ->  R = ok(D)
+    ;   add_arrow(D, arrow(A, B, Style, ""), R0),
+        (   R0 == exists -> R = ok(D) ; R = R0 )
+    ).
 act(disconnect(E, Style), D, ok(New)) :- delete_arrow(D, E, Style, New).
 act(change_arrow(E, S0, S, L), D, R) :- change_arrow(D, E, S0, S, L, R).
 act(arrange(Ps), D, ok(New))        :- arrange(D, Ps, New).
+
+set_text(Id-Text, D0, D) :-
+    doc_node(D0, Id, node(_, Kind, Title, _, _, _)),
+    update_node(D0, Id, Kind, Title, Text, D).
 
 %!  session_edit(+Id, +Kind, +Title, +Text)
 %   A series of changes to the same node counts as a single "Undo" step,
