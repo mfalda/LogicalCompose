@@ -9,6 +9,7 @@
 :- module(logicalcompose, [logicalcompose/0, logicalcompose/1]).
 :- encoding(utf8).
 :- use_module(library(pce)).
+:- use_module(library(hyper)).
 :- use_module(library(lists)).
 :- use_module(library(apply)).
 :- use_module(library(broadcast)).
@@ -20,6 +21,7 @@
 :- use_module(lc_bib).
 :- use_module(lc_complete).
 :- use_module(lc_config).
+:- use_module(lc_find).
 :- use_module(lc_popup).
 :- use_module(lc_turtle).
 :- use_module(lc_commands).
@@ -599,6 +601,18 @@ before_caret(E, Before:prolog) :<-
     get(S, value, V),
     text_to_string(V, Before).
 
+caret_area(E, Area:area) :<-
+    "The line with the caret, in the coordinates of the window"::
+    get(E, window, W),
+    get(E, caret, C),
+    get(E?text_image, character_position, C, P),     % on the base line
+    get(E?text_image, absolute_position, W, IP),
+    get(E?font, height, FH),
+    get(E?font, descent, FD),
+    get(P, x, PX), get(P, y, PY), get(IP, x, IX), get(IP, y, IY),
+    X is IX+PX, Y is IY+PY+FD-FH,
+    new(Area, area(X, Y, 1, FH)).
+
 suggest(E) :->
     "Open, update or close the list"::
     send(E, close_suggestions),
@@ -649,14 +663,9 @@ show_suggestions(E, Choices:prolog) :->
     Columns is integer(BW*0.9/CW),
     new(L, lc_popup(E, Choices, Columns)),
     send(L, name, suggestions),
-    get(E, caret, C),
-    get(E?text_image, character_position, C, P),     % on the base line
-    get(E?text_image, absolute_position, W, IP),
-    get(E?font, height, FH),
-    get(E?font, descent, FD),
-    get(P, x, PX), get(P, y, PY), get(IP, x, IX), get(IP, y, IY),
-    Below is IY+PY+FD+2,
-    Above is IY+PY+FD-FH-2,
+    get(E, caret_area, area(CX, CY, _, CH)),
+    Below is CY+CH+2,
+    Above is CY-2,
     send(W, display, L, point(0, 0)),
     get(L, height, H), get(L, width, LW),
     get(W?visible, y, Top), get(W?visible, height, VH),
@@ -664,7 +673,7 @@ show_suggestions(E, Choices:prolog) :->
     ->  Y is Above-H
     ;   Y = Below
     ),
-    X is max(8, min(IX+PX, 8+BW-LW)),
+    X is max(8, min(CX, 8+BW-LW)),
     send(L, position, point(X, Y)).
 
 insert_choice(E, Choice:prolog) :->
@@ -1742,6 +1751,16 @@ make_room(P) :->
     ),
     send(R, position, point(0, Y)).
 
+show_part(P, Y:int, H:int) :->
+    "Scroll until the line at Y is well inside the window"::
+    get(P?visible, x, X), get(P?visible, y, VY), get(P?visible, height, VH),
+    (   Y-H >= VY, Y+2*H =< VY+VH
+    ->  true
+    ;   NewY is max(0, Y-VH//3),
+        send(P, close_suggestions),
+        send(P, scroll_to, point(X, NewY))
+    ).
+
 show_box(P, Id:int, Where:{near,top}) :->
     "Scroll to a box: to the top, or only as much as it takes to see it"::
     send(P, make_room),                     % the window may have a new size
@@ -1975,11 +1994,82 @@ emphasis(F) :->
 
 enclose(F, Before:char_array, After:char_array) :->
     "Around the text selected in a box"::
-    (   get(F?texts, keyboard_focus, E), E \== @nil,
-        send(E, instance_of, lc_editor)
+    (   get(F, focused_editor, E)
     ->  send(E, enclose, Before, After)
     ;   send(F, report, status, 'Click in a text box first')
     ).
+
+find(F) :->
+    "Open the dialog, with the selected text"::
+    (   get(F, find_dialog, D)
+    ->  true
+    ;   (   get(F, focused_editor, E),
+            get(E, selected_range, S-N),
+            get(E?text_buffer, contents, S, N, Text),
+            \+ get(Text, index, '\n', _)
+        ->  true
+        ;   Text = @default
+        ),
+        new(D, lc_find_dialog(F, Text)),
+        new(_, partof_hyper(F, D, find_dialog, owner)),
+        send(D, transient_for, F),
+        get(F, area, area(X, Y, W, _)),
+        get(D?frame, size, size(DW, _)),
+        px(60, Down),
+        DX is X+(W-DW)//2, DY is Y+Down,
+        send(D, open, point(DX, DY))
+    ),
+    get(D, member, find, TI),
+    send(D, keyboard_focus, TI),
+    send(D?frame, expose).
+
+find_dialog(F, D:lc_find_dialog) :<-
+    get(F, hypered, find_dialog, D).
+
+find_next(F) :->
+    (   get(F, find_dialog, D)
+    ->  send(D, next)
+    ;   send(F, find)
+    ).
+
+find_position(F, Position:prolog) :<-
+    "Id-text-Offset of the cursor, or none"::
+    (   get(F, focused_editor, E),
+        get(F?texts, mode, edit)
+    ->  get(E?device, ident, Id),
+        get(E, caret, C),
+        Position = Id-text-C
+    ;   Position = none
+    ).
+
+forget_cursor(F) :->
+    (   get(F, focused_editor, E)
+    ->  get(E, caret, C),
+        send(E, selection, C, C, inactive)
+    ;   true
+    ),
+    send(F?texts, keyboard_focus, @nil).
+
+show_hit(F, Hit:prolog) :->
+    "Select the text found and scroll to it"::
+    Hit = hit(Id, Field, S, End),
+    send(F, select, node(Id)),
+    get(F, texts, Texts),
+    send(F, forget_cursor),
+    (   Field == text, get(Texts, mode, edit)
+    ->  get(Texts, box, Id, B),
+        get(B, member, body, E),
+        send(Texts, keyboard_focus, E),
+        send(E, selection, S, End, active),
+        get(E, caret_area, area(_, CY, _, CH)),
+        send(Texts, show_part, CY, CH)
+    ;   send(Texts, show_box, Id, near)
+    ).
+
+focused_editor(F, E:lc_editor) :<-
+    get(F?texts, keyboard_focus, E),
+    E \== @nil,
+    send(E, instance_of, lc_editor).
 
 edit_article(F) :->
     "Title, authors and template, in a window"::
@@ -2551,6 +2641,8 @@ TEXT (LaTeX)
   \ref{                suggests sections, figures, tables and other labels
   \ on selected text   the command chosen goes around it. Ctrl+B is bold,
                        Ctrl+E is emphasis
+  Ctrl+F               finds and replaces in all titles and texts; F3 goes to
+                       the next place
   In all lists: arrow keys, then Return, Tab or a click; Escape closes
   Ctrl+Space           opens the list again, also inside an existing \cite{}
                        or \ref{}

@@ -125,6 +125,7 @@ change(Old, New) :-
 %                                list of Id-Text. A dotted arrow is not added:
 %                                the reference in the text takes its place
 %   change_arrow(A-B, Style0, Style, Label)  the same as connect(A-B)
+%   replace(Changes)             ok; a list of Id-(Title-Text)
 %   arrange(Positions)           ok; fails if the text order would change
 
 session_do(Action, Result) :-
@@ -155,7 +156,13 @@ act(connect(A-B, Style, Texts), D0, R) :-
     ).
 act(disconnect(E, Style), D, ok(New)) :- delete_arrow(D, E, Style, New).
 act(change_arrow(E, S0, S, L), D, R) :- change_arrow(D, E, S0, S, L, R).
+act(replace(Changes), D0, ok(D))    :- foldl(replace_node, Changes, D0, D).
 act(arrange(Ps), D, ok(New))        :- arrange(D, Ps, New).
+
+replace_node(Id-(Title-Text), D0, D) :-
+    doc_node(D0, Id, node(_, Kind, Title0, _, _, _)),
+    update_node(D0, Id, Kind, Title, Text, D1),
+    (   Title == Title0 -> D = D1 ; relabel(D1, Id, D) ).
 
 set_text(Id-Text, D0, D) :-
     doc_node(D0, Id, node(_, Kind, Title, _, _, _)),

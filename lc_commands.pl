@@ -35,6 +35,9 @@ command(file,   quit,                'Quit',                      'Ctrl+Q').
 command(edit,   undo,                'Undo',                      'Ctrl+Z').
 command(edit,   delete_selection,    'Delete',                    'Canc').
 command(edit,   -,                   -,                           -).
+command(edit,   find,                'Find and replace...',       'Ctrl+F').
+command(edit,   find_next,           'Find next',                 'F3').
+command(edit,   -,                   -,                           -).
 command(edit,   edit_selected_label, 'Arrow label...',            'F2').
 command(edit,   toggle_style,        'Solid / dotted arrow',      'Ctrl+D').
 command(edit,   -,                   -,                           -).
