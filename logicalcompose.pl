@@ -247,10 +247,16 @@ terminate(G, Ev:event) :->
 :- pce_end_class(lc_move_gesture).
 
 
-:- pce_begin_class(lc_connect_gesture, connect_gesture, "Right button: new arrow").
+:- pce_begin_class(lc_connect_gesture, connect_gesture,
+                   "Right button: drag for a new arrow, click for the kinds").
+
+variable(start, prolog, get, "Where the button went down").
 
 initiate(G, Ev:event) :->
     "Draw the line in the style that the arrow will have"::
+    get(Ev, position, Ev?window, At),
+    get(At, x, X), get(At, y, Y),
+    send(G, slot, start, X-Y),
     get(Ev?receiver?frame, arrow_style, Style),
     style_link(Style, Link, Texture),
     send(G, link, Link),
@@ -259,6 +265,20 @@ initiate(G, Ev:event) :->
 
 initialise(G) :->
     send_super(G, initialise, right, '', @lc_link).
+
+terminate(G, Ev:event) :->
+    get(Ev, position, Ev?window, At),
+    get(At, x, X), get(At, y, Y),
+    get(G, start, X0-Y0),
+    get(Ev, receiver, N),
+    get(N, ident, Id),
+    get(N, frame, F),
+    ignore(send_super(G, terminate, Ev)),
+    px(4, Near),
+    (   abs(X-X0) =< Near, abs(Y-Y0) =< Near
+    ->  in_pce_thread(send(F, choose_kind, canvas, Id))  % it redraws the graph
+    ;   true
+    ).
 
 connect(_G, From:graphical, To:graphical, _L:link, _FH:[name], _TH:[name]) :->
     get(From, ident, A),
@@ -356,50 +376,96 @@ event(T, Ev:event) :->
 :- pce_end_class(lc_arrow_label).
 
 
-%   The label of an arrow while it is being written. The list only helps:
-%   Return takes what was typed, unless a line was chosen with the arrows.
-%   Closing it redraws the graph, so it is always done after the event.
+%   A line of text written in place: the title of an idea or the label of an
+%   arrow. Return, or leaving the field, accepts; Escape cancels. The answer
+%   goes to the frame after the event, because it destroys the field.
 
-:- pce_begin_class(lc_label_editor, editor, "Write the label of an arrow").
+:- pce_begin_class(lc_line_editor, editor, "Write one line in place").
 
-variable(arrow, prolog, get, "a(From, To, Style)").
-variable(done,  bool := @off, get, "Label already taken, or cancelled").
+variable(subject, prolog, get, "title(Id, OldTitle) or a(From, To, Style)").
+variable(done,    bool := @off, get, "Already accepted or cancelled").
 
-initialise(E, Arrow:prolog, Label:string) :->
-    send_super(E, initialise, @default, 28, 1),
-    send(E, slot, arrow, Arrow),
+initialise(E, Subject:prolog, Line:string, Columns:int) :->
+    send_super(E, initialise, @default, Columns, 1),
+    send(E, slot, subject, Subject),
     send(E?scroll_bar, displayed, @off),
-    send(E, contents, Label),
+    send(E, contents, Line),
     send(E, caret, @default).
+
+line(E, Line:prolog) :<-
+    "What was typed, without extra spaces"::
+    get(E?contents, value, V),
+    text_to_string(V, Text),
+    split_string(Text, "\n", " \t\r", Lines),
+    atomic_list_concat(Lines, ' ', Line0),
+    normalize_space(string(Line), Line0).
 
 typed(E, Id:'event|event_id') :->
     (   popup_key(Id, Action)
     ->  (   Action == close
         ->  send(E, finish, @default)
         ;   Action == choose
-        ->  (   get(E, suggestions, L), get(L, current, I), I > 0
-            ->  send(L, choose)
-            ;   get(E, contents, S),
-                send(E, finish, S)
-            )
-        ;   get(E, suggestions, L),
-            popup_step(Action, Step),
-            send(L, go, Step)
-        ->  true
+        ->  get(E, contents, S),
+            send(E, finish, S)
         ;   true
         )
-    ;   send_super(E, typed, Id),
-        send(E, suggest)
+    ;   send_super(E, typed, Id)
     ).
 
 event(E, Ev:event) :->
-    "Leaving the field takes the label"::
+    "Leaving the field accepts"::
     (   send(Ev, is_a, deactivate_keyboard_focus),
         get(E, contents, S)
     ->  send(E, finish, S)
     ;   true
     ),
     send_super(E, event, Ev).
+
+finish(E, Line:[char_array]) :->
+    "@default cancels"::
+    (   get(E, done, @on)
+    ->  true
+    ;   send(E, slot, done, @on),
+        get(E, subject, Subject),
+        get(E, frame, F),
+        (   Line == @default
+        ->  Text = cancelled
+        ;   send(E, contents, Line),
+            get(E, line, Text)
+        ),
+        in_pce_thread(line_written(F, Subject, Text))
+    ).
+
+:- pce_end_class(lc_line_editor).
+
+line_written(F, Subject, Text) :-
+    (   object(F)
+    ->  (   Subject = title(_, _)
+        ->  send(F, title_written, Text)
+        ;   send(F, label_written, Subject, Text)
+        )
+    ;   true
+    ).
+
+
+%   The label of an arrow. The list only helps: Return takes what was typed,
+%   unless a line was chosen with the arrows.
+
+:- pce_begin_class(lc_label_editor, lc_line_editor, "Write the label of an arrow").
+
+typed(E, Id:'event|event_id') :->
+    (   popup_key(Id, Action)
+    ->  (   Action == choose,
+            get(E, suggestions, L), get(L, current, I), I > 0
+        ->  send(L, choose)
+        ;   popup_step(Action, Step),
+            get(E, suggestions, L)
+        ->  send(L, go, Step)
+        ;   send_super(E, typed, Id)
+        )
+    ;   send_super(E, typed, Id),
+        send(E, suggest)
+    ).
 
 suggestions(E, L:lc_popup) :<-
     get(E?window, member, suggestions, L).
@@ -435,27 +501,7 @@ insert_choice(E, Choice:prolog) :->
     Choice = choice(_, Label, _),
     send(E, finish, Label).
 
-finish(E, Label:[char_array]) :->
-    "@default cancels"::
-    (   get(E, done, @on)
-    ->  true
-    ;   send(E, slot, done, @on),
-        get(E, arrow, Arrow),
-        get(E, frame, F),
-        (   Label == @default
-        ->  Text = cancelled
-        ;   get(Label, value, V), text_to_string(V, Text0),
-            split_string(Text0, "\n", " \t\r", Lines),
-            atomic_list_concat(Lines, ' ', Text1),
-            normalize_space(string(Text), Text1)
-        ),
-        in_pce_thread(label_written(F, Arrow, Text))
-    ).
-
 :- pce_end_class(lc_label_editor).
-
-label_written(F, Arrow, Text) :-
-    (   object(F) -> send(F, label_written, Arrow, Text) ; true ).
 
 
                 /*******************************
@@ -715,6 +761,32 @@ popup_step(page_down,  8).
                 *******************************/
 
 :- pce_global(@lc_box_drag, new(lc_box_drag)).
+:- pce_global(@lc_header_double_click,
+              new(lc_header_click(left, '', double,
+                                  message(@receiver?frame, edit_title,
+                                          @receiver?ident)))).
+:- pce_global(@lc_header_right_click,
+              new(lc_header_click(right, '', single,
+                                  message(@receiver?frame, choose_kind, texts,
+                                          @receiver?ident)))).
+
+:- pce_begin_class(lc_header_click, click_gesture, "Click in the header of a box").
+
+verify(G, Ev:event) :->
+    on_header(Ev),
+    send_super(G, verify, Ev).
+
+:- pce_end_class(lc_header_click).
+
+%   The receiver of the event is a box, and the pointer is in its header
+
+on_header(Ev) :-
+    get(Ev, receiver, B),
+    get(B, member, header, H),
+    get(Ev, position, B, P),
+    get(P, y, Y),
+    get(H, height, HH),
+    Y < HH.
 
 :- pce_begin_class(lc_box(ident), device, "What the two kinds of box have in common").
 
@@ -740,7 +812,11 @@ selected(B, Val:bool) :->
     ).
 
 event(B, Ev:event) :->
-    (   send(@lc_box_drag, event, Ev)
+    (   send(@lc_header_double_click, event, Ev)
+    ->  true
+    ;   send(@lc_header_right_click, event, Ev)
+    ->  true
+    ;   send(@lc_box_drag, event, Ev)
     ->  true
     ;   (   send(Ev, is_a, ms_left_down)
         ->  get(B, ident, Id),
@@ -891,11 +967,7 @@ initialise(B, Id:int, Kind:name, Title:string, Rank:int, Font:font, What:prolog)
 
 verify(G, Ev:event) :->
     send_super(G, verify, Ev),
-    get(Ev?receiver, member, header, H),
-    get(Ev, position, Ev?receiver, P),
-    get(P, y, Y),
-    get(H, height, HH),
-    Y < HH,
+    on_header(Ev),
     send(Ev?receiver, expose).
 
 terminate(G, Ev:event) :->
@@ -937,7 +1009,7 @@ event(P, Ev:event) :->
     "The Delete key (Canc) deletes the selected node or arrow"::
     (   send(Ev, is_a, button),
         send(Ev, is_down)
-    ->  send(P?frame?texts, close_suggestions),
+    ->  send(P?frame?texts, close_fields),
         (   get(P, member, label_editor, E),    % a click elsewhere takes the label
             \+ send(Ev, inside, E),
             \+ ( get(E, suggestions, L), send(Ev, inside, L) ),
@@ -1030,17 +1102,19 @@ draw_refs(P, Doc:prolog) :->
                  send(C, hide) ))
     ).
 
-%   Which figure or table an arrow refers to, if the idea has more than one
+%   Used for the kinds, and to ask which figure or table an arrow refers to if
+%   the idea has more than one
 
-choose_target(P, To:int, Choices:prolog) :->
+open_list(P, Id:int, Choices:prolog) :->
     "Open a list under the idea; the choice goes to the frame"::
     new(L, lc_popup(P, Choices, 40)),
     send(L, name, targets),
-    get(P, node, To, N),
+    get(P, node, Id, N),
     get(N, area, area(X0, Y0, _, H)),
     Y1 is Y0+H,
     get(P, window_point, point(X0, Y1), At),
     send(P, display, L, At),
+    send(P, normalise, L),
     send(P?frame, keyboard_focus, P).
 
 target_list(P, L:lc_popup) :<-
@@ -1051,17 +1125,21 @@ target_key(P, L:lc_popup, Action:name) :->
     ->  send(L, choose)
     ;   Action == close
     ->  send(L, destroy),
-        send(P?frame, report, status, 'No arrow added')
+        send(P?frame, report, status, 'Nothing changed')
     ;   popup_step(Action, Step),
         send(L, go, Step)
     ).
 
 insert_choice(P, Choice:prolog) :->
     "Called by the list"::
-    Choice = choice(_, connect(A, B, Target), _),
+    Choice = choice(_, What, _),
     get(P, target_list, L),
     send(L, destroy),
-    send(P?frame, connect_with_ref, A, B, Target).
+    (   What = connect(A, B, Target)
+    ->  send(P?frame, connect_with_ref, A, B, Target)
+    ;   What = kind(Id, Kind),
+        send(P?frame, change_kind, Id, Kind)
+    ).
 
 toggle_refs(P) :->
     get(P?show_refs, negate, Show),
@@ -1084,7 +1162,7 @@ edit_label(P, A:int, B:int, Style:name) :->
     session_doc(doc(_, As)),
     memberchk(arrow(A, B, Style, Label), As),
     get(P, arrow, A, B, Style, C),
-    new(E, lc_label_editor(a(A, B, Style), Label)),
+    new(E, lc_label_editor(a(A, B, Style), Label, 28)),
     send(E, name, label_editor),
     send(P, display, E),
     get(P, window_point, C?center, At),     % the field is not scaled
@@ -1252,6 +1330,9 @@ render_in_background(P, Doc, Context, W, Key) :-
           E, Result = exception(E)),
     in_pce_thread(finish_render(P, Key, Result)).
 
+redraw_panel(P) :-
+    (   object(P) -> send(P, redraw) ; true ).
+
 finish_render(P, Key, Result) :-
     (   object(P) -> send(P, rendered, Key, Result) ; true ).
 
@@ -1286,6 +1367,7 @@ variable(shown,  prolog := none, get, "Key of the images, see lc_render").
 variable(images, prolog := none, get, "images(List of Id-Result), see lc_render").
 variable(busy,   bool := @off,   get, "LaTeX is running").
 variable(font,   font,           get, "Font of the editors: gives the width").
+variable(stale,  bool := @off,   get, "To be redrawn when the title is written").
 
 initialise(P) :->
     panel_size(680, 560, Size),
@@ -1368,12 +1450,71 @@ rendered(P, Key:prolog, Result:prolog) :->
         send(P?frame, report_error, 'Not rendered', E)
     ),
     (   get(P, mode, view)
-    ->  session_doc(Doc),
-        send(P, draw, Doc),                 % starts again if something changed
-        get(P?frame?canvas, selection, Sel),
-        send(P, mark, Sel)
+    ->  send(P, redraw)                     % starts again if something changed
     ;   true
     ).
+
+redraw(P) :->
+    "Not while a title is being written: its field would be lost"::
+    (   get(P, title_editor, _)
+    ->  send(P, slot, stale, @on)
+    ;   send(P, slot, stale, @off),
+        session_doc(Doc),
+        send(P, draw, Doc),
+        get(P?frame?canvas, selection, Sel),
+        send(P, mark, Sel)
+    ).
+
+edit_title(P, Id:int, Title:string) :->
+    "Open a field over the title of a box"::
+    get(P, box, Id, B),
+    get(B, member, title, T),
+    get(B, x, BX), get(B, y, Y), get(T, x, TX),
+    get(P?font, avg_char_width, CW),
+    box_width(W),
+    Columns is integer((W-TX)/CW)-2,
+    get(Title, value, V), text_to_string(V, Old),
+    new(E, lc_line_editor(title(Id, Old), Title, Columns)),
+    send(E, name, title_editor),
+    X is BX+TX,
+    send(P, display, E, point(X, Y)),
+    send(P?frame, keyboard_focus, P),
+    send(P, keyboard_focus, E).
+
+title_editor(P, E:lc_line_editor) :<-
+    get(P, member, title_editor, E).
+
+close_title(P) :->
+    get(P, title_editor, E),
+    send(E, slot, done, @on),
+    send(E, destroy),
+    (   get(P, stale, @on)
+    ->  in_pce_thread(redraw_panel(P))      % a box may be handling a click
+    ;   true
+    ).
+
+open_list(P, Id:int, Choices:prolog) :->
+    "Open a list under the header of a box; the choice goes to the frame"::
+    get(P, box, Id, B),
+    get(B, member, title, T),
+    get(B, x, BX), get(B, y, BY), get(T, x, TX),
+    header_height(HH),
+    X is BX+TX, Y is BY+HH,
+    new(L, lc_popup(P, Choices, 40)),
+    send(L, name, kinds),
+    send(P, display, L, point(X, Y)),
+    send(P, normalise, L),
+    send(P?frame, keyboard_focus, P).
+
+target_list(P, L:lc_popup) :<-
+    get(P, member, kinds, L).
+
+insert_choice(P, Choice:prolog) :->
+    "Called by the list of the kinds"::
+    Choice = choice(_, kind(Id, Kind), _),
+    get(P, target_list, L),
+    send(L, destroy),
+    send(P?frame, change_kind, Id, Kind).
 
 boxes(P, Boxes:prolog) :<-
     "Boxes in text order"::
@@ -1391,16 +1532,35 @@ close_suggestions(P) :->
     ;   true
     ).
 
+close_fields(P) :->
+    "A click elsewhere: close the lists, accept the title"::
+    send(P, close_suggestions),
+    (   get(P, target_list, L) -> send(L, destroy) ; true ),
+    (   get(P, title_editor, E), get(E, contents, S) -> send(E, finish, S) ; true ).
+
 event(P, Ev:event) :->
-    "A click elsewhere closes the suggestions"::
     (   send(Ev, is_a, button),
         send(Ev, is_down),
-        get(P, member, suggestions, L),
-        \+ send(Ev, inside, L)
-    ->  send(P, close_suggestions)
+        \+ ( member(Name, [suggestions, kinds, title_editor]),
+             get(P, member, Name, G),
+             send(Ev, inside, G) )
+    ->  send(P, close_fields)
     ;   true
     ),
-    send_super(P, event, Ev).
+    (   get(P, target_list, L),
+        send(Ev, is_a, keyboard)
+    ->  (   popup_key(Ev, Action)
+        ->  (   Action == choose
+            ->  send(L, choose)
+            ;   Action == close
+            ->  send(L, destroy)
+            ;   popup_step(Action, Step),
+                send(L, go, Step)
+            )
+        ;   true
+        )
+    ;   send_super(P, event, Ev)
+    ).
 
 stack(P) :->
     "One box below the other"::
@@ -1496,9 +1656,10 @@ initialise(F) :->
     send(D, append, new(TI, lc_title_item(title, ''))),
     send(TI, label, 'Title:'),
     send(TI, length, 45),
-    send(D, append, new(K, menu(kind, cycle, message(F, commit)))),
+    send(D, append, new(K, menu(kind, cycle, message(F, kind_chosen)))),
     send(K, label, 'Kind:'),
-    send_list(K, append, [section, subsection, text]),
+    findall(Kind, kind_name(Kind, _), Kinds),
+    send_list(K, append, Kinds),
     send(new(V, lc_text_panel), below, D),
     send(V, name, texts),
     new(S, dialog),
@@ -1564,7 +1725,85 @@ commit(F) :->
         get(P, selection, Sel),
         send(Texts, mark, Sel)
     ;   true
+    ),
+    send(F, take_title).
+
+take_title(F) :->
+    "The title being written in the header of a box, if there is one"::
+    get(F, texts, Texts),
+    (   get(Texts, title_editor, E)
+    ->  get(E, subject, title(Id, Old)),
+        get(E, line, Title),
+        send(Texts, close_title),
+        session_doc(Doc),
+        (   Title \== Old,
+            doc_node(Doc, Id, node(_, K, _, S, _, _))
+        ->  session_end_edit,
+            session_edit(Id, K, Title, S),
+            session_end_edit,
+            (   get(F?canvas, selection, node(Id))
+            ->  get(F, title_item, TI),
+                send(TI, selection, Title)
+            ;   true
+            )
+        ;   true
+        )
+    ;   true
     ).
+
+edit_title(F, Id:int) :->
+    "Double-click in the header of a box"::
+    send(F, select, node(Id)),
+    session_doc(Doc),
+    title(Doc, Id, T),
+    send(F?texts, edit_title, Id, T),
+    send(F, report, status, 'Write the title; Return accepts, Escape cancels').
+
+title_written(F, Text:prolog) :->
+    (   Text == cancelled
+    ->  ignore(send(F?texts, close_title))
+    ;   send(F, commit)
+    ),
+    send(F, report, status, '').
+
+choose_kind(F, Panel:{canvas,texts}, Id:int) :->
+    "Right click on a node or on the header of a box: list of the kinds"::
+    send(F, select, node(Id)),
+    session_doc(Doc),
+    doc_node(Doc, Id, node(_, Kind, _, _, _, _)),
+    findall(choice(Name, kind(Id, K), 0), kind_name(K, Name), Choices),
+    get(F, member, Panel, P),
+    send(P, open_list, Id, Choices),
+    get(P, target_list, L),
+    once(nth0(I, Choices, choice(_, kind(Id, Kind), _))),
+    send(L, go, I),
+    send(F, report, status, 'Choose the kind; Escape cancels').
+
+change_kind(F, Id:int, Kind:name) :->
+    send(F, commit),
+    session_end_edit,
+    session_doc(Doc),
+    doc_node(Doc, Id, node(_, _, T, S, _, _)),
+    session_edit(Id, Kind, T, S),
+    session_end_edit,
+    send(F, show_only, node(Id)),
+    send(F, report_kind, Id).
+
+kind_chosen(F) :->
+    "From the menu above the text boxes"::
+    session_end_edit,                       % an Undo step of its own
+    send(F, commit),
+    session_end_edit,
+    (   get(F?canvas, selection, node(Id))
+    ->  send(F, report_kind, Id)
+    ;   true
+    ).
+
+report_kind(F, Id:int) :->
+    session_doc(Doc),
+    doc_node(Doc, Id, node(_, Kind, T, _, _, _)),
+    kind_name(Kind, Name),
+    send(F, report, status, '"%s": %s', T, Name).
 
 show_selection(F) :->
     "Fill the fields from the selected node"::
@@ -1732,7 +1971,7 @@ connect_nodes(F, A:int, B:int) :->
                     ( member(T, Targets), target_label(T, Label) ),
                     Choices),
             get(F, canvas, P),
-            send(P, choose_target, To, Choices),
+            send(P, open_list, To, Choices),
             send(F, report, status, 'Which one does the text refer to?')
         )
     ;   get(F, arrow_style, Style),
@@ -1891,6 +2130,8 @@ guide({|string||
 IDEAS
   New idea             double-click the graph
   Change the order     drag a node up or down, or a text box by its header
+  Change the title     double-click the header of its text box
+  Change the kind      right-click its node, or the header of its text box
   Delete               select it in the graph, then Canc
   Move the view        drag an empty area of the graph
   Zoom                 Ctrl and the mouse wheel. The wheel alone scrolls, and
@@ -1922,6 +2163,10 @@ logicalcompose.ini, next to the program.
 target_label(label(L), L).
 target_label(unlabelled(fig, _, _), "a figure without a label").
 target_label(unlabelled(tab, _, _), "a table without a label").
+
+kind_name(section,    'Section').
+kind_name(subsection, 'Subsection').
+kind_name(text,       'Text').
 
 other_style(solid, dotted).
 other_style(dotted, solid).
