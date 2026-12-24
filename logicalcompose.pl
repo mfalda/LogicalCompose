@@ -1498,6 +1498,18 @@ select(P, Sel:prolog) :->
     session_doc(Doc),
     send(P, draw, Doc).
 
+reveal(P, Id:int) :->
+    "Scroll until a node is well inside the window, if it is not all there"::
+    get(P, node, Id, N),
+    get(N, area, area(X, Y, W, H)),
+    X2 is X+W, Y2 is Y+H,
+    get(P, window_point, point(X, Y), point(Left, Top)),
+    get(P, window_point, point(X2, Y2), point(Right, Bottom)),
+    get(P, visible, area(VX, VY, VW, VH)),
+    reveal(Left, Right, VX, VW, NX),
+    reveal(Top, Bottom, VY, VH, NY),
+    ( NX-NY == VX-VY -> true ; send(P, scroll_to, point(NX, NY)) ).
+
 mark_selection(P) :->
     get(P, selection, Sel),
     (   Sel = node(Id), get(P, node, Id, N)
@@ -1515,6 +1527,15 @@ warn_path(P, Ids:prolog) :->
            ( get(P, arrow, A, B, solid, C), send(C, highlight, red) )).
 
 :- pce_end_class(lc_canvas).
+
+%   New position of a window of the given size, so that From-To is near its
+%   middle; the present one if From-To is already inside
+
+reveal(From, To, Position, Size, New) :-
+    (   From >= Position, To =< Position+Size
+    ->  New = Position
+    ;   New is max(min(0, From-8), (From+To-Size)//2)
+    ).
 
 %!  tints(-Tints)
 %   The ideas that need attention, for the graph and the text boxes: Id-Why,
@@ -2665,7 +2686,8 @@ box_clicked(F, Id:int) :->
     (   get(P, selection, node(Id))
     ->  true
     ;   send(F, select, node(Id))
-    ).
+    ),
+    send(P, reveal, Id).
 
 go_to_box(F, Id:int) :->
     "Double-click on a node: its text box goes to the top, ready to write"::
@@ -2868,6 +2890,7 @@ box_dropped(F, B:lc_box) :->
     ;   true
     ),
     send(F, show_only, node(Id)),
+    send(F?canvas, reveal, Id),
     (   Result = constraint(_)
     ->  send(F, refused, Result)
     ;   New == Doc

@@ -190,6 +190,25 @@ gui_test(no_scroll_inside, F) :-          % null control for the two above
     at_node(F, 2, X-Y), Y1 is Y+30,
     drag(F, X-Y, X-Y1, left, 1.0), get(C?visible, y, 0).
 
+in_sight(F, Id) :-
+    get(F, canvas, C), get(C, node, Id, N), get(N, area, area(X, Y, W, H)),
+    get(C, window_point, point(X, Y), point(X1, Y1)),
+    X9 is X+W, Y9 is Y+H,
+    get(C, window_point, point(X9, Y9), point(X2, Y2)),
+    get(C, visible, area(VX, VY, VW, VH)),
+    X1 >= VX, Y1 >= VY, X2 =< VX+VW, Y2 =< VY+VH.
+
+gui_test(box_click_shows_node, F) :-      % header, then text, then zoomed
+    longer, get(F, canvas, C), get(F, texts, T), order(O), last(O, L),
+    forall(member(DY-Z, [15-1, 45-1, 45-2, 15-0.5]),
+           ( send(C, slot, zoom, Z), send(F, select, none),
+             send(C, scroll_to, point(0, 0)), send(T, show_box, L, near), serve(0.3),
+             ( Z >= 1 -> \+ in_sight(F, L) ; true ),
+             get(T, box, L, B), at(T, B, 200, DY, P), click(F, P),
+             get(C, selection, node(L)), in_sight(F, L) )),
+    get(C, visible, V0), get(V0, y, Y0),      % null control: no needless jump
+    get(T, box, L, B1), at(T, B1, 200, 45, P1), click(F, P1),
+    get(C, visible, V1), get(V1, y, Y0).
 gui_test(auto_layout, F) :-
     longer, order(O0), session_doc(D0),
     send(F, auto_layout), serve(0.3),
