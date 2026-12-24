@@ -23,6 +23,7 @@
 :- use_module(lc_config).
 :- use_module(lc_find).
 :- use_module(lc_popup).
+:- use_module(lc_problems).
 :- use_module(lc_turtle).
 :- use_module(lc_commands).
 :- use_module(lc_render).
@@ -1512,6 +1513,7 @@ variable(shown,  prolog := none, get, "Key of the images, see lc_render").
 variable(images, prolog := none, get, "images(List of Id-Result), see lc_render").
 variable(busy,   bool := @off,   get, "LaTeX is running").
 variable(font,   font,           get, "Font of the editors: gives the width").
+variable(rendered_doc, prolog := none, get, "Document given to LaTeX").
 variable(tints,  prolog := none, get, "List of Id-Why: names of colours in the .ini").
 variable(stale,  bool := @off,   get, "To be redrawn when the title is written").
 
@@ -1525,7 +1527,8 @@ initialise(P) :->
     free(E),
     listen(P, lc(document(Doc)), send(P, draw, Doc)),
     listen(P, lc(text(Doc, Id)), send(P, retitle, Doc, Id)),
-    listen(P, lc(marks), send(P, show_tints)).
+    listen(P, lc(marks), send(P, show_tints)),
+    listen(P, lc(problems), send(P, show_tints)).
 
 unlink(P) :->
     unlisten(P),
@@ -1534,7 +1537,12 @@ unlink(P) :->
 show_tints(P) :->
     "Colour the boxes that need attention"::
     session_marks(Marks),
-    findall(Id-transition, member(Id, Marks), Tints),
+    problems(Problems),
+    findall(Id-Why,                         % the first one for an idea wins
+            (   member(problem(Why, Id, _), Problems)
+            ;   member(Id, Marks), Why = transition
+            ),
+            Tints),
     (   get(P, tints, Tints)
     ->  true
     ;   send(P, slot, tints, Tints),
@@ -1592,6 +1600,7 @@ render(P) :->
         render_key(Doc, Context, Key),
         \+ get(P, shown, Key)
     ->  send(P, slot, busy, @on),
+        send(P, slot, rendered_doc, Doc),
         send(P?frame, report, progress, 'Rendering ...'),
         get(P, font, Font),
         box_columns(Font, _, W0),
@@ -1603,11 +1612,14 @@ render(P) :->
 rendered(P, Key:prolog, Result:prolog) :->
     send(P, slot, busy, @off),
     send(P, slot, shown, Key),
+    get(P, rendered_doc, Doc),
     (   Result = done(Dir, Files)
     ->  maplist(load_image, Files, Images),
         catch(delete_directory_and_contents(Dir), _, true),
         send(P, slot, images, images(Images)),
         findall(I, member(I-failed(_), Images), Bad),
+        findall(problem(error, I, Msg), member(I-failed(Msg), Images), Failed),
+        problems_viewed(Doc, Failed),
         length(Bad, N),
         (   N =:= 0
         ->  send(P?frame, report, status, 'Rendered by LaTeX. F7: back to editing')
@@ -1850,6 +1862,63 @@ show_doc(V, Doc:prolog) :->
                 *      TITLE AND AUTHORS       *
                 *******************************/
 
+:- pce_begin_class(lc_problem_list, browser, "All the errors and warnings").
+
+variable(shown_height, int*, get, "Height to go back to, if hidden").
+
+initialise(B) :->
+    config(problems, lines, Lines),
+    send_super(B, initialise, 'Problems', size(100, Lines)),
+    send(B, name, problems),
+    forall(member(Why, [error, warning]),
+           ( config(colours, Why, Name),
+             send(B, style, Why, style(background := colour(Name))) )),
+    send(B, select_message, message(B, go, @arg1)),
+    listen(B, lc(problems), send(B, fill)),
+    listen(B, lc(document(_)), send(B, fill)),      % other titles or numbers
+    send(B, fill).
+
+unlink(B) :->
+    unlisten(B),
+    send(B, clear),                         % see lc_popup
+    send_super(B, unlink).
+
+fill(B) :->
+    problems(Problems),
+    session_doc(Doc),
+    doc_order(Doc, Ids),
+    send(B, clear),
+    (   Problems == []
+    ->  send(B, append,
+             dict_item(0, 'No problems. After "Create PDF" (F5), those found by LaTeX are listed here as well'))
+    ;   forall(nth1(I, Problems, problem(Why, Id, Msg)),
+               ( problem_text(Doc, Ids, Why, Id, Msg, Label),
+                 send(B, append, new(DI, dict_item(I, Label, @nil, Why))),
+                 send(DI, attribute, ident, Id) ))
+    ).
+
+go(B, Item:dict_item) :->
+    "Click: go to the idea"::
+    (   get(Item, attribute, ident, Id)
+    ->  (   Id =:= 0
+        ->  send(B?frame, report, status,
+                 'This is not in an idea, but in the preamble, the title or the references')
+        ;   send(B?frame, go_to_box, Id)
+        )
+    ;   true
+    ).
+
+:- pce_end_class(lc_problem_list).
+
+problem_text(Doc, Ids, Why, Id, Msg, Label) :-
+    ( Why == error -> Name = 'Error' ; Name = 'Warning' ),
+    (   nth1(N, Ids, Id)
+    ->  title(Doc, Id, T),
+        format(string(Label), "~w   ~w ~w:  ~w", [Name, N, T, Msg])
+    ;   format(string(Label), "~w   ~w", [Name, Msg])
+    ).
+
+
 :- pce_begin_class(lc_article_dialog, dialog, "Title, authors and template").
 
 no_template('As in the preamble file').
@@ -1939,7 +2008,9 @@ initialise(F) :->
     send(S, append, label(reporter)),
     send(D, right, P),                  % column D-V next to the graph
     send(Tools, above, P),
-    send(S, below, P),
+    send(new(B, lc_problem_list), below, P),
+    send(S, below, B),
+    send(B?tile, ver_stretch, 0),       % a larger window is for the graph
     send(F, append, P),
     send(F, done_message, message(F, quit)),
     listen(F, lc(file), send(F, update_label)),
@@ -2070,6 +2141,20 @@ focused_editor(F, E:lc_editor) :<-
     get(F?texts, keyboard_focus, E),
     E \== @nil,
     send(E, instance_of, lc_editor).
+
+toggle_problems(F) :->
+    "Show or hide the list along the bottom"::
+    get(F, member, problems, B),
+    get(B, tile, T),
+    (   get(B, shown_height, @nil)
+    ->  send(B, slot, shown_height, T?ideal_height),
+        send(T, ideal_height, 0)
+    ;   send(T, ideal_height, B?shown_height),
+        send(B, slot, shown_height, @nil)
+    ),
+    get(T, root, Root),
+    send(Root, compute),
+    send(Root, layout).
 
 edit_article(F) :->
     "Title, authors and template, in a window"::
@@ -2629,6 +2714,13 @@ ARTICLE
                        set there wins over the preamble file, which the program
                        never changes; what you leave empty is taken from it
 
+PROBLEMS
+  The list along the bottom has all the errors and warnings: references and
+  citations while you write, and what LaTeX says when you create the PDF. Click
+  one to go to its text, which is reddish for an error and orange for a warning.
+  Once you change that text, LaTeX's messages about it go away until the next
+  PDF. F4 shows or hides the list
+
 COLOURED TEXTS
   A text that now follows something else gets another background: read again how
   it connects. Then select it and press Ctrl+R, or right-click its header. The
@@ -2797,18 +2889,6 @@ references(F, Context:prolog, Refs:prolog) :<-
         )
     ).
 
-report_unknown(F, Doc:prolog) :->
-    "Name the first citation that is not in the .bib; fail if there is none"::
-    (   session_bib(Bib) -> bib_refs(Bib, Refs, _) ; Refs = [] ),
-    unknown_citations(Doc, Refs, [Id-Key|_]),
-    title(Doc, Id, T),
-    (   session_bib(_)
-    ->  send(F, report, warning,
-             'PDF created, but "%s", cited in "%s", is not in the .bib file', Key, T)
-    ;   send(F, report, warning,
-             'PDF created, but "%s" is cited in "%s" and there is no .bib file', Key, T)
-    ).
-
 report_error(F, What:name, Error:prolog) :->
     message_to_string(Error, S),
     send(F, report, error, '%s: %s', What, S).
@@ -2883,26 +2963,30 @@ pdf(F) :->
     send(F, export),
     get(F, tex_file, Tex),
     send(F, report, progress, 'Compiling %s ...', Tex),
-    thread_create(compile_in_background(F, Tex), _, [detached(true)]).
+    session_doc(Doc),
+    thread_create(compile_in_background(F, Tex, Doc), _, [detached(true)]).
 
-compile_in_background(F, Tex) :-
-    catch(compile_tex(Tex, Result), E, Result = exception(E)),
-    in_pce_thread(finish_compile(F, Result)).
+compile_in_background(F, Tex, Doc) :-
+    catch(( compile_tex(Tex, Result, logs(Log, BibLog)),
+            log_problems(Tex, Log, BibLog, Problems) ),
+          E,
+          ( Result = exception(E), Problems = [] )),
+    in_pce_thread(finish_compile(F, Doc, Result, Problems)).
 
-finish_compile(F, Result) :-
+finish_compile(F, Doc, Result, Problems) :-
     (   object(F)
-    ->  send(F, compiled, Result)
+    ->  problems_compiled(Doc, Problems),
+        send(F, compiled, Result)
     ;   true
     ).
 
 compiled(F, Result:prolog) :->
     (   Result = ok(Pdf)
-    ->  session_doc(Doc1),
-        (   catch(send(F, report_unknown, Doc1), _, fail)
-        ->  true
-        ;   send(F, report_refs)
-        ->  true
-        ;   send(F, report, status, 'PDF created: %s', Pdf)
+    ->  problems(Problems),
+        length(Problems, N),
+        (   N =:= 0
+        ->  send(F, report, status, 'PDF created: %s', Pdf)
+        ;   send(F, report, warning, 'PDF created, with %d warnings: click one to see its text', N)
         ),
         open_pdf(Pdf)
     ;   Result = failed(Id, Msg)

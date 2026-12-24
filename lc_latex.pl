@@ -5,6 +5,9 @@
             export_tex/3,           % +Doc, +BibFile, +TexFile
             export_tex/4,           % +Doc, +BibFile, +Article, +TexFile
             compile_tex/2,          % +TexFile, -Result
+            compile_tex/3,          % +TexFile, -Result, -Logs
+            error_line/4,           % +LogLine, -File, -Line, -Message
+            tex_nodes/2,            % +TexFile, -Nodes
                                     % the rest is for lc_render
             project_preamble/2,     % +ProjectFile, -PreambleFile
             default_preamble/1,     % -String
@@ -255,7 +258,14 @@ preamble({|string||
 %   is not in a node, or missing(Program). Auxiliary files go to a temporary
 %   folder; only the PDF is placed next to the .tex.
 
-compile_tex(File0, Result) :-
+%!  compile_tex(+File, -Result, -Logs)
+%   Does not stop at the first error. Logs is logs(LaTeX, BibTeX), with "" for
+%   a program that was not run.
+
+compile_tex(File, Result) :-
+    compile_tex(File, Result, _).
+
+compile_tex(File0, Result, Logs) :-
     absolute_file_name(File0, File, [access(read)]),
     (   program(latexmk, _)
     ->  file_directory_name(File, Dir),
@@ -263,18 +273,33 @@ compile_tex(File0, Result) :-
         file_name_extension(Base, _, TexName),
         setup_call_cleanup(
             ( tmp_file(logicalcompose, Tmp), make_directory(Tmp) ),
-            ( latexmk(Dir, TexName, Tmp, [], Status, Log),
-              compile_result(Status, Log, File, Dir, Tmp, Base, Result)
+            ( latexmk(Dir, TexName, Tmp, [], [], Status, Log),
+              compile_result(Status, Log, File, Dir, Tmp, Base, Result),
+              read_log(Tmp, Base, log, LaTeX),
+              read_log(Tmp, Base, blg, BibTeX),
+              Logs = logs(LaTeX, BibTeX)
             ),
             delete_directory_and_contents(Tmp))
-    ;   Result = missing(latexmk)
+    ;   Result = missing(latexmk), Logs = logs("", "")
+    ).
+
+read_log(Dir, Base, Ext, S) :-
+    file_name_extension(Base, Ext, Name),
+    directory_file_path(Dir, Name, File),
+    (   exists_file(File)
+    ->  catch(read_file_to_string(File, S, [encoding(utf8)]), _,
+              read_file_to_string(File, S, [encoding(octet)]))
+    ;   S = ""
     ).
 
 latexmk(Dir, TexName, OutDir, Env, Status, Log) :-
+    latexmk(Dir, TexName, OutDir, ['-halt-on-error'], Env, Status, Log).
+
+latexmk(Dir, TexName, OutDir, Options, Env, Status, Log) :-
     atom_concat('-outdir=', OutDir, OutOption),
-    run_program(latexmk,
-                ['-pdf', '-interaction=nonstopmode', '-halt-on-error',
-                 '-file-line-error', OutOption, TexName],
+    append([ ['-pdf', '-interaction=nonstopmode', '-file-line-error'],
+             Options, [OutOption, TexName] ], Args),
+    run_program(latexmk, Args,
                 Dir, Env, Status, Log).
 
 program(Name, Exe) :-
@@ -345,15 +370,19 @@ error_line(L, Where, N, Msg) :-
     split_string(Msg0, "", " ", [Msg]).
 
 line_node(File, N, Id) :-
+    tex_nodes(File, Nodes),
+    (   member(Line-Id0, Nodes), Line =< N -> Id = Id0 ; Id = 0 ).
+
+%!  tex_nodes(+File, -Nodes)
+%   Line-Id for each idea in a file made by export_tex, the last one first
+
+tex_nodes(File, Nodes) :-
     read_file_to_string(File, S, [encoding(utf8)]),
     split_string(S, "\n", "", Lines),
-    length(Prefix, N),
-    (   append(Prefix, _, Lines) -> true ; Prefix = Lines ),
-    reverse(Prefix, Rev),
-    (   member(L, Rev),
-        string_concat("% [node ", R, L),
-        split_string(R, "]", "", [IdS|_]),
-        number_string(Id, IdS)
-    ->  true
-    ;   Id = 0
-    ).
+    findall(N-Id,
+            ( nth1(N, Lines, L),
+              string_concat("% [node ", R, L),
+              split_string(R, "]", "", [IdS|_]),
+              number_string(Id, IdS) ),
+            Nodes0),
+    reverse(Nodes0, Nodes).

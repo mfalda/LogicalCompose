@@ -53,6 +53,7 @@ command(view,   actual_size,         'Zoom 100%',                 'Ctrl+0').
 command(view,   -,                   -,                           -).
 command(view,   toggle_refs,         'Show / hide ref arrows',    'F9').
 command(view,   toggle_view,         'Edit / rendered text',      'F7').
+command(view,   toggle_problems,     'Show / hide problems',      'F4').
 command(view,   show_latex,          'LaTeX source',              'F6').
 command(help,   show_help,           'Quick guide',               'F1').
 
