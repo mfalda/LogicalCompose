@@ -3,6 +3,12 @@
 \begin{document}
 \maketitle
 
+\begin{abstract}
+% [node 18] Abstract
+An article has a line of text, while the ideas behind it form a network: some must come before others, some are only related. LogicalCompose is an editor in which the author draws this network as a graph and writes the text of each idea. The two views are kept in step, and the text never puts an idea before one that it depends on. This article defines that rule, describes the program, compares it with a similar one, and lists its limits. It is also an example: it is a project of LogicalCompose, and what it describes can be tried on it.
+
+\end{abstract}
+
 % [node 1] Introduction
 \section{Introduction}
 
@@ -10,8 +16,12 @@
 % [node 2] Two separate steps
 Organising ideas and writing the text are often two separate steps, done with two separate tools. VISAR \cite{zhang2023} joins them: a visual outline and the text are kept in step. This article describes LogicalCompose, which does the same with a different aim: whatever the author moves, the text always respects the logical order of the ideas.
 
+% [node 19] Plan of the article
+Section~\ref{sec:method} says what the logical order is and when it exists. Section~\ref{sec:the-program} describes the program, Section~\ref{sec:comparison} compares it with VISAR, and Section~\ref{sec:limits} says what it does not do.
+
 % [node 3] Method
 \section{Method}
+\label{sec:method}
 
 
 % [node 4] Definition of precedence
@@ -19,9 +29,17 @@ Each idea is a node of a graph. We write $A \prec B$ if $B$ uses what $A$ introd
 \begin{equation}\label{eq:order}
 A \prec B \;\Rightarrow\; \mathrm{pos}(A) < \mathrm{pos}(B).
 \end{equation}
+The characteristic function of the solid arrows is
+% [node 17] Characteristic function
+\begin{equation}\label{eq:characteristic-function}
+\chi(A,B) = \left\{\begin{array}{ll}
+1 & \text{if a solid arrow goes from $A$ to $B$,}\\
+0 & \text{otherwise.}
+\end{array}\right.
+\end{equation}
 
 % [node 5] Two kinds of arrow
-Not every relation limits the order. In Figure~\ref{fig:arrows}, $A$ must come before $B$, while $C$ can stand anywhere.
+Not every relation limits the order. In Figure~\ref{fig:arrows}, $A$ must come before $B$, while $C$ can stand anywhere. Both kinds of arrow can have a label that names the relation, such as \emph{defines} or \emph{supports}.
 
 % [node 14] A solid arrow limits the order, a dotted one does not. Drawn in \LaTeX
 \begin{figure}[htbp]
@@ -44,30 +62,69 @@ Not every relation limits the order. In Figure~\ref{fig:arrows}, $A$ must come b
 % [node 6] When an order exists
 An order that satisfies (\ref{eq:order}) exists if and only if the solid arrows form no cycle. Kahn \cite{kahn1962} described a procedure that finds one. For this reason LogicalCompose refuses a solid arrow that would close a cycle.
 
+With the function in \eqref{eq:characteristic-function}, and since no two ideas have the same position, (\ref{eq:order}) becomes
+$$\chi(A,B)\,\bigl(\mathrm{pos}(B)-\mathrm{pos}(A)\bigr) \ge 0 \quad\text{for all $A$ and $B$.}$$
+
+% [node 20] Which order is chosen
+The arrows usually allow more than one order. LogicalCompose chooses with the height of the nodes: among the ideas whose predecessors are already in the text, the highest one comes next. To change the order, the author moves a node, or drags a paragraph in the text. A move against a solid arrow is undone, and that arrow is shown in red.
+
 % [node 7] The program
 \section{The program}
+\label{sec:the-program}
+
+
+% [node 21] Graph and text
+\subsection{Graph and text}
 
 
 % [node 8] Implementation
-LogicalCompose is written in SWI-Prolog \cite{wielemaker2012}, with its graphical library XPCE. The automatic layout comes from Graphviz, whose program \texttt{dot} draws directed graphs in layers \cite{gansner1993}.
+LogicalCompose is written in SWI-Prolog \cite{wielemaker2012}, with its graphical library XPCE. The automatic layout is simpler than the general methods for directed graphs, such as \cite{gansner1993}: each idea has a row of its own, in the order of the text, and a column that depends on its kind.
 
 % [node 9] The window
-Figure~\ref{fig:window} shows the graph of this article.
+Figure~\ref{fig:window} shows the window with this article. On the left is the graph; on the right each idea has a text box, in the order of the article, where the author writes \LaTeX{}. The same boxes can also show the text as \LaTeX{} renders it.
 
-% [node 15] The graph of this article in LogicalCompose. From an image file
+% [node 15] The window of LogicalCompose with this article. From an image file
 \begin{figure}[htbp]
 \centering
-\includegraphics[width=0.6\linewidth]{example-article-graph.png}
-\caption{The graph of this article in LogicalCompose. From an image file}
+\includegraphics[width=0.95\linewidth]{screenshot.png}
+\caption{The window of LogicalCompose with this article. From an image file}
 \label{fig:window}
 \end{figure}
 
+% [node 22] Kinds of ideas
+An idea is a section, a sub-section, a text, a figure, a table, an equation or the abstract. The title of a figure or of a table is its caption, and its label is made from the title: it follows the title until a text refers to it, and then it stays.
+
+% [node 23] Checks while writing
+\subsection{Checks while writing}
+
+
+% [node 24] Transitions
+After a change of the order, a paragraph may follow something else than before. LogicalCompose marks the paragraphs whose previous neighbour is another one, until the author has read them again, or until the old neighbour comes back.
+
+% [node 25] Errors and warnings
+A list along the bottom of the window collects the problems: references without a label and unknown citations while the author writes, then the errors and warnings of \LaTeX{} when the PDF is made. Each one leads to its text box.
+
+% [node 26] Output
+\subsection{Output}
+
+
+% [node 27] What it writes
+The article becomes a \LaTeX{} file and a PDF, with the references taken from a Bib\TeX{} file. A double click in the PDF goes to the text of that place, and a command goes the other way, by means of Sync\TeX{} \cite{laurens2008}. The article can also be saved with its images and references in one ZIP file, and the graph can be exported in Turtle \cite{turtle2014}, where the label of an arrow is the verb of a statement.
+
+% [node 28] Proposals of a language model
+\subsection{Proposals of a language model}
+
+
+% [node 29] What a model may do
+If the author wants, a language model, normally on the same computer, can suggest points to discuss, raise objections to an idea, look for evidence in the abstracts of the references, rewrite a passage, or draft the abstract and the conclusions. Its answers are proposals: they are shown in grey, and stay out of the \LaTeX{} file and of the PDF until the author accepts them. The program checks what it can, for example that a quotation is really in the abstract it comes from. Whether an answer is right is for the author to judge.
+
 % [node 10] Comparison
 \section{Comparison}
+\label{sec:comparison}
 
 
 % [node 11] What changes
-Table~\ref{tab:tools} compares LogicalCompose with VISAR, as described in \cite{zhang2023}.
+Table~\ref{tab:tools} compares LogicalCompose with VISAR. What it says about VISAR comes from the article that presents it \cite{zhang2023}: we have not tried that program. In particular, a rule on the order may exist without being described there.
 
 % [node 16] Main differences between the two programs
 \begin{table}[htbp]
@@ -81,17 +138,30 @@ Table~\ref{tab:tools} compares LogicalCompose with VISAR, as described in \cite{
 \hline
 Shape of the graph & tree & no cycles of solid arrows \\
 Relations & four types & free labels, two styles \\
-Text drafted by AI & yes & no \\
+Rule on the order & none described & solid arrows \\
+First draft & by a language model & by the author \\
+Help of a model & part of the program & optional, to be accepted \\
 \hline
 \end{tabular}
 \end{table}
 
 % [node 12] Limits
 \section{Limits}
+\label{sec:limits}
 
 
 % [node 13] What the order does not guarantee
-A valid order is not always a text that reads well: after a move, the transitions between paragraphs must be read again. Unlike VISAR (Table~\ref{tab:tools}), LogicalCompose leaves this work to the author.
+A valid order is not always a text that reads well. The arrows are drawn by the author, and the program cannot know whether one is missing or wrong. The marks on the transitions say where to look, not what to write.
+
+% [node 30] What is missing
+LogicalCompose has been tried on one Windows computer, and no study with users has been done: this article makes no claim about how much it helps. The references go through Bib\TeX{} only, there is no autosave, and removing an idea also removes the order that went through it.
+
+% [node 31] Conclusions
+\section{Conclusions}
+
+
+% [node 32] In short
+A graph with two kinds of arrow is enough to keep a text in a logical order while its author rearranges it. The solid arrows give the rule, the height of the nodes gives the choice, and the rest of the program helps to find what a move has left to mend.
 
 \bibliographystyle{plain}
 \bibliography{example-article}
