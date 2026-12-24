@@ -276,7 +276,7 @@ show_label(C, Label:string) :->
     "A text that stays at the middle of the arrow"::
     get(C, device, P),
     new(T, lc_arrow_label(C, Label)),
-    send(T, background, P?background),
+    send(T, background, C?window?background),
     send(P, display, T),
     new(_, constraint(C, T, identity(center))).
 
@@ -876,11 +876,16 @@ terminate(G, Ev:event) :->
 :- pce_begin_class(lc_canvas, picture, "Observer: the graph").
 
 variable(selection, prolog, get, "none, node(Id) or edge(A-B, Style)").
+variable(zoom,      num := 1, get, "Only how the graph is shown").
+variable(graph,     figure,   get, "Holds the nodes and the arrows").
 
 initialise(P) :->
     panel_size(620, 560, Size),
     send_super(P, initialise, size := Size),
     send(P, slot, selection, none),
+    new(G, figure),
+    send(P, slot, graph, G),
+    send(P, display, G),
     listen(P, lc(document(Doc)), send(P, draw, Doc)),
     listen(P, lc(text(Doc, Id)), send(P, retitle, Doc, Id)).
 
@@ -906,6 +911,9 @@ event(P, Ev:event) :->
         get(Ev, id, 'DEL'),
         \+ get(P, member, label_editor, _)
     ->  send(P?frame, delete_selection)
+    ;   zoom_event(Ev, Factor)
+    ->  get(Ev, area_position, P, At),
+        send(P, zoom_by, Factor, At)
     ;   send_super(P, event, Ev)
     ).
 
@@ -924,19 +932,24 @@ draw(P, Doc:prolog) :->
     Doc = doc(_, As),
     get(P?visible, position, Pos),
     send(P, clear),
+    new(G, figure),
+    send(P, slot, graph, G),
+    get(P, zoom, Z),
+    set_scale(G, Z),
+    send(P, display, G),
     doc_order(Doc, Ids),
     forall(nth1(Rank, Ids, Id),
            ( doc_node(Doc, Id, node(Id, K, T, _, X0, Y0)),
              px(X0, X), px(Y0, Y),
              new(N, lc_node(Id, K, T, Rank)),
-             send(P, display, N, point(X, Y)) )),
+             send(G, display, N, point(X, Y)) )),
     forall(member(arrow(A, B, Style, Label), As),
            ( get(P, node, A, NA),
              get(P, node, B, NB),
-             send(P, display, new(C, lc_arrow(NA, NB, Style))),
+             send(G, display, new(C, lc_arrow(NA, NB, Style))),
              (   Label == "" -> true ; send(C, show_label, Label) ),
              send(C, hide) )),              % behind the nodes
-    keep_scroll(P, Pos),
+    keep_in_sight(P, Pos),
     send(P, mark_selection).
 
 retitle(P, Doc:prolog, Id:int) :->
@@ -945,11 +958,11 @@ retitle(P, Doc:prolog, Id:int) :->
     send(N, title, T).
 
 node(P, Id:int, N:lc_node) :<-
-    get(P?graphicals, find,
+    get(P?graph?graphicals, find,
         and(message(@arg1, instance_of, lc_node), @arg1?ident == Id), N).
 
 arrow(P, A:int, B:int, Style:name, C:lc_arrow) :<-
-    get(P?graphicals, find,
+    get(P?graph?graphicals, find,
         and(message(@arg1, instance_of, lc_arrow),
             @arg1?from?ident == A, @arg1?to?ident == B,
             @arg1?style == Style), C).
@@ -962,12 +975,81 @@ edit_label(P, A:int, B:int, Style:name) :->
     new(E, lc_label_editor(a(A, B, Style), Label)),
     send(E, name, label_editor),
     send(P, display, E),
-    send(E, center, C?center),
+    get(P, window_point, C?center, At),     % the field is not scaled
+    send(E, center, At),
     get(E, x, X),
-    (   X < 4 -> send(E, x, 4) ; true ),
+    get(P?visible, x, Left),
+    (   X < Left+4 -> X1 is Left+4, send(E, x, X1) ; true ),
     send(P?frame, keyboard_focus, P),
     send(P, keyboard_focus, E),
     send(E, suggest).
+
+%   Pan and zoom. library(pan_zoom) is not used because it keeps the pan in the
+%   figure: the scroll bars, and the scrolling while a node is dragged, would
+%   not know about it. Here the pan is the scroll position, and the figure is
+%   only scaled. The two methods below are the only conversions; the gestures
+%   get their coordinates from XPCE, which knows the scale of the figure.
+
+graph_point(P, At:point, Q:point) :<-
+    "From the coordinates of the window to those of the nodes"::
+    get(P, zoom, Z),
+    get(At, x, X0), get(At, y, Y0),
+    X is round(X0/Z), Y is round(Y0/Z),
+    new(Q, point(X, Y)).
+
+window_point(P, At:point, Q:point) :<-
+    get(P, zoom, Z),
+    get(At, x, X0), get(At, y, Y0),
+    X is round(X0*Z), Y is round(Y0*Z),
+    new(Q, point(X, Y)).
+
+zoom_by(P, Factor:num, At:point) :->
+    "Zoom; the point At, relative to the visible part, does not move"::
+    get(P, zoom, Z0),
+    clamp(Z0*Factor, 0.25, 3, Z),
+    (   get(P, member, label_editor, _)     % it would no longer be in place
+    ->  true
+    ;   Z =:= Z0
+    ->  true
+    ;   get(P?visible, x, VX), get(P?visible, y, VY),
+        get(At, x, AX), get(At, y, AY),
+        X is round((VX+AX)*Z/Z0-AX),
+        Y is round((VY+AY)*Z/Z0-AY),
+        send(P, show_at, Z, point(X, Y))
+    ).
+
+show_at(P, Z:num, Pos:point) :->
+    send(P, slot, zoom, Z),
+    get(P, graph, G),
+    set_scale(G, Z),
+    keep_in_sight(P, Pos),
+    Percent is round(Z*100),
+    send(P?frame, report, status, 'Zoom %d%%', Percent).
+
+actual_size(P) :->
+    "100%, around the centre of what is visible"::
+    get(P, zoom, Z),
+    get(P?visible, width, W), get(P?visible, height, H),
+    X is W//2, Y is H//2,
+    F is 1/Z,
+    send(P, zoom_by, F, point(X, Y)).
+
+fit(P) :->
+    "Show the whole graph, no larger than 100%"::
+    get(P, zoom, Z0),
+    send(P, compute),
+    get(P?graph, area, area(X0, Y0, W0, H0)),
+    get(P?visible, width, VW), get(P?visible, height, VH),
+    (   ( W0 =:= 0 ; get(P, member, label_editor, _) )
+    ->  true
+    ;   px(12, M),
+        W is W0/Z0, H is H0/Z0,             % size at 100%
+        Fit is min((VW-2*M)/W, (VH-2*M)/H),
+        clamp(Fit, 0.25, 1, Z),
+        X is round(X0/Z0*Z-(VW-W*Z)/2),
+        Y is round(Y0/Z0*Z-(VH-H*Z)/2),
+        send(P, show_at, Z, point(X, Y))
+    ).
 
 select(P, Sel:prolog) :->
     send(P, slot, selection, Sel),
@@ -991,6 +1073,63 @@ warn_path(P, Ids:prolog) :->
            ( get(P, arrow, A, B, solid, C), send(C, highlight, red) )).
 
 :- pce_end_class(lc_canvas).
+
+%   Ctrl and the wheel, or two fingers on a trackpad. A notch is 15 degrees.
+zoom_event(Ev, Factor) :-
+    send(Ev, is_a, wheel),
+    !,
+    get(Ev, buttons, Buttons),
+    Buttons /\ 1 =:= 1,
+    get(Ev, rotation, Angle),
+    Factor is 1.15**(-Angle/15).
+zoom_event(Ev, Factor) :-
+    send(Ev, is_a, pinch_update),
+    get(Ev, scale, Factor).
+
+set_scale(Figure, Z) :-
+    new(T, transform),
+    send(T, set, Z, 0, 0, Z, 0, 0),
+    send(Figure, transform, T).
+
+%   Scroll the graph, also past its edges, but never out of sight
+
+keep_in_sight(P, Pos) :-
+    get(Pos, x, X0), get(Pos, y, Y0),
+    send(P, compute),
+    get(P?graph, area, area(GX, GY, GW, GH)),
+    get(P?visible, width, VW), get(P?visible, height, VH),
+    px(60, M),                              % this much stays visible
+    MX is min(M, GW), MY is min(M, GH),
+    clamp(X0, GX+MX-VW, GX+GW-MX, X),
+    clamp(Y0, GY+MY-VH, GY+GH-MY, Y),
+    send(P, scroll_to, point(X, Y)).
+
+:- pce_begin_class(lc_pan_gesture, gesture, "Left button on the empty graph: pan").
+
+variable(from, prolog, get, "Pointer and scroll position at the start").
+
+initialise(G) :->
+    send_super(G, initialise, left),
+    send(G, cursor, move).
+
+initiate(G, Ev:event) :->
+    get(Ev, receiver, P),
+    get(Ev, area_position, P, At),
+    get(At, x, X), get(At, y, Y),
+    get(P?visible, x, VX), get(P?visible, y, VY),
+    SX is X+VX, SY is Y+VY,
+    send(G, slot, from, SX-SY).
+
+drag(G, Ev:event) :->
+    get(Ev, receiver, P),
+    get(Ev, area_position, P, At),
+    get(At, x, X), get(At, y, Y),
+    get(G, from, SX-SY),
+    X1 is SX-X, Y1 is SY-Y,
+    new(Pos, point(X1, Y1)),
+    keep_in_sight(P, Pos).
+
+:- pce_end_class(lc_pan_gesture).
 
 render_context(context(Project, Bib)) :-
     (   session_file(Project) -> true ; Project = none ),
@@ -1235,9 +1374,11 @@ initialise(F) :->
     send(P, recogniser,
          click_gesture(left, '', double,
                        message(F, new_node_at,
-                               ?(@event, position, @receiver)))),
+                               ?(@receiver, graph_point,
+                                 ?(@event, position, @receiver))))),
     send(P, recogniser,
          click_gesture(left, '', single, message(F, select_none))),
+    send(P, recogniser, new(lc_pan_gesture)),
     new(D, dialog),
     send(D, name, props),
     send(D, append, new(TI, lc_title_item(title, ''))),
@@ -1490,6 +1631,12 @@ report_cycle(F, What:name, Path:prolog) :->
     atomic_list_concat(Ts, ' -> ', Chain),
     send(F, report, warning, '%s: it would close a cycle with %s', What, Chain).
 
+actual_size(F) :->
+    send(F?canvas, actual_size).
+
+fit_graph(F) :->
+    send(F?canvas, fit).
+
 toggle_view(F) :->
     "Text boxes: editable, or as LaTeX renders them"::
     send(F, commit),
@@ -1575,6 +1722,9 @@ IDEAS
   New idea             double-click the graph
   Change the order     drag a node up or down, or a text box by its header
   Delete               select it in the graph, then Canc
+  Move the view        drag an empty area of the graph
+  Zoom                 Ctrl and the mouse wheel. The wheel alone scrolls, and
+                       with Shift it scrolls sideways
 
 ARROWS
   New arrow            drag from one node to another with the right button
@@ -1653,6 +1803,7 @@ quit(F) :->
 new_project(F) :->
     (   send(F, ok_to_discard)
     ->  session_reset,
+        send(F?canvas, slot, zoom, 1),
         send(F, show_only, none),
         send(F, report, status, 'New project')
     ;   true
@@ -1682,7 +1833,9 @@ ask_file(F, Which, Kind, Ext, File) :-
 load(F, File:name) :->
     catch(session_load(File), Error, true),
     (   var(Error)
-    ->  send(F, show_only, none)
+    ->  send(F?canvas, slot, zoom, 1),
+        send(F, show_only, none),
+        send(F?canvas, scroll_to, point(0, 0))
     ;   send(F, report_error, 'File not opened', Error)
     ).
 

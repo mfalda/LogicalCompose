@@ -38,6 +38,9 @@ command(edit,   edit_selected_label, 'Arrow label...',            'F2').
 command(edit,   toggle_style,        'Solid / dotted arrow',      'Ctrl+D').
 command(insert, new_node,            'New idea',                  'Ctrl+I').
 command(view,   auto_layout,         'Auto layout',               'Ctrl+L').
+command(view,   fit_graph,           'Fit graph',                 'F8').
+command(view,   actual_size,         'Zoom 100%',                 'Ctrl+0').
+command(view,   -,                   -,                           -).
 command(view,   toggle_view,         'Edit / rendered text',      'F7').
 command(view,   show_latex,          'LaTeX source',              'F6').
 command(help,   show_help,           'Quick guide',               'F1').
@@ -141,7 +144,7 @@ key(Key, Id, 1, Shift) :-
     atom_concat(Prefix, Letter, Key),
     atom_length(Letter, 1),
     char_code(Letter, C),
-    Id =:= C - 0'@.
+    (   char_type(Letter, digit) -> Id =:= C ; Id =:= C - 0'@ ).
 
 %!  shortcuts_text(-String)
 
