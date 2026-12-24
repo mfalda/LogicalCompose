@@ -1478,10 +1478,14 @@ show_at(P, Z:num, Pos:point) :->
 actual_size(P) :->
     "100%, around the centre of what is visible"::
     get(P, zoom, Z),
+    F is 1/Z,
+    send(P, zoom_centre, F).
+
+zoom_centre(P, Factor:num) :->
+    "Zoom around the centre of what is visible"::
     get(P?visible, width, W), get(P?visible, height, H),
     X is W//2, Y is H//2,
-    F is 1/Z,
-    send(P, zoom_by, F, point(X, Y)).
+    send(P, zoom_by, Factor, point(X, Y)).
 
 fit(P) :->
     "Show the whole graph, no larger than 100%"::
@@ -4017,6 +4021,12 @@ report_cycle(F, What:name, Path:prolog) :->
 
 actual_size(F) :->
     send(F?canvas, actual_size).
+
+zoom_in(F) :->
+    send(F?canvas, zoom_centre, 1.25).
+
+zoom_out(F) :->
+    send(F?canvas, zoom_centre, 0.8).
 
 fit_graph(F) :->
     send(F?canvas, fit).

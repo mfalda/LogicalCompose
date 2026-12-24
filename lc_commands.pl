@@ -62,6 +62,8 @@ command(insert, bold,                'Bold',                      'Ctrl+B').
 command(insert, emphasis,            'Emphasis',                  'Ctrl+E').
 command(view,   auto_layout,         'Auto layout',               'Ctrl+L').
 command(view,   fit_graph,           'Fit graph',                 'F8').
+command(view,   zoom_in,             'Zoom in',                   'Ctrl++').
+command(view,   zoom_out,            'Zoom out',                  'Ctrl+-').
 command(view,   actual_size,         'Zoom 100%',                 'Ctrl+0').
 command(view,   -,                   -,                           -).
 command(view,   toggle_refs,         'Show / hide ref arrows',    'F9').
@@ -208,4 +210,4 @@ key(Key, Id, 1, Shift) :-
     atom_concat(Prefix, Letter, Key),
     atom_length(Letter, 1),
     char_code(Letter, C),
-    (   char_type(Letter, digit) -> Id =:= C ; Id =:= C - 0'@ ).
+    (   ( char_type(Letter, digit) ; memberchk(Letter, [+, -]) ) -> Id =:= C ; Id =:= C - 0'@ ).
