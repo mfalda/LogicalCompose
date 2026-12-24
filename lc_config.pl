@@ -35,6 +35,9 @@ parameter(colours,   table,            colour,      '#cfe2f5').
 parameter(colours,   transition,       colour,      '#f4c4f4').
 parameter(colours,   warning,          colour,      '#ffe3c2').
 parameter(colours,   error,            colour,      '#ffd6d6').
+parameter(colours,   'transition border', colour,   '#c030c0').
+parameter(colours,   'warning border', colour,      '#d97000').
+parameter(colours,   'error border',   colour,      '#d02020').
 parameter(problems,  lines,            integer(2, 20), 5).
 parameter(problems,  overfull,         integer(0, 1000), 1).
 parameter(turtle,    namespace,        iri,         'http://example.org/article#').

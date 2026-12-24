@@ -151,6 +151,12 @@ initialise(N, Id:int, Kind:name, Title:string, Rank:int) :->
     send(B, name, frame),
     send(B, radius, 6),
     send(B, fill, colour(Colour)),
+    px(1, I), px(3, Pen), MW is BW-2*I,     % inside: the outline is for selection
+    send(N, display, new(M, box(MW, BH)), point(I, I)),
+    send(M, name, border),
+    send(M, radius, 5),
+    send(M, pen, Pen),
+    send(M, displayed, @off),
     send(N, display, new(R, text(Rank)), point(X1, Y)),
     send(R, name, rank),
     send(R, font, bold),
@@ -170,7 +176,19 @@ title(N, Title:string) :->
     px(40, Min), px(10, Pad),
     H is max(Min, H0+Pad),
     get(N, member, frame, B),
-    send(B, height, H).
+    send(B, height, H),
+    px(1, I), MH is H-2*I,
+    get(N, member, border, M),
+    send(M, height, MH).
+
+border(N, Colour:[colour]) :->
+    "Coloured border of an idea that needs attention, @default for none"::
+    get(N, member, border, M),
+    (   Colour == @default
+    ->  send(M, displayed, @off)
+    ;   send(M, colour, Colour),
+        send(M, displayed, @on)
+    ).
 
 selected(N, Val:bool) :->
     get(N, member, frame, B),
@@ -1134,17 +1152,21 @@ variable(zoom,      num := 1, get, "Only how the graph is shown").
 variable(graph,     figure,   get, "Holds the nodes and the arrows").
 variable(show_refs, bool := @on, get, "Show the arrows found by lc_refs").
 variable(refs,      prolog,   get, "The ones shown, see lc_refs").
+variable(tints,     prolog,   get, "The borders shown, see tints/1").
 
 initialise(P) :->
     panel_size(620, 560, Size),
     send_super(P, initialise, size := Size),
     send(P, slot, selection, none),
     send(P, slot, refs, none),
+    send(P, slot, tints, []),
     new(G, figure),
     send(P, slot, graph, G),
     send(P, display, G),
     listen(P, lc(document(Doc)), send(P, draw, Doc)),
-    listen(P, lc(text(Doc, Id)), send(P, retitle, Doc, Id)).
+    listen(P, lc(text(Doc, Id)), send(P, retitle, Doc, Id)),
+    listen(P, lc(marks), send(P, show_tints)),
+    listen(P, lc(problems), send(P, show_tints)).
 
 unlink(P) :->
     unlisten(P),
@@ -1216,6 +1238,8 @@ draw(P, Doc:prolog) :->
              send(C, hide) )),              % behind the nodes
     send(P, slot, refs, none),
     send(P, draw_refs, Doc),
+    send(P, slot, tints, []),               % the new nodes have no border
+    send(P, show_tints),
     keep_in_sight(P, Pos),
     send(P, mark_selection).
 
@@ -1223,7 +1247,24 @@ retitle(P, Doc:prolog, Id:int) :->
     doc_node(Doc, Id, node(_, _, T, _, _, _)),
     get(P, node, Id, N),
     send(N, title, T),
+    send(P, show_tints),
     send(P, draw_refs, Doc).
+
+show_tints(P) :->
+    "Border of the nodes that need attention"::
+    (   new_tints(P, Tints)
+    ->  get(P?graph?graphicals, find_all, message(@arg1, instance_of, lc_node), Ns),
+        chain_list(Ns, Nodes),
+        forall(member(N, Nodes),
+               ( get(N, ident, Id),
+                 (   memberchk(Id-Why, Tints)
+                 ->  atom_concat(Why, ' border', Entry),
+                     config(colours, Entry, Name),
+                     send(N, border, colour(Name))
+                 ;   send(N, border, @default)
+                 ) ))
+    ;   true
+    ).
 
 draw_refs(P, Doc:prolog) :->
     "The arrows found by lc_refs, if they changed"::
@@ -1405,6 +1446,26 @@ warn_path(P, Ids:prolog) :->
 
 :- pce_end_class(lc_canvas).
 
+%!  tints(-Tints)
+%   The ideas that need attention, for the graph and the text boxes: Id-Why,
+%   where Why is error, warning or transition, as in the .ini. If an idea is
+%   there more than once, the first one wins.
+
+tints(Tints) :-
+    session_marks(Marks),
+    problems(Problems),
+    findall(Id-Why,
+            (   member(problem(Why, Id, _), Problems)
+            ;   member(Id, Marks), Why = transition
+            ),
+            Tints).
+
+%   Fails if panel P shows them already
+new_tints(P, Tints) :-
+    tints(Tints),
+    \+ get(P, tints, Tints),
+    send(P, slot, tints, Tints).
+
 %   Ctrl and the wheel, or two fingers on a trackpad. A notch is 15 degrees.
 zoom_event(Ev, Factor) :-
     send(Ev, is_a, wheel),
@@ -1510,7 +1571,7 @@ variable(images, prolog := none, get, "images(List of Id-Result), see lc_render"
 variable(busy,   bool := @off,   get, "LaTeX is running").
 variable(font,   font,           get, "Font of the editors: gives the width").
 variable(rendered_doc, prolog := none, get, "Document given to LaTeX").
-variable(tints,  prolog := none, get, "List of Id-Why: names of colours in the .ini").
+variable(tints,  prolog := none, get, "The colours shown, see tints/1").
 variable(stale,  bool := @off,   get, "To be redrawn when the title is written").
 
 initialise(P) :->
@@ -1532,17 +1593,8 @@ unlink(P) :->
 
 show_tints(P) :->
     "Colour the boxes that need attention"::
-    session_marks(Marks),
-    problems(Problems),
-    findall(Id-Why,                         % the first one for an idea wins
-            (   member(problem(Why, Id, _), Problems)
-            ;   member(Id, Marks), Why = transition
-            ),
-            Tints),
-    (   get(P, tints, Tints)
-    ->  true
-    ;   send(P, slot, tints, Tints),
-        get(P, boxes, Boxes),
+    (   new_tints(P, Tints)
+    ->  get(P, boxes, Boxes),
         forall(member(B, Boxes),
                ( get(B, ident, Id),
                  (   memberchk(Id-Why, Tints)
@@ -1550,6 +1602,7 @@ show_tints(P) :->
                  ;   Name = white
                  ),
                  send(B, tint, colour(Name)) ))
+    ;   true
     ).
 
 draw(P, Doc:prolog) :->
@@ -2734,12 +2787,13 @@ PROBLEMS
   The list along the bottom has all the errors and warnings: references and
   citations while you write, and what LaTeX says when you create the PDF. Click
   one to go to its text, which is reddish for an error and orange for a warning.
+  Its node in the graph has a thick border, red or orange.
   Once you change that text, LaTeX's messages about it go away until the next
   PDF. F4 shows or hides the list
 
 COLOURED TEXTS
-  A text that now follows something else gets another background: read again how
-  it connects. Then select it and press Ctrl+R, or right-click its header. The
+  A text that now follows something else gets another background, and its node a
+  thick border of a similar colour: read again how it connects. Then select it and press Ctrl+R, or right-click its header. The
   colour also goes away if the old neighbour comes back
 
 TEXT (LaTeX)

@@ -309,3 +309,16 @@ gui_test(command_then_reference, F) :-    % \cite opens the references at once
 gui_test(line_break_keeps_return, F) :-   % null control: "\\" and Return
     type_in_box(F, "a\\\\", _), no_list(F), key(F, return),
     text_of(3, S), S == "a\\\\\n".
+
+%   Also in the graph: a paragraph that follows something else has a border
+gui_test(moved_text_is_marked, F) :-
+    borders(F, []),
+    at_box(F, 3, X-Y), at_box(F, 2, _-Y2), Y1 is Y2-20,
+    drag(F, X-Y, X-Y1, left, 0.05), order(O), O == [1,3,4,2,5,6],
+    borders(F, [2]), get(F, texts, T), get(T, tints, [2-transition]),
+    session_undo, serve(0.1), borders(F, []).
+
+borders(F, Ids) :-
+    get(F, canvas, C), order(All),
+    findall(I, ( member(I, All), get(C, node, I, N), get(N, member, border, B),
+                 get(B, displayed, @on) ), Ids).
