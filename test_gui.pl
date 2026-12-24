@@ -244,8 +244,10 @@ listed(F, Labels) :-
 
 no_list(F) :- get(F, texts, T), \+ get(T, member, suggestions, _).
 
-gui_test(cite_without_bib, F) :-          % says what to do, opens nothing
-    type_in_box(F, "\\cite{", _), no_list(F).
+gui_test(cite_without_bib, F) :-          % offers only to choose a file
+    type_in_box(F, "\\cite{", _),
+    listed(F, L), L == ["No .bib file yet: choose one ..."],
+    key(F, escape), no_list(F), text_of(3, S), S == "\\cite{".
 
 gui_test(cite_lists_and_filters, F) :-
     with_bib(( type_in_box(F, "See \\cite{", E), listed(F, L1), length(L1, 3),
