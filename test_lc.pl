@@ -305,7 +305,7 @@ test(relative_path, B-C == 'refs.bib'-Bib) :-
     tmp_file(lc_rel, Dir), make_directory(Dir),
     directory_file_path(Dir, 'p.lcp', File), directory_file_path(Dir, 'refs.bib', Bib0),
     absolute_file_name(Bib0, Bib),
-    session_reset, session_set_bib(Bib), session_save(File), load_doc(File, _, B),
+    session_reset, session_set_bib(Bib), session_save(File), load_doc(File, _, Settings), memberchk(bibliography(B), Settings),
     session_reset, assertion(\+ session_bib(_)),
     session_load(File), session_bib(C),
     delete_directory_and_contents(Dir).

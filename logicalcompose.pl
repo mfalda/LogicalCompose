@@ -25,6 +25,7 @@
 :- use_module(lc_commands).
 :- use_module(lc_render).
 :- use_module(lc_refs).
+:- use_module(lc_article).
 :- use_module(library(filesex)).
 
 
@@ -54,6 +55,7 @@ open_window(F) :-
 
 :- pce_global(@lc_link, new(link(link, link, line(0,0,0,0,second)))).
 :- pce_global(@lc_move, new(lc_move_gesture)).
+:- pce_global(@lc_move_alone, new(lc_move_gesture(s))).   % with Shift
 :- pce_global(@lc_connect, new(lc_connect_gesture)).
 :- pce_global(@lc_node_double_click,
               new(click_gesture(left, '', double,
@@ -83,7 +85,7 @@ node_colour(Kind, Colour) :-
     config(colours, Kind, Colour).
 
 title_font(Kind, Title) :-
-    (   memberchk(Kind, [section, subsection])
+    (   memberchk(Kind, [abstract, section, subsection])
     ->  send(Title, font, bold)
     ;   true
     ).
@@ -179,6 +181,8 @@ event(N, Ev:event) :->
     ->  true
     ;   send(@lc_move, event, Ev)
     ->  true
+    ;   send(@lc_move_alone, event, Ev)
+    ->  true
     ;   send(@lc_connect, event, Ev)
     ->  true
     ;   send_super(N, event, Ev)
@@ -189,8 +193,8 @@ event(N, Ev:event) :->
 
 :- pce_begin_class(lc_drag_gesture, move_gesture, "Drag; scroll the window past its edge").
 
-initialise(G) :->
-    send_super(G, initialise, left),
+initialise(G, Modifier:[modifier]) :->
+    send_super(G, initialise, left, Modifier),
     send(G, drag_scroll, search).
 
 event(G, Ev:event) :->
@@ -254,7 +258,8 @@ clamp(V, Low, High, C) :-
 terminate(G, Ev:event) :->
     send_super(G, terminate, Ev),
     get(Ev, receiver, N),
-    send(N?frame, node_dropped, N).
+    (   get(G?modifier, shift, down) -> Alone = @on ; Alone = @off ),
+    send(N?frame, node_dropped, N, Alone).
 
 :- pce_end_class(lc_move_gesture).
 
@@ -1351,7 +1356,8 @@ drag(G, Ev:event) :->
 
 :- pce_end_class(lc_pan_gesture).
 
-render_context(context(Project, Bib)) :-
+render_context(context(Project, Bib, Article)) :-
+    session_article(Article),
     (   session_file(Project) -> true ; Project = none ),
     (   session_bib(Bib) -> true ; Bib = none ).
 
@@ -1700,6 +1706,60 @@ show_doc(V, Doc:prolog) :->
 
 
                 /*******************************
+                *      TITLE AND AUTHORS       *
+                *******************************/
+
+:- pce_begin_class(lc_article_dialog, dialog, "Title, authors and template").
+
+no_template('As in the preamble file').
+
+initialise(D) :->
+    send_super(D, initialise, 'Title and authors'),
+    session_article(article(Title, Authors, Template)),
+    send(D, append, new(TI, text_item(title, Title))),
+    send(TI, label, 'Title:'),
+    send(TI, length, 70),
+    send(D, append, new(M, menu(template, cycle))),
+    send(M, label, 'Template:'),
+    no_template(None),
+    send(M, append, None),
+    templates(Pairs),
+    forall(member(Name-_, Pairs), send(M, append, Name)),
+    (   Template \== "", \+ memberchk(Template-_, Pairs)
+    ->  send(M, append, Template)           % no longer in the .ini
+    ;   true
+    ),
+    (   Template == "" -> send(M, selection, None) ; send(M, selection, Template) ),
+    send(D, append, label(hint, 'Authors, one for each line:  Name; affiliation; e-mail')),
+    send(D, append, new(E, editor(@default, 70, 5))),
+    send(E, name, authors),
+    authors_text(Authors, Text),
+    send(E, contents, Text),
+    send(D, append, button(ok, message(D, accept))),
+    send(D, append, button(cancel, message(D, destroy))),
+    send(D, resize_message, @nil).
+
+accept(D) :->
+    get(D, member, title, TI),
+    get(TI, selection, V1), plain_text(V1, T0),
+    normalize_space(string(Title), T0),
+    get(D, member, template, M),
+    get(M, selection, V3), plain_text(V3, Sel),
+    (   no_template(None), atom_string(None, Sel) -> Template = "" ; Template = Sel ),
+    get(D, member, authors, E),
+    get(E, contents, V2), plain_text(V2, Text),
+    text_authors(Text, Authors),
+    send(D, destroy),
+    session_set_article(article(Title, Authors, Template)).
+
+:- pce_end_class(lc_article_dialog).
+
+plain_text(V0, Text) :-
+    (   object(V0) -> get(V0, value, V) ; V = V0 ),
+    text_to_string(V, Text).
+
+
+                /*******************************
                 *            WINDOW            *
                 *******************************/
 
@@ -1742,6 +1802,7 @@ initialise(F) :->
     send(F, append, P),
     send(F, done_message, message(F, quit)),
     listen(F, lc(file), send(F, update_label)),
+    listen(F, lc(article), send(F, article_changed)),
     listen(F, lc(bibliography), send(F, check_references)),
     send(F, show_selection),
     send(F, report, status,
@@ -1777,8 +1838,33 @@ update_label(F) :->
     ;   Name = untitled
     ),
     (   session_dirty -> Mark = ' *' ; Mark = '' ),
-    format(atom(L), 'LogicalCompose - ~w~w', [Name, Mark]),
+    session_article(article(Title, _, _)),
+    (   Title == ""
+    ->  format(atom(L), 'LogicalCompose - ~w~w', [Name, Mark])
+    ;   format(atom(L), '~w (~w~w) - LogicalCompose', [Title, Name, Mark])
+    ),
     send(F, label, L).
+
+edit_article(F) :->
+    "Title, authors and template, in a window"::
+    send(F, commit),
+    new(D, lc_article_dialog),
+    send(D, transient_for, F),
+    send(D, open_centered, F?area?center).
+
+article_changed(F) :->
+    send(F, update_label),
+    send(F?texts, render),
+    session_article(article(_, _, Template)),
+    (   Template \== "",
+        session_file(File),
+        project_preamble(File, Pre),
+        exists_file(Pre)
+    ->  file_base_name(Pre, Name),
+        send(F, report, status,
+             'The template replaces the class set in %s; the file does not change', Name)
+    ;   send(F, report, status, '')
+    ).
 
 %   --- fields of the selected node ---
 
@@ -1874,7 +1960,10 @@ report_kind(F, Id:int) :->
     session_doc(Doc),
     doc_node(Doc, Id, node(_, Kind, T, _, _, _)),
     kind_name(Kind, Name),
-    (   node_float(Doc, Id, _, Label)
+    (   Kind == abstract
+    ->  send(F, report, status,
+             'Abstract. The texts below it, up to the next heading, belong to it')
+    ;   node_float(Doc, Id, _, Label)
     ->  send(F, report, status,
              '%s. The title is the caption; refer to it with %sref{%s}', Name, '\\', Label)
     ;   float_kind(Kind)
@@ -1984,7 +2073,8 @@ create_node(F, X:int, Y:int) :->
     send(TI?window, keyboard_focus, TI),
     send(TI, select_all).                  % ready to type the title
 
-node_dropped(F, N:lc_node) :->
+node_dropped(F, N:lc_node, Alone:bool) :->
+    "The contents of a section follow it, unless Alone is @on"::
     get(N, ident, Id),
     get(N?position, x, PX), get(N?position, y, PY),
     from_px(PX, X), from_px(PY, Y),
@@ -1996,7 +2086,8 @@ node_dropped(F, N:lc_node) :->
     ->  send(F, select, node(Id)),
         send(F?texts, show_box, Id, near)
     ;   doc_order(Doc, Before),
-        session_do(move(Id, X-Y), Result),
+        (   Alone == @on -> Move = move(Id, X-Y) ; Move = move_block(Id, X-Y) ),
+        session_do(Move, Result),
         send(F, show_only, node(Id)),          % if refused, it goes back
         send(F?texts, show_box, Id, near),
         (   Result == ok
@@ -2234,9 +2325,13 @@ guide({|string||
 IDEAS
   New idea             double-click the graph
   Find its text        double-click its node
-  Change the order     drag a node up or down, or a text box by its header
+  Change the order     drag a node up or down, or a text box by its header.
+                       A section takes its sub-sections and texts along; with
+                       Shift, a node moves alone in the graph
   Change the title     double-click the header of its text box
   Change the kind      right-click its node, or the header of its text box
+  Abstract             a heading without a number. The texts below it, up to
+                       the next heading, belong to it
   Figure, Table        the title is the caption, the text only the content, for
                        example \includegraphics or a tabular. The label to use
                        in \ref is on the right of the header. It follows the
@@ -2257,6 +2352,11 @@ ARROWS
                        \label{x}. It does not affect the order. An arrow drawn
                        to a figure or a table also writes the \ref
 
+ARTICLE
+  Title and authors... in the File menu, also for the journal template. What you
+                       set there wins over the preamble file, which the program
+                       never changes; what you leave empty is taken from it
+
 TEXT (LaTeX)
   \                    suggests commands
   \cite{               suggests references, from the .bib file chosen with
@@ -2273,6 +2373,7 @@ target_label(label(L), L).
 target_label(unlabelled(fig, _, _), "a figure without a label").
 target_label(unlabelled(tab, _, _), "a table without a label").
 
+kind_name(abstract,   'Abstract').
 kind_name(section,    'Section').
 kind_name(subsection, 'Subsection').
 kind_name(text,       'Text').
@@ -2465,7 +2566,8 @@ export(F) :->
     get(F, tex_file, Tex),
     session_doc(Doc),
     (   session_bib(Bib) -> true ; Bib = none ),
-    catch(export_tex(Doc, Bib, Tex), Error, true),
+    session_article(Article),
+    catch(export_tex(Doc, Bib, Article, Tex), Error, true),
     (   var(Error)
     ->  send(F, report, status, 'Created %s', Tex)
     ;   send(F, report_error, '.tex not created', Error),
@@ -2522,6 +2624,9 @@ compiled(F, Result:prolog) :->
         ->  send(F, select, node(Id)),
             title(Doc, Id, T),
             send(F, report, error, 'LaTeX, in node "%s": %s', T, Msg)
+        ;   sub_string(Msg, _, _, _, ".cls' not found")
+        ->  send(F, report, error,
+                 'LaTeX: %s Install the class with the MiKTeX Console', Msg)
         ;   send(F, report, error, 'LaTeX: %s', Msg)
         )
     ;   Result = missing(Prog)

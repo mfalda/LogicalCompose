@@ -2,7 +2,7 @@
 
     A document is doc(Nodes, Arrows, Labels):
       Nodes = list of node(Id, Kind, Title, Text, X, Y)
-              Kind: section | subsection | text | figure | table;
+              Kind: abstract | section | subsection | text | figure | table;
               Y grows downwards
       Arrows = ordered set of arrow(A, B, Style, Label), at most one for each
               A, B and Style. Label is a string, "" if there is none.
@@ -26,6 +26,7 @@
             update_node/6,          % +Doc0, +Id, +Kind, +Title, +Text, -Doc
             delete_node/3,          % +Doc0, +Id, -Doc
             move_node/4,            % +Doc0, +Id, +X-Y, -Result
+            move_block/4,           % +Doc0, +Id, +X-Y, -Result
             move_in_order/4,        % +Doc0, +Id, +Before, -Result
             block/3,                % +Doc, +Id, -Ids
             arrange/3,              % +Doc0, +Positions, -Doc
@@ -42,9 +43,9 @@
             float_kind/1,           % ?Kind
             valid_doc/1,            % @Doc
             save_doc/2,             % +File, +Doc
-            save_doc/3,             % +File, +Doc, +Bib
+            save_doc/3,             % +File, +Doc, +Settings
             load_doc/2,             % +File, -Doc
-            load_doc/3              % +File, -Doc, -Bib
+            load_doc/3              % +File, -Doc, -Settings
           ]).
 :- use_module(library(lists)).
 :- use_module(library(apply)).
@@ -121,7 +122,8 @@ move_node(doc(Ns0, Es, Ls), Id, X-Y, Result) :-
 
 %!  block(+Doc, +Id, -Ids)
 %   Ids that move together with Id in the text: a section takes along
-%   everything up to the next section, a subsection takes its texts.
+%   everything up to the next section, a subsection and the abstract take
+%   their texts.
 
 block(Doc, Id, [Id|Block]) :-
     doc_order(Doc, Order),
@@ -137,6 +139,7 @@ under([I|Is], Kind, Doc, [I|Block]) :-
     under(Is, Kind, Doc, Block).
 under(_, _, _, []).
 
+inside(text, abstract).
 inside(subsection, section).
 inside(Kind, Section) :-
     memberchk(Kind, [text, figure, table]),
@@ -154,9 +157,58 @@ kind(Doc, Id, Kind) :-
 %   no room, all the following nodes move down by the same amount.
 
 move_in_order(Doc, Id, Before, Result) :-
-    Doc = doc(Ns, As, Ls),
-    doc_edges(Doc, Es),
     doc_order(Doc, Order),
+    split_order(Doc, Id, Before, Order, Pre, Block, Post),
+    append([Pre, Block, Post], New),
+    (   New == Order
+    ->  Result = ok(Doc)
+    ;   crossed(Doc, New, E)
+    ->  Result = constraint(E)
+    ;   Doc = doc(Ns, _, _),
+        (   last(Pre, Prev) -> y(Ns, Prev, YP), Start is YP+70
+        ;   Order = [First|_], y(Ns, First, Start)
+        ),
+        put_block(Doc, Block, Post, Start, 70, Doc1),
+        Result = ok(Doc1)
+    ).
+
+%!  move_block(+Doc0, +Id, +Pos, -Result)
+%
+%   As move_node/4, but the whole block of Id moves. It goes before the first
+%   node, among the others, that is below Pos.
+
+move_block(Doc, Id, X-Y, Result) :-
+    block(Doc, Id, Block),
+    Block = [_],
+    !,
+    move_node(Doc, Id, X-Y, Result).
+move_block(Doc, Id, X-Y, Result) :-
+    doc_order(Doc, Order),
+    block(Doc, Id, Block0),
+    subtract(Order, Block0, Rest),
+    (   member(Before, Rest),
+        doc_node(Doc, Before, node(_, _, _, _, XB, YB)),
+        pos(YB, XB, Before) @> pos(Y, X, Id)
+    ->  true
+    ;   Before = end
+    ),
+    split_order(Doc, Id, Before, Order, Pre, Block, Post),
+    append([Pre, Block, Post], New),
+    (   crossed(Doc, New, E)
+    ->  Result = constraint(E)
+    ;   Doc = doc(Ns, _, _),
+        (   last(Pre, Prev), y(Ns, Prev, YP), YP >= Y
+        ->  Start is YP+70
+        ;   Start = Y
+        ),
+        doc_node(Doc, Id, node(_, _, _, _, X0, _)),
+        put_block(Doc, Block, Post, Start, 1, doc(Ns1, As, Ls)),
+        DX is X-X0,
+        maplist(shift_sideways(Block, DX), Ns1, Ns2),
+        Result = ok(doc(Ns2, As, Ls))
+    ).
+
+split_order(Doc, Id, Before, Order, Pre, Block, Post) :-
     block(Doc, Id, Block),
     subtract(Order, Block, Rest),
     (   Before == end
@@ -165,26 +217,32 @@ move_in_order(Doc, Id, Before, Result) :-
     ->  append(Pre, [Id|_], Order), subtract(Rest, Pre, Post)
     ;   append(Pre, [Before|Post0], Rest), Post = [Before|Post0]
     ),
-    !,
-    append([Pre, Block, Post], New),
-    (   New == Order
-    ->  Result = ok(Doc)
-    ;   member(A-B, Es),
-        nth1(IA, New, A), nth1(IB, New, B), IA > IB
-    ->  Result = constraint(A-B)
-    ;   y(Ns, Id, Y0),
-        last(Block, Last), y(Ns, Last, Y1),
-        (   last(Pre, Prev) -> y(Ns, Prev, YP), Start is YP+70
-        ;   Order = [First|_], y(Ns, First, Start)
-        ),
-        End is Start+Y1-Y0,
-        shift(Block, Start-Y0, Ns, Ns1),
-        (   Post = [Next|_], y(Ns, Next, YN), YN < End+70
-        ->  shift(Post, End+70-YN, Ns1, Ns2)
-        ;   Ns2 = Ns1
-        ),
-        Result = ok(doc(Ns2, As, Ls))
+    !.
+
+%   The order New would put B above A
+
+crossed(Doc, New, A-B) :-
+    doc_edges(Doc, Es),
+    member(A-B, Es),
+    nth1(IA, New, A), nth1(IB, New, B), IA > IB,
+    !.
+
+%   The block starts at height Start. If the next node is not at least Gap
+%   below it, all the following ones move down.
+
+put_block(doc(Ns, As, Ls), Block, Post, Start, Gap, doc(Ns2, As, Ls)) :-
+    Block = [Id|_],
+    y(Ns, Id, Y0),
+    last(Block, Last), y(Ns, Last, Y1),
+    End is Start+Y1-Y0,
+    shift(Block, Start-Y0, Ns, Ns1),
+    (   Post = [Next|_], y(Ns, Next, YN), YN < End+Gap
+    ->  shift(Post, End+70-YN, Ns1, Ns2)
+    ;   Ns2 = Ns1
     ).
+
+shift_sideways(Ids, DX, node(I,K,T,S,X0,Y), node(I,K,T,S,X,Y)) :-
+    (   memberchk(I, Ids) -> X is X0+DX ; X = X0 ).
 
 y(Ns, Id, Y) :- memberchk(node(Id,_,_,_,_,Y), Ns).
 
@@ -348,21 +406,22 @@ valid_doc(Doc) :-
 
 valid_node(node(I, K, T, S, X, Y)) :-
     integer(I), I > 0,
-    memberchk(K, [section, subsection, text, figure, table]),
+    memberchk(K, [abstract, section, subsection, text, figure, table]),
     string(T), string(S), integer(X), integer(Y).
 
 %!  save_doc(+File, +Doc)
-%!  save_doc(+File, +Doc, +Bib)
-%   One fact per statement, in text order. Bib is the path of the .bib file
-%   or none. Writes a temporary file first: if something goes wrong halfway,
+%!  save_doc(+File, +Doc, +Settings)
+%   One fact per statement, in text order. Settings is a list of facts about
+%   the project, see setting/1. Writes a temporary file first: if something goes wrong halfway,
 %   the previous save stays intact.
 
 save_doc(File, Doc) :-
-    save_doc(File, Doc, none).
+    save_doc(File, Doc, []).
 
-save_doc(File, Doc, Bib) :-
+save_doc(File, Doc, Settings) :-
     must_be(ground, Doc),
-    doc_facts(Doc, Bib, Facts),
+    doc_facts(Doc, Facts0),
+    append(Facts0, Settings, Facts),
     atom_concat(File, '.tmp', Tmp),
     setup_call_cleanup(
         open(Tmp, write, Out, [encoding(utf8)]),
@@ -377,15 +436,14 @@ save_doc(File, Doc, Bib) :-
         close(Out)),
     rename_file(Tmp, File).
 
-doc_facts(Doc, Bib, Facts) :-
+doc_facts(Doc, Facts) :-
     Doc = doc(_, Arrows, _),
     doc_order(Doc, Ids),
     findall(F, ( member(Id, Ids),
                  (   doc_node(Doc, Id, N), node_fact(N, F)
                  ;   doc_label(Doc, Id, L), F = label(Id, L)
                  ) ), Fs),
-    (   Bib == none -> Bs = [] ; Bs = [bibliography(Bib)] ),
-    append([Fs, Arrows, Bs], Facts).
+    append(Fs, Arrows, Facts).
 
 node_fact(node(Id, Kind, Title, _, _, _), node(Id, Kind, Title)).
 node_fact(node(Id, _, _, _, X, Y), position(Id, X, Y)).
@@ -393,7 +451,7 @@ node_fact(node(Id, _, _, Text, _, _), text(Id, Text)) :-
     Text \== "".
 
 %!  load_doc(+File, -Doc)
-%!  load_doc(+File, -Doc, -Bib)
+%!  load_doc(+File, -Doc, -Settings)
 %   The file is read as data, never consulted. Also reads the earlier
 %   versions, where the document was a single term: version 1 used Italian
 %   names for the kinds, and both had only solid arrows without a label.
@@ -401,21 +459,23 @@ node_fact(node(Id, _, _, Text, _, _), text(Id, Text)) :-
 load_doc(File, Doc) :-
     load_doc(File, Doc, _).
 
-load_doc(File, Doc, Bib) :-
+load_doc(File, Doc, Settings) :-
     setup_call_cleanup(
         open(File, read, In, [encoding(utf8)]),
         read_facts(In, Facts0),
         close(In)),
-    (   select(bibliography(Bib0), Facts0, Facts), atom(Bib0)
-    ->  Bib = Bib0
-    ;   Bib = none, Facts = Facts0
-    ),
+    partition(setting, Facts0, Settings, Facts),
     (   ground(Facts),
         facts_doc(Facts, Doc),
         valid_doc(Doc)
     ->  true
     ;   domain_error(logicalcompose_file, File)
     ).
+
+setting(F) :- nonvar(F), F = bibliography(File), atom(File).
+setting(F) :- nonvar(F), F = title(T), string(T).
+setting(F) :- nonvar(F), F = author(N, A, E), string(N), string(A), string(E).
+setting(F) :- nonvar(F), F = template(T), string(T).
 
 read_facts(In, Facts) :-
     read_term(In, T, []),

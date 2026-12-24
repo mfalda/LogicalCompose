@@ -16,29 +16,42 @@
 :- use_module(lc_model).
 :- use_module(lc_latex).
 :- use_module(lc_bib).
+:- use_module(lc_article).
 
-%   Context is context(ProjectFile, BibFile), each of them possibly none.
+%   Context is context(ProjectFile, BibFile, Article): the files may be none,
+%   and Article is as in lc_article.
 
 %!  render_key(+Doc, +Context, -Key)
 %   The same key means the same images: moving a node without changing the
 %   order, for example, needs no new run.
 
-render_key(Doc, context(Project, Bib), Key) :-
+render_key(Doc, context(Project, Bib, Article), Key) :-
     parts(Doc, Parts),
     (   Project \== none, project_preamble(Project, Pre), exists_file(Pre)
     ->  time_file(Pre, T1)
     ;   T1 = none
     ),
     (   Bib \== none, exists_file(Bib) -> time_file(Bib, T2) ; T2 = none ),
-    Key = key(Parts, Project, T1, Bib, T2).
+    Article = article(_, _, Template),
+    Key = key(Parts, Project, T1, Bib, T2, Template).
 
 parts(Doc, Parts) :-
     doc_order(Doc, Ids),
     findall(part(Id, Kind, Text, LaTeX),
             ( member(Id, Ids),
               doc_node(Doc, Id, node(_, Kind, _, Text, _, _)),
-              node_latex(Doc, Id, LaTeX) ),
+              node_latex(Doc, Id, LaTeX0),
+              (   Kind == abstract
+              ->  abstract_heading(Heading),
+                  string_concat(Heading, LaTeX0, LaTeX)
+              ;   LaTeX = LaTeX0
+              ) ),
             Parts).
+
+%   The environment of some classes prints nothing where it is written
+
+abstract_heading("{\\centering\\bfseries\\providecommand\\abstractname{Abstract}\c
+    \\abstractname\\par}\\smallskip\n").
 
 %!  render_doc(+Doc, +Context, +Width, -Dir, -Results)
 %
@@ -56,7 +69,8 @@ render_doc(Doc, Context, Width, Dir, Results) :-
 
 render_parts(Parts, Context, Width, Dir, Results) :-
     prepare(Context, Dir, Env, HasBib),
-    attempt(6, Parts, Env, HasBib, Dir, [], Failed),
+    Context = context(_, _, Article),
+    attempt(6, Parts, Env, Article-HasBib, Dir, [], Failed),
     include(shown(Failed), Parts, Shown),
     (   Shown == []
     ->  Pngs = []
@@ -64,7 +78,7 @@ render_parts(Parts, Context, Width, Dir, Results) :-
     ),
     results(Parts, Failed, Pngs, Results).
 
-prepare(context(Project, Bib), Dir, Env, HasBib) :-
+prepare(context(Project, Bib, _), Dir, Env, HasBib) :-
     directory_file_path(Dir, 'preamble.tex', Copy),
     (   Project \== none, project_preamble(Project, Pre), exists_file(Pre)
     ->  copy_file(Pre, Copy)
@@ -116,20 +130,21 @@ shown(_, part(_, text, Text, _)) :-
 shown(Failed, part(Id, _, _, _)) :-
     \+ memberchk(Id-_, Failed).
 
-view_tex(Parts, Failed, HasBib, Dir, S) :-
+view_tex(Parts, Failed, Article-HasBib, Dir, S) :-
     include(shown(Failed), Parts, Shown),
     maplist(part_tex, Shown, Bodies),
     atomic_list_concat(Bodies, Body),
     (   HasBib == true, cited_keys(Body, [_|_])
-    ->  bibliography_lines(Dir, Refs)
+    ->  bibliography_lines(Dir, Article, Refs)
     ;   Refs = ""
     ),
     floats_in_place(Floats),
+    class_tex(Article, Class),
     format(string(S),
-           "\\input{preamble.tex}~n\\usepackage[active,tightpage]{preview}~n\c
+           "~w\\input{preamble.tex}~n\\usepackage[active,tightpage]{preview}~n\c
             \\setlength\\PreviewBorder{4pt}~n~w\\begin{document}~n\c
             \\typeout{lc-width=\\the\\columnwidth}~n~w~w\\end{document}~n",
-           [Floats, Body, Refs]).
+           [Class, Floats, Body, Refs]).
 
 %   A float is not allowed in a preview: figures and tables stay where they
 %   are written. All the kinds of float of LaTeX go through \@xfloat.
@@ -141,9 +156,9 @@ floats_in_place("\\makeatletter\n\c
     \\let\\end@dblfloat\\end@float\n\c
     \\makeatother\n").
 
-bibliography_lines(Dir, S) :-
+bibliography_lines(Dir, Article, S) :-
     directory_file_path(Dir, 'preamble.tex', Pre),
-    bibliography_style(Pre, Style),
+    bibliography_style(Pre, Article, Style),
     format(string(S), "~s\\bibliography{refs}~n", [Style]).
 
 part_tex(part(Id, _, _, LaTeX), S) :-

@@ -69,6 +69,7 @@ node_triple(node(Id, Kind, Title, Text, _, _), Rank, NS, rdf(S, P, O)) :-
         atom_concat(NS, text, P), O = literal(A), atom_string(A, Text)
     ).
 
+class(abstract,   'Abstract').
 class(section,    'Section').
 class(subsection, 'Subsection').
 class(text,       'Text').

@@ -11,6 +11,7 @@
           [ config/3,               % +Section, +Name, -Value
             latex_commands/1,       % -Commands
             arrow_labels/1,         % -Pairs
+            templates/1,            % -Pairs
             config_problems/1,      % -Strings
             config_read/1           % +File
           ]).
@@ -25,6 +26,7 @@
 parameter(article,   language,         word,        italian).
 parameter(article,   'citation style', word,        plain).
 parameter(article,   'float position', word,        htbp).
+parameter(colours,   abstract,         colour,      '#e4d8f5').
 parameter(colours,   section,          colour,      '#ffd98a').
 parameter(colours,   subsection,       colour,      '#fff0c9').
 parameter(colours,   text,             colour,      '#ffffff').
@@ -43,6 +45,7 @@ default_command("\\ref{<>}",    "reference to a label").
     value/3,                        % Section, Name, Value
     command/2,                      % Template, Description
     label/2,                        % Label, Style of an arrow
+    template/2,                     % Name, \documentclass line
     problem/1,
     loaded/0,
     ini_file/1.
@@ -86,6 +89,13 @@ arrow_labels(Pairs) :-
     ensure_loaded_config,
     findall(L-S, label(L, S), Pairs).
 
+%!  templates(-Pairs)
+%   Pairs Name-ClassLine, both strings, in the order of the file
+
+templates(Pairs) :-
+    ensure_loaded_config,
+    findall(N-L, template(N, L), Pairs).
+
 config_problems(Problems) :-
     ensure_loaded_config,
     findall(P, problem(P), Problems).
@@ -96,6 +106,7 @@ config_read(File) :-
     retractall(value(_, _, _)),
     retractall(command(_, _)),
     retractall(label(_, _)),
+    retractall(template(_, _)),
     retractall(problem(_)),
     (   loaded -> true ; assertz(loaded) ),
     catch(read_lines(File, Lines), E, true),
@@ -128,6 +139,7 @@ section(Name, _, commands) :-
     split_string(Name, ":", " ", ["commands"|_]),
     !.
 section("arrows", _, arrows) :- !.
+section("templates", _, templates) :- !.
 section(Name, _, Section) :-
     atom_string(Section, Name),
     known_section(Section),
@@ -163,6 +175,12 @@ store(arrows, Label, Style0, N) :-
         Label \== ""
     ->  assertz(label(Label, Style))
     ;   wrong(N, "after an arrow label, write solid or dotted", [])
+    ).
+store(templates, Name, Line, N) :-
+    !,
+    (   string_concat("\\documentclass", _, Line)
+    ->  assertz(template(Name, Line))
+    ;   wrong(N, "a template must be a \\documentclass line", [])
     ).
 store(Section, Name0, String, N) :-
     string_lower(Name0, Name1),

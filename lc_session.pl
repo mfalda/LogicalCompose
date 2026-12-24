@@ -7,6 +7,7 @@
       lc(text(Doc, Id))    only the title or text of node Id changed
       lc(file)             the file or the "unsaved" state changed
       lc(bibliography)     another .bib file, or none
+      lc(article)          another title, authors or template
       lc(closed)           the window was closed (sent by the window)
 
     It does not depend on XPCE: graph and text are just two of the observers.
@@ -18,6 +19,8 @@
             session_dirty/0,
             session_bib/1,          % -BibFile, fails if there is none
             session_set_bib/1,      % +BibFile
+            session_article/1,      % -Article, see lc_article
+            session_set_article/1,  % +Article
             session_do/2,           % +Action, -Result
             session_edit/4,         % +Id, +Kind, +Title, +Text
             session_end_edit/0,
@@ -30,6 +33,7 @@
 :- use_module(library(apply)).
 :- use_module(lc_model).
 :- use_module(lc_refs).
+:- use_module(lc_article).
 
 :- dynamic
     doc/1,                          % current document
@@ -37,19 +41,21 @@
     file/1,
     dirty/0,
     bib/1,                          % absolute path of the .bib file
+    article/1,                      % as in lc_article
     editing/1.                      % node being typed in
 
 session_doc(Doc) :- doc(Doc), !.
 session_file(F)  :- file(F), !.
 session_dirty    :- dirty, !.
 session_bib(F)   :- bib(F), !.
+session_article(A) :- ( article(A0) -> A = A0 ; no_article(A) ).
 
 session_reset :-
     empty_doc(Doc),
     start(Doc).
 
 start(Doc) :-
-    forall(member(G, [past(_), file(_), dirty, bib(_), editing(_)]), retractall(G)),
+    forall(member(G, [past(_), file(_), dirty, bib(_), article(_), editing(_)]), retractall(G)),
     set_doc(Doc),
     broadcast(lc(document(Doc))),
     broadcast(lc(file)).
@@ -75,6 +81,7 @@ change(Old, New) :-
 %   delete(Id), disconnect(A-B)  ok
 %   disconnect(A-B, Style)       ok
 %   move(Id, X-Y)                ok | constraint(A-B)
+%   move_block(Id, X-Y)          the same, with all that is in a section
 %   reorder(Id, Before)          ok | constraint(A-B)
 %   connect(A-B)                 ok | exists | cycle(Ids)
 %   connect(A-B, Style)          the same; the one above is for solid
@@ -98,6 +105,7 @@ act(add(K, T, Pos), D, ok(New, Id)) :- add_node(D, K, T, Pos, New0, Id), relabel
 act(delete(Id), D, ok(New))         :- delete_node(D, Id, New).
 act(disconnect(E), D, ok(New))      :- delete_edge(D, E, New).
 act(move(Id, Pos), D, R)            :- move_node(D, Id, Pos, R).
+act(move_block(Id, Pos), D, R)      :- move_block(D, Id, Pos, R).
 act(reorder(Id, Before), D, R)      :- move_in_order(D, Id, Before, R).
 act(connect(E), D, R)               :- add_edge(D, E, R).
 act(connect(A-B, Style), D, R)      :- add_arrow(D, arrow(A, B, Style, ""), R).
@@ -154,24 +162,32 @@ session_undo :-
     broadcast(lc(document(Doc))).
 
 session_load(File0) :-
-    load_doc(File0, Doc0, Bib0),
+    load_doc(File0, Doc0, Settings),
     complete_labels(Doc0, Doc),
     absolute_file_name(File0, File),
     start(Doc),
     assertz(file(File)),
-    (   Bib0 == none
-    ->  true
-    ;   file_directory_name(File, Dir),
+    (   memberchk(bibliography(Bib0), Settings)
+    ->  file_directory_name(File, Dir),
         absolute_file_name(Bib0, Bib, [relative_to(Dir)]),
         assertz(bib(Bib))
+    ;   true
     ),
+    article_facts(Article, Settings),
+    assertz(article(Article)),
     broadcast(lc(file)),
     broadcast(lc(bibliography)).
 
 session_save(File) :-
     session_doc(Doc),
-    (   session_bib(Bib0) -> stored_path(File, Bib0, Bib) ; Bib = none ),
-    save_doc(File, Doc, Bib),
+    session_article(Article),
+    article_facts(Article, Settings0),
+    (   session_bib(Bib0)
+    ->  stored_path(File, Bib0, Bib),
+        append(Settings0, [bibliography(Bib)], Settings)
+    ;   Settings = Settings0
+    ),
+    save_doc(File, Doc, Settings),
     retractall(file(_)),
     assertz(file(File)),
     retractall(dirty),
@@ -196,4 +212,16 @@ session_set_bib(File0) :-
         assertz(bib(File)),
         set_dirty,
         broadcast(lc(bibliography))
+    ).
+
+%!  session_set_article(+Article)
+%   Not an "Undo" step either
+
+session_set_article(Article) :-
+    (   session_article(Article)
+    ->  true
+    ;   retractall(article(_)),
+        assertz(article(Article)),
+        set_dirty,
+        broadcast(lc(article))
     ).
