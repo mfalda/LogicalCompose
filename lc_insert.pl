@@ -5,6 +5,7 @@
           [ image_extensions/1,     % -Atom, as "png;jpg"
             image_text/4,           % +File, +Project, +Text0, -Result
             image_title/2,          % +File, -Title
+            cell_tex/2,             % +PlainText, -LaTeX
             table_text/4            % +Cells, +Rows, +Columns, -Text
           ]).
 :- use_module(library(lists)).
@@ -163,6 +164,7 @@ row_tex(Row, Tex) :-
     atomic_list_concat(Cells, ' & ', Line),
     atomics_to_string([Line, " \\\\\n"], Tex).
 
+%!  cell_tex(+Cell, -LaTeX)
 %   A cell with a command or a formula is LaTeX already: only &, % and #,
 %   which would break the table, are escaped. In any other, all the special
 %   characters are.

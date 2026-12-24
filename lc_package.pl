@@ -55,11 +55,16 @@ package(Zip, report(Names, Missing)) :-
           file_name_extension(Plain, _, Copy),
           file_name_extension(Plain, tex, Tex),
           session_article(Article),
-          export_tex(Doc, Bib, Article, Tex),
+          session_proposals(Proposals),
+          foldl(without, Proposals, Doc, ArticleDoc),
+          export_tex(ArticleDoc, Bib, Article, Tex),
           files_in(Dir, '', Names),
           zip_files(Zip, Dir, Names)
         ),
         delete_directory_and_contents(Dir)).
+
+without(Id, Doc0, Doc) :-
+    delete_node(Doc0, Id, Doc).
 
 package_bib(Dir, Copy) :-
     session_bib(Bib),

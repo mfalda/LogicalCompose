@@ -64,6 +64,11 @@ command(view,   toggle_view,         'Edit / rendered text',      'F7').
 command(view,   toggle_problems,     'Show / hide errors and warnings', 'F4').
 command(view,   show_in_pdf,         'Show in the PDF',           'Ctrl+J').
 command(view,   show_latex,          'LaTeX source',              'F6').
+command(ai,     ask_ai,              'Ask about the selected idea...', 'Ctrl+G').
+command(ai,     accept_selected,     'Clear the grey: accept the proposal', -).
+command(ai,     stop_ai,             'Stop the answer',           -).
+command(ai,     -,                   -,                           -).
+command(ai,     choose_model,        'Choose the model...',       -).
 command(help,   show_help,           'Quick guide',               'F1').
 
 :- prolog_load_context(directory, Dir),
@@ -91,14 +96,17 @@ tool(toggle_view,      ['Text: edit', 'Text: view'],
      'Edit the text, or see it as LaTeX renders it (F7)').
 tool(show_in_pdf,      'show-pdf.svg',       'Show the selected idea in the PDF (Ctrl+J)').
 tool(toggle_problems,  'sign_alert.svg',      'Show or hide the errors and warnings (F4)').
+tool(ask_ai,           ['AI'],               'Ask the AI about the selected idea (Ctrl+G)').
 
 %!  fill_commands(+Frame, +Dialog)
 
 fill_commands(F, D) :-
     send(D, gap, size(4, 2)),
     send(D, append, new(MB, menu_bar)),
-    forall(member(Menu, [file, edit, insert, view, help]),
-           ( send(MB, append, new(P, popup(Menu))),
+    forall(member(Menu, [file, edit, insert, view, ai, help]),
+           ( new(P, popup(Menu)),
+             ( Menu == ai -> send(P, label, 'AI') ; true ),
+             send(MB, append, P),
              fill_menu(F, Menu, P) )),
     tool_size,
     findall(Menu-Method, ( command(Menu, Method, _, _), tool(Method, _, _) ), Tools),

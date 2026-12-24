@@ -44,7 +44,7 @@ in the Help menu (F1).
 | `NAME.lcp` | A project: a text file with one Prolog fact for each statement |
 | `NAME.tex`, `NAME.pdf` | Made from it; changes made there are overwritten |
 | `NAME-preamble.tex` | Made once, then yours: packages, class, macros |
-| `logicalcompose.ini` | Settings: colours, LaTeX commands, arrow labels, templates |
+| `logicalcompose.ini` | Settings: colours, LaTeX commands, arrow labels, templates, AI |
 
 `ROADMAP.md` lists what is done, what is planned and the known limits.
 

@@ -12,7 +12,7 @@ the nodes is the order of the article; the arrows say what must come before
 what.</p>
 <p><a href="#ideas">Ideas</a> | <a href="#arrows">Arrows</a> |
 <a href="#text">Text</a> | <a href="#article">Article</a> |
-<a href="#marks">Colours and problems</a> |
+<a href="#marks">Colours and problems</a> | <a href="#ai">AI</a> |
 <a href="#shortcuts">Shortcuts</a></p>
 
 <h2><a name="ideas">Ideas</a></h2>
@@ -24,8 +24,7 @@ header. A section takes its sub-sections and texts along; with Shift, a node
 moves alone in the graph.</td></tr>
 <tr><th>Change the title</th><td>Double-click the header of its text
 box.</td></tr>
-<tr><th>Change the kind</th><td>Right-click its node, or the header of its text
-box.</td></tr>
+<tr><th>Change the kind</th><td>Right-click its node or its text box.</td></tr>
 <tr><th>Delete</th><td>Select it in the graph, then press Canc.</td></tr>
 <tr><th>Tidy the graph</th><td><i>View &gt; Auto layout</i> puts sections,
 sub-sections, texts and figures in columns. The order stays as it is.</td></tr>
@@ -114,6 +113,25 @@ text.</td></tr>
 citations while you write, and what LaTeX says when you create the PDF. Click
 one to go to its text. F4 shows or hides the list. Once you change a text,
 LaTeX's messages about it go away until the next PDF.</td></tr>
+</table>
+
+<h2><a name="ai">AI</a></h2>
+<p>The questions go to a model of Ollama, which must already be running. The
+models of this computer keep your text here; those in the cloud are marked. The
+answers are opinions: check them.</p>
+<table>
+<tr><th>Choose the model</th><td><i>AI &gt; Choose the model...</i> The address,
+the prompts and the other settings are in the section <tt>[ai]</tt> of
+<tt>logicalcompose.ini</tt>.</td></tr>
+<tr><th>Ask</th><td>Right-click a node or a text box, or press Ctrl+G, then
+choose a question. For a section, it is about all its texts. You can go on
+writing while you wait. <i>AI &gt; Stop the answer</i> ends it.</td></tr>
+<tr><th>Points to discuss</th><td>A list, in a new idea with an arrow
+"suggests".</td></tr>
+<tr><th>Grey ideas</th><td>Proposals of the AI. They are saved, but they are not
+in the PDF, the <tt>.tex</tt> or the <tt>.ttl</tt>. To make one part of the
+article, right-click it and choose <i>Clear the grey</i>. To refuse it, press
+Canc.</td></tr>
 </table>
 </body>
 </html>

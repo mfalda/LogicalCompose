@@ -425,7 +425,7 @@ save_doc(File, Doc, Settings) :-
     atom_concat(File, '.tmp', Tmp),
     setup_call_cleanup(
         open(Tmp, write, Out, [encoding(utf8)]),
-        ( format(Out, '% LogicalCompose 5~n', []),
+        ( format(Out, '% LogicalCompose 6~n', []),
           format(Out, '% node(Id, Kind, Title), position(Id, X, Y), text(Id, LaTeX)~n', []),
           format(Out, '% label(Id, Label): the \\label of a figure, a table, an equation or a section~n', []),
           format(Out, '% arrow(From, To, Style, Label): a solid arrow means "From comes before To"~n~n', []),
@@ -476,6 +476,7 @@ setting(F) :- nonvar(F), F = bibliography(File), atom(File).
 setting(F) :- nonvar(F), F = title(T), string(T).
 setting(F) :- nonvar(F), F = author(N, A, E), string(N), string(A), string(E).
 setting(F) :- nonvar(F), F = template(T), string(T).
+setting(F) :- nonvar(F), F = proposal(I), integer(I).
 setting(F) :- nonvar(F), F = reread(I, Before), integer(I), integer(Before).
 
 read_facts(In, Facts) :-

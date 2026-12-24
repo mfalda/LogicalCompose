@@ -14,9 +14,10 @@ variable(editor,  graphical, get, "Where the choice goes").
 variable(choices, prolog, get, "List of choice(Label, Insert, Back)").
 variable(current, int := 1, get, "Highlighted line, from 1; 0 if none").
 
-initialise(L, E:graphical, Choices:prolog, Columns:int) :->
+initialise(L, E:graphical, Choices:prolog, Columns:int, MaxRows:[int]) :->
     length(Choices, N),
-    Rows is min(8, N),
+    ( MaxRows == @default -> Max = 8 ; Max = MaxRows ),
+    Rows is min(Max, N),
     send_super(L, initialise, @default, Columns, Rows),
     send(L, slot, editor, E),
     send(L, slot, choices, Choices),

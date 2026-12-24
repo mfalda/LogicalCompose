@@ -47,6 +47,10 @@ menu_html(Menu, [ element(h3, [], [Title]), element(table, [], Rows) ]) :-
     findall(element(tr, [], [element(th, [], [Key]), element(td, [], [Label])]),
             ( command(Menu, _, Label, Key), Key \== (-) ), Rows),
     Rows \== [],
+    menu_title(Menu, Title).
+
+menu_title(ai, 'AI') :- !.
+menu_title(Menu, Title) :-
     atom_concat(Start, Rest, Menu), atom_length(Start, 1), !,
     upcase_atom(Start, Capital),
     atom_concat(Capital, Rest, Title).

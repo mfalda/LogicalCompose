@@ -37,6 +37,7 @@
 :- use_module(lc_render).
 :- use_module(lc_refs).
 :- use_module(lc_article).
+:- use_module(lc_ai).
 :- use_module(library(filesex)).
 
 
@@ -159,6 +160,7 @@ panel_size(W0, H0, size(W, H)) :-
 :- pce_begin_class(lc_node(ident), device, "An idea in the graph").
 
 variable(ident, int, get, "Identifier in the document").
+variable(kind,  name, get, "Kind of the idea").
 
 handle(w/2, 0,   link, top).
 handle(w/2, h,   link, bottom).
@@ -177,6 +179,7 @@ handle(w,     h/4,   reference, right).
 initialise(N, Id:int, Kind:name, Title:string, Rank:int) :->
     send_super(N, initialise),
     send(N, slot, ident, Id),
+    send(N, slot, kind, Kind),
     node_colour(Kind, Colour),
     px(170, BW), px(40, BH), px(6, X1), px(28, X2), px(4, Y), px(136, TW),
     send(N, display, new(B, box(BW, BH))),
@@ -215,6 +218,16 @@ title(N, Title:string) :->
     px(1, I), MH is H-2*I,
     get(N, member, border, M),
     send(M, height, MH).
+
+proposal(N, Grey:bool) :->
+    "Written by the AI, and not accepted yet"::
+    get(N, member, frame, B),
+    (   Grey == @on
+    ->  config(colours, proposal, Colour)
+    ;   get(N, kind, Kind),
+        node_colour(Kind, Colour)
+    ),
+    send(B, fill, colour(Colour)).
 
 border(N, Colour:[colour]) :->
     "Coloured border of an idea that needs attention, @default for none"::
@@ -966,10 +979,10 @@ popup_step(page_down,  8).
               new(lc_header_click(left, '', double,
                                   message(@receiver?frame, edit_title,
                                           @receiver?ident)))).
-:- pce_global(@lc_header_right_click,
-              new(lc_header_click(right, '', single,
-                                  message(@receiver?frame, choose_kind, texts,
-                                          @receiver?ident)))).
+:- pce_global(@lc_box_right_click,
+              new(click_gesture(right, '', single,
+                                message(@receiver?frame, choose_kind, texts,
+                                        @receiver?ident)))).
 
 :- pce_begin_class(lc_header_click, click_gesture, "Click in the header of a box").
 
@@ -1038,7 +1051,7 @@ selected(B, Val:bool) :->
 event(B, Ev:event) :->
     (   send(@lc_header_double_click, event, Ev)
     ->  true
-    ;   send(@lc_header_right_click, event, Ev)
+    ;   send(@lc_box_right_click, event, Ev)
     ->  true
     ;   send(@lc_box_drag, event, Ev)
     ->  true
@@ -1330,7 +1343,9 @@ show_tints(P) :->
         chain_list(Ns, Nodes),
         forall(member(N, Nodes),
                ( get(N, ident, Id),
-                 (   memberchk(Id-Why, Tints)
+                 (   memberchk(Id-proposal, Tints) -> Grey = @on ; Grey = @off ),
+                 send(N, proposal, Grey),
+                 (   member(Id-Why, Tints), Why \== proposal
                  ->  atom_concat(Why, ' border', Entry),
                      config(colours, Entry, Name),
                      send(N, border, colour(Name))
@@ -1366,7 +1381,7 @@ draw_refs(P, Doc:prolog) :->
 
 open_list(P, Id:int, Choices:prolog) :->
     "Open a list under the idea; the choice goes to the frame"::
-    new(L, lc_popup(P, Choices, 40)),
+    new(L, lc_popup(P, Choices, 40, 16)),
     send(L, name, targets),
     get(P, node, Id, N),
     get(N, area, area(X0, Y0, _, H)),
@@ -1542,15 +1557,18 @@ reveal(From, To, Position, Size, New) :-
 
 %!  tints(-Tints)
 %   The ideas that need attention, for the graph and the text boxes: Id-Why,
-%   where Why is error, warning or transition, as in the .ini. If an idea is
-%   there more than once, the first one wins.
+%   where Why is error, warning, transition or proposal, as in the .ini. If an
+%   idea is there more than once, the first one wins; in the graph, a proposal
+%   is grey and may also have the border of the others.
 
 tints(Tints) :-
     session_marks(Marks),
+    session_proposals(Proposals),
     problems(Problems),
     findall(Id-Why,
             (   member(problem(Why, Id, _), Problems)
             ;   member(Id, Marks), Why = transition
+            ;   member(Id, Proposals), Why = proposal
             ),
             Tints).
 
@@ -1821,8 +1839,14 @@ open_list(P, Id:int, Choices:prolog) :->
     get(B, member, title, T),
     get(B, x, BX), get(B, y, BY), get(T, x, TX),
     header_height(HH),
-    X is BX+TX, Y is BY+HH,
-    new(L, lc_popup(P, Choices, 40)),
+    X is BX+TX, Y0 is BY+HH,
+    (   object(@event), send(@event, instance_of, event),    % clicked in the text
+        send(@event, is_a, ms_right_up),
+        get(@event, position, B, At), get(At, y, DY)
+    ->  Y is max(Y0, BY+DY)
+    ;   Y = Y0
+    ),
+    new(L, lc_popup(P, Choices, 40, 16)),
     send(L, name, kinds),
     send(P, display, L, point(X, Y)),
     send(P, normalise, L),
@@ -1987,16 +2011,17 @@ drop_before(P, B:lc_box, Before:prolog) :<-
 initialise(V) :->
     send_super(V, initialise, size := size(80, 30)),
     send(V, editable, @off),
-    listen(V, lc(document(Doc)), send(V, show_doc, Doc)),
-    listen(V, lc(text(Doc, _)), send(V, show_doc, Doc)),
-    session_doc(Now),
-    send(V, show_doc, Now).
+    listen(V, lc(document(_)), send(V, show_doc)),
+    listen(V, lc(text(_, _)), send(V, show_doc)),
+    listen(V, lc(marks), send(V, show_doc)),
+    send(V, show_doc).
 
 unlink(V) :->
     unlisten(V),
     send_super(V, unlink).
 
-show_doc(V, Doc:prolog) :->
+show_doc(V) :->
+    session_article_doc(Doc),
     doc_body(Doc, Body),
     send(V, contents, Body),
     send(V, editable, @off).
@@ -2238,6 +2263,106 @@ delete_folder(Dir) :-
     catch(delete_directory_and_contents(Dir), _, true).
 
 :- at_halt(forget_last_pdf).
+
+
+:- pce_begin_class(lc_model_dialog, dialog, "The models of Ollama").
+
+variable(next, prolog, get, "What to do then: ask(Id, Command) or none").
+
+initialise(D, Models:prolog, Next:prolog) :->
+    send_super(D, initialise, 'Model for the AI'),
+    send(D, slot, next, Next),
+    length(Models, N),
+    Rows is max(4, min(15, N)),
+    send(D, append, new(B, list_browser(@default, 60, Rows))),
+    send(B, name, models),
+    forall(member(model(Name, Where), Models),
+           ( (   Where == cloud
+             ->  atom_concat(Name, '   (cloud: your text would leave this computer)', Text)
+             ;   Text = Name
+             ),
+             send(B, append, dict_item(Name, Text)) )),
+    config(ai, model, Current),
+    (   get(B, member, Current, Item)
+    ->  send(B, selection, Item), send(B, normalise, Item)
+    ;   true
+    ),
+    send(B, open_message, message(D, accept)),
+    send(D, append, label(hint, 'The choice is written in logicalcompose.ini.')),
+    send(D, append, button(ok, message(D, accept))),
+    send(D, append, button(cancel, message(D, destroy))),
+    send(D, default_button, ok).
+
+accept(D) :->
+    get(D, member, models, B),
+    (   get(B, selection, Item), Item \== @nil
+    ->  get(Item, key, Model),
+        get(D, next, Next),
+        get(D?frame, transient_for, F),
+        send(D, destroy),
+        send(F, model_chosen, Model, Next)
+    ;   send(D, report, warning, 'Choose a model')
+    ).
+
+:- pce_end_class(lc_model_dialog).
+
+%   The question that waits for an answer: a number, so that the answer to one
+%   that the user has stopped is not taken for that to the next one
+
+:- dynamic ai_job/1.
+
+ai_choices(Id, Choices) :-
+    session_proposals(Proposals),
+    findall(Choice,
+            (   memberchk(Id, Proposals),
+                Choice = choice("Clear the grey: accept the proposal", accept(Id), 0)
+            ;   ai_job(_),
+                Choice = choice("AI: stop the answer", stop_ai, 0)
+            ;   \+ ai_job(_),
+                ai_command(Command, Text, _),
+                Choice = choice(Text, ai(Id, Command), 0)
+            ),
+            Choices).
+
+models_in_background(F, Next) :-
+    catch(ai_models(Models), E, true),
+    in_pce_thread(show_models(F, E, Models, Next)).
+
+show_models(F, E, Models, Next) :-
+    (   \+ object(F) -> true
+    ;   var(E)       -> send(F, models_known, Models, Next)
+    ;   report_ai_error(F, E)
+    ).
+
+report_ai_error(F, E) :-
+    (   ai_error(E, Msg) -> send(F, report, error, '%s', Msg)
+    ;   send(F, report_error, 'AI', E)
+    ).
+
+ask_in_background(F, N, Id, Command, Model, Question) :-
+    catch(ai_ask(Model, Question, ai_job(N), Result), E, true),
+    (   var(E) -> true ; Result = error(E) ),
+    in_pce_thread(finish_question(F, N, Id, Command, Result)).
+
+finish_question(F, N, Id, Command, Result) :-
+    (   retract(ai_job(N)), object(F)
+    ->  send(F, answered, Id, Command, Result)
+    ;   true                                % stopped, or the window is closed
+    ).
+
+%   The first free place at the right of an idea, a little below it: so it also
+%   comes just after it in the text order
+
+free_place(Doc, Id, X-Y) :-
+    doc_node(Doc, Id, node(_, _, _, _, X0, Y0)),
+    Doc = doc(Ns, _, _),
+    between(0, inf, K),
+    member(Right, [270, 470]),              % room for the label of the arrow
+    X is X0+Right,
+    Y is Y0+10+K*30,
+    \+ ( member(node(_, _, _, _, X1, Y1), Ns),
+         abs(X1-X) < 180, abs(Y1-Y) < 60 ),
+    !.
 
 
 :- pce_begin_class(lc_table_dialog, dialog, "Rows and columns, or cells, of a table").
@@ -2547,27 +2672,141 @@ list_choice(F, What:prolog) :->
     ->  send(F, connect_with_ref, A, B, Target)
     ;   What = kind(Id, Kind)
     ->  send(F, change_kind, Id, Kind)
-    ;   What = reread(Id),
-        send(F, reread, Id)
+    ;   What = reread(Id)
+    ->  send(F, reread, Id)
+    ;   What = accept(Id)
+    ->  send(F, accept, Id)
+    ;   What = ai(Id, Command)
+    ->  send(F, ask, Id, Command)
+    ;   What == stop_ai,
+        send(F, stop_ai)
     ).
 
 choose_kind(F, Panel:{canvas,texts}, Id:int) :->
-    "Right click on a node or on the header of a box: list of the kinds"::
+    "Right click on a node or on a box: list of the kinds and other commands"::
     send(F, select, node(Id)),
     session_doc(Doc),
     doc_node(Doc, Id, node(_, Kind, _, _, _, _)),
     findall(choice(Name, kind(Id, K), 0), kind_name(K, Name), Kinds),
     session_marks(Marks),
-    (   memberchk(Id, Marks)
-    ->  append(Kinds, [choice("Transition read again", reread(Id), 0)], Choices)
-    ;   Choices = Kinds
-    ),
+    findall(choice("Transition read again", reread(Id), 0),
+            memberchk(Id, Marks), Marked),
+    ai_choices(Id, AI),
+    append([Kinds, Marked, AI], Choices),
     get(F, member, Panel, P),
     send(P, open_list, Id, Choices),
     get(P, target_list, L),
     once(nth0(I, Choices, choice(_, kind(Id, Kind), _))),
     send(L, go, I),
-    send(F, report, status, 'Choose the kind; Escape cancels').
+    send(F, report, status, 'Choose the kind, or another command; Escape cancels').
+
+                /*******************************
+                *         AI PROPOSALS         *
+                *******************************/
+
+ask_ai(F) :->
+    "List of the questions about the selected idea"::
+    get(F, canvas, P),
+    (   get(P, selection, node(Id))
+    ->  ai_choices(Id, Choices),
+        send(P, reveal, Id),
+        send(P, open_list, Id, Choices),
+        get(P, target_list, L),
+        send(L, go, 1),
+        send(F, report, status, 'Choose a question; Escape cancels')
+    ;   send(F, report, status, 'Select an idea first')
+    ).
+
+accept_selected(F) :->
+    (   get(F?canvas, selection, node(Id))
+    ->  send(F, accept, Id)
+    ;   send(F, report, status, 'Select a proposal first')
+    ).
+
+accept(F, Id:int) :->
+    "The proposal becomes part of the article"::
+    send(F, commit),
+    (   session_accept(Id)
+    ->  send(F, report_order, 'Accepted: now it is part of the article')
+    ;   send(F, report, status, 'This idea is not a proposal')
+    ).
+
+choose_model(F) :->
+    "Ask Ollama for its models, then open the dialog"::
+    send(F, report, progress, 'Asking Ollama for its models ...'),
+    thread_create(models_in_background(F, none), _, [detached(true)]).
+
+models_known(F, Models:prolog, Next:prolog) :->
+    "Next is ask(Id, Command) if a question was waiting for the model"::
+    (   Models == []
+    ->  send(F, report, warning, 'AI: Ollama has no model that can write text')
+    ;   send(F, report, status, ''),
+        new(D, lc_model_dialog(Models, Next)),
+        send(D, transient_for, F),
+        send(D, open_centered, F?area?center)
+    ).
+
+model_chosen(F, Model:name, Next:prolog) :->
+    (   config(ai, model, Model)
+    ->  true
+    ;   catch(config_write(ai, model, Model), E, true),
+        (   var(E) -> true ; send(F, report_error, 'logicalcompose.ini not changed', E) )
+    ),
+    send(F, report, status, 'Model for the AI: %s', Model),
+    (   Next = ask(Id, Command) -> send(F, ask, Id, Command) ; true ).
+
+ask(F, Id:int, Command:name) :->
+    "Ask in a thread; the answer becomes a proposal"::
+    send(F, commit),
+    session_end_edit,
+    config(ai, model, Model),
+    session_doc(Doc),
+    (   ai_job(_)
+    ->  send(F, report, warning, 'AI: one question at a time. AI > Stop the answer ends the last one')
+    ;   \+ doc_node(Doc, Id, _)
+    ->  send(F, report, warning, 'AI: the idea is no longer there')
+    ;   Model == none
+    ->  send(F, report, progress, 'Asking Ollama for its models ...'),
+        thread_create(models_in_background(F, ask(Id, Command)), _, [detached(true)])
+    ;   session_article(article(Title, _, _)),
+        ai_question(Command, Doc, Title, Id, Question),
+        flag(lc_ai_job, N, N+1),
+        assertz(ai_job(N)),
+        title(Doc, Id, T),
+        send(F, report, progress, 'AI: %s is thinking about "%s" ...', Model, T),
+        thread_create(ask_in_background(F, N, Id, Command, Model, Question),
+                      _, [detached(true)])
+    ).
+
+stop_ai(F) :->
+    (   retract(ai_job(_))
+    ->  send(F, report, status, 'AI: stopped')
+    ;   send(F, report, status, 'AI: there is no question to stop')
+    ).
+
+answered(F, Id:int, Command:name, Result:prolog) :->
+    "Add the answer, without taking the cursor from where the user is writing"::
+    get(F, find_position, Position),
+    send(F, commit),
+    session_end_edit,
+    session_doc(Doc),
+    (   Result = error(E)
+    ->  report_ai_error(F, E)
+    ;   \+ doc_node(Doc, Id, _)
+    ->  send(F, report, warning, 'AI: answer discarded, the idea is no longer there')
+    ;   Result = proposal(Title, Text),
+        ai_command(Command, _, Label),
+        free_place(Doc, Id, Pos),
+        session_do(propose(Id, Label, Title, Text, Pos), ok(New)),
+        (   Position = At-text-C
+        ->  send(F, show_hit, hit(At, text, C, C))
+        ;   send(F, select, node(New)),
+            send(F?canvas, reveal, New),
+            send(F?texts, show_box, New, near)
+        ),
+        send(F, report, status,
+             'AI: a grey proposal, not part of the article. Check it; right-click it to accept it')
+    ).
 
 change_kind(F, Id:int, Kind:name) :->
     send(F, commit),
@@ -3428,7 +3667,7 @@ export(F) :->
     "Save and write the .tex next to the project"::
     send(F, save),
     get(F, tex_file, Tex),
-    session_doc(Doc),
+    session_article_doc(Doc),
     (   session_bib(Bib) -> true ; Bib = none ),
     session_article(Article),
     catch(export_tex(Doc, Bib, Article, Tex), Error, true),
@@ -3444,7 +3683,7 @@ export_turtle(F) :->
     session_file(File),
     file_name_extension(Base, _, File),
     file_name_extension(Base, ttl, Turtle),
-    session_doc(Doc),
+    session_article_doc(Doc),
     catch(export_turtle(Doc, Turtle), Error, true),
     (   var(Error)
     ->  send(F, report, status, 'Created %s', Turtle)
@@ -3461,7 +3700,7 @@ pdf(F) :->
     send(F, export),
     get(F, tex_file, Tex),
     send(F, report, progress, 'Compiling %s ...', Tex),
-    session_doc(Doc),
+    session_article_doc(Doc),
     config(pdf, zoom, Zoom),
     Inch is 96*Zoom/100,
     px(Inch, Dpi),

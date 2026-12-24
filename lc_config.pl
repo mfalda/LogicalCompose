@@ -1,7 +1,7 @@
 /*  LogicalCompose: settings from logicalcompose.ini, next to the program.
 
-    The file belongs to the user: the program reads it when it starts and
-    never writes it. Anything missing or wrong takes the default below, and
+    The file belongs to the user: the program reads it when it starts, and
+    config_write/3 changes one line of it when the user asks for it. Anything missing or wrong takes the default below, and
     wrong lines are listed by config_problems/1.
 
     There is no .ini reader in the SWI-Prolog library, and an ordinary one
@@ -13,7 +13,8 @@
             arrow_labels/1,         % -Pairs
             templates/1,            % -Pairs
             config_problems/1,      % -Strings
-            config_read/1           % +File
+            config_read/1,          % +File
+            config_write/3          % +Section, +Name, +Value
           ]).
 :- use_module(library(lists)).
 :- use_module(library(apply)).
@@ -51,8 +52,18 @@ parameter(files,     recent,           integer(0, 30), 10).
 parameter(pdf,       viewer,           word,        window).
 parameter(pdf,       zoom,             integer(30, 300), 100).
 parameter(figures,   width,            integer(5, 100), 80).
+parameter(colours,   proposal,         colour,      '#d4d4d4').
 parameter(problems,  lines,            integer(2, 20), 5).
 parameter(problems,  overfull,         integer(0, 1000), 1).
+parameter(ai,        address,          url,         'http://127.0.0.1:11434').
+parameter(ai,        model,            line,        none).
+parameter(ai,        context,          integer(1024, 1000000), 8192).
+parameter(ai,        timeout,          integer(5, 3600), 300).
+parameter(ai,        thinking,         word,        no).
+parameter(ai,        role,             line,
+    'You help the author of a scientific article. Be concrete and brief.').
+parameter(ai,        points,           line,
+    'Suggest from three to five points that the idea in question should discuss.').
 parameter(turtle,    namespace,        iri,         'http://example.org/article#').
 parameter(scrolling, speed,            integer(1, 20), 2).
 
@@ -225,6 +236,15 @@ typed(colour, S, A) :-
     length(Cs, 6),
     forall(member(C, Cs), code_type(C, xdigit(_))),
     atom_string(A, S).
+typed(line, S, A) :-
+    S \== "",
+    atom_string(A, S).
+typed(url, S, A) :-
+    atom_string(A, S),
+    uri_components(A, uri_components(Scheme, Host, _, _, _)),
+    memberchk(Scheme, [http, https]),
+    atom(Host),
+    !.
 typed(iri, S, A) :-
     atom_string(A, S),
     uri_is_global(A),
@@ -235,6 +255,47 @@ typed(integer(Low, High), S, I) :-
     catch(number_string(I, S), _, fail),
     integer(I),
     between(Low, High, I).
+
+%!  config_write(+Section, +Name, +Value)
+%   Replace the line of this setting, or add it at the top of its section, and
+%   leave all the rest of the file as it is.
+
+config_write(Section, Name, Value) :-
+    ensure_loaded_config,
+    ini_file(File),
+    setup_call_cleanup(open(File, read, In, [encoding(utf8), newline(posix), bom(false)]),
+                       read_string(In, _, S0),
+                       close(In)),
+    split_string(S0, "\n", "", Lines0),        % a "\r" stays at the end of a line
+    (   Lines0 = [L|_], string_concat(_, "\r", L) -> CR = "\r" ; CR = "" ),
+    format(string(Line), "~w = ~w~w", [Name, Value, CR]),
+    format(string(Header), "[~w]", [Section]),
+    (   append(Before, [H|Rest0], Lines0),
+        split_string(H, "", " \t\r", [H1]), string_lower(H1, Header)
+    ->  (   append(Same, [Old|Rest], Rest0),
+            \+ ( member(X, Same), string_concat("[", _, X) ),
+            setting_line(Old, Name)
+        ->  append([Before, [H|Same], [Line|Rest]], Lines)
+        ;   append(Before, [H, Line|Rest0], Lines)
+        )
+    ;   string_concat(Header, CR, H2),
+        append(Lines0, [H2, Line, ""], Lines)
+    ),
+    atomic_list_concat(Lines, '\n', S),
+    atom_concat(File, '.tmp', Tmp),
+    setup_call_cleanup(open(Tmp, write, Out, [encoding(utf8), newline(posix), bom(false)]),
+                       write(Out, S),
+                       close(Out)),
+    rename_file(Tmp, File),
+    retractall(value(Section, Name, _)),
+    assertz(value(Section, Name, Value)).
+
+setting_line(Line, Name) :-
+    once(sub_string(Line, B, 3, _, " = ")),
+    sub_string(Line, 0, B, _, Name0),
+    split_string(Name0, "", " \t", [Name1]),
+    string_lower(Name1, Name2),
+    atom_string(Name, Name2).
 
 wrong(N, Format, Args) :-
     format(string(S0), Format, Args),
