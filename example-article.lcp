@@ -34,7 +34,7 @@ position(7, 30, 550).
 label(7, "sec:the-program").
 node(8, text, "Implementation").
 position(8, 230, 620).
-text(8, "LogicalCompose is written in SWI-Prolog \\cite{wielemaker2012}, with its graphical library XPCE. The automatic layout comes from Graphviz, whose program \\texttt{dot} draws directed graphs in layers \\cite{gansner1993}.").
+text(8, "LogicalCompose is written in SWI-Prolog \\cite{wielemaker2012}, with its graphical library XPCE. The automatic layout is simpler than the general methods for directed graphs, such as \\cite{gansner1993}: each idea has a row of its own, in the order of the text, and a column that depends on its kind.").
 node(9, text, "The window").
 position(9, 430, 700).
 text(9, "Figure~\\ref{fig:window} shows the graph of this article.").
