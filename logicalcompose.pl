@@ -12,6 +12,7 @@
 :- use_module(library(lists)).
 :- use_module(library(apply)).
 :- use_module(library(broadcast)).
+:- use_module(library(strings)).
 :- use_module(lc_model).
 :- use_module(lc_session).
 :- use_module(lc_latex).
@@ -21,6 +22,7 @@
 :- use_module(lc_config).
 :- use_module(lc_popup).
 :- use_module(lc_turtle).
+:- use_module(lc_commands).
 
 
 %   The window must be created in the graphics thread: with swipl-win the
@@ -265,6 +267,7 @@ initialise(C, From:lc_node, To:lc_node, Style:{solid,dotted}) :->
     send_super(C, initialise, From, To, Link),
     send(C, slot, style, Style),
     send(C, texture, Texture),
+    (   Style == dotted -> send(C, pen, 2) ; true ),     % too faint otherwise
     send(C, arrows, second).
 
 show_label(C, Label:string) :->
@@ -1002,7 +1005,7 @@ initialise(F) :->
     send_super(F, initialise, 'LogicalCompose'),
     new(Tools, dialog),
     send(Tools, name, tools),
-    fill_tools(F, Tools),
+    fill_commands(F, Tools),
     new(P, lc_canvas),
     send(P, name, canvas),
     send(P, recogniser,
@@ -1048,17 +1051,10 @@ unlink(F) :->
     send_super(F, unlink),
     broadcast(lc(closed)).
 
-fill_tools(F, D) :-
-    forall(member(Name-Sel,
-                  [ 'New idea'-new_node, 'Delete'-delete_selection,
-                    'Undo'-undo, 'Auto layout'-auto_layout, 'Open...'-open_project, 'Save'-save,
-                    'Save as...'-save_as, 'Bibliography...'-choose_bibliography,
-                    'View LaTeX'-show_latex,
-                    'Create .tex'-export,
-                    'Create PDF'-pdf, 'Create .ttl'-export_turtle,
-                    'Arrow: solid'-toggle_style ]),
-           ( send(D, append, new(B, button(Sel, message(F, Sel))), right),
-             send(B, label, Name) )).
+shortcut(F, Ev:event) :->
+    "Called by XPCE for every key, before the text fields"::
+    shortcut_command(Ev, Method),
+    send(F, Method).
 
 style_button(F, B:button)  :<- get(F, member, tools, D), get(D, member, toggle_style, B).
 canvas(F, P:lc_canvas)     :<- get(F, member, canvas, P).
@@ -1227,6 +1223,18 @@ refused(F, Result:prolog) :->
     send(F, report, warning,
          'Move cancelled: "%s" must come before "%s"', TA, TB).
 
+show_help(F) :->
+    guide(Guide),
+    shortcuts_text(Shortcuts),
+    new(H, frame('LogicalCompose - Quick guide')),
+    send(H, append, new(V, view(size := size(76, 34)))),
+    send(V, font, fixed),
+    format(string(Text), "~w~nSHORTCUTS~n~n~w~n", [Guide, Shortcuts]),
+    send(V, contents, Text),
+    send(V, editable, @off),
+    send(H, transient_for, F),
+    send(H, open).
+
 show_latex(F) :->
     "The generated LaTeX, in a window that updates by itself"::
     send(F, commit),
@@ -1274,6 +1282,14 @@ toggle_style(F) :->
         send(F, report, status, 'New arrows will be %s', Style)
     ).
 
+edit_selected_label(F) :->
+    get(F, canvas, P),
+    get(P, selection, Sel),
+    (   Sel = edge(A-B, Style)
+    ->  send(F, edit_label, A, B, Style)
+    ;   send(F, report, status, 'Select an arrow first')
+    ).
+
 edit_label(F, A:int, B:int, Style:name) :->
     send(F, select_edge, A, B, Style),
     send(F?canvas, edit_label, A, B, Style),
@@ -1315,6 +1331,30 @@ change_arrow(F, Arrow:prolog, Style:name, Label:prolog) :->
                  'The arrow stays %s: there is already a %s one here', Style0, Style)
         )
     ).
+
+guide({|string||
+IDEAS
+  New idea             double-click the graph
+  Change the order     drag a node up or down, or a text box by its header
+  Delete               select it in the graph, then Canc
+
+ARROWS
+  New arrow            drag from one node to another with the right button
+  Solid                "comes before": the order always respects it
+  Dotted               any other relation; it does not affect the order
+  Change the style     the "Arrow: ..." button. With no arrow selected, it
+                       sets the style of the next ones
+  Label                double-click the arrow
+
+TEXT (LaTeX)
+  \                    suggests commands
+  \cite{               suggests references: first choose the .bib file with
+                       File > Bibliography...
+  In both lists: arrow keys and Return, or a click; Escape closes
+
+Commands, arrow labels, colours and other settings are in
+logicalcompose.ini, next to the program.
+|}).
 
 other_style(solid, dotted).
 other_style(dotted, solid).
@@ -1367,6 +1407,14 @@ ok_to_discard(F) :->
 quit(F) :->
     (   send(F, ok_to_discard)
     ->  send(F, destroy)
+    ;   true
+    ).
+
+new_project(F) :->
+    (   send(F, ok_to_discard)
+    ->  session_reset,
+        send(F, show_only, none),
+        send(F, report, status, 'New project')
     ;   true
     ).
 
