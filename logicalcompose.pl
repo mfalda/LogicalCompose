@@ -2413,6 +2413,12 @@ accept(D) :->
 
 :- dynamic ai_job/1.
 
+%   Called for every word that arrives, in the thread that waits for them
+
+ai_going(N) :-
+    ai_job(N),
+    flag(lc_ai_words, W, W+1).
+
 ai_choices(Id, Choices) :-
     session_doc(Doc),
     doc_node(Doc, Id, node(_, Kind, _, Text, _, _)),
@@ -2482,12 +2488,12 @@ show_models(F, E, Models, Next) :-
     ).
 
 report_ai_error(F, E) :-
-    (   ai_error(E, Msg) -> send(F, report, error, '%s', Msg)
+    (   ai_error(E, Msg) -> send(F?ai_bar, tell, failed, Msg)
     ;   send(F, report_error, 'AI', E)
     ).
 
 ask_in_background(F, N, Id, Command, Model, Question) :-
-    catch(ai_ask(Model, Question, ai_job(N), Result), E, true),
+    catch(ai_ask(Model, Question, ai_going(N), Result), E, true),
     (   var(E) -> true ; Result = error(E) ),
     in_pce_thread(finish_question(F, N, Id, Command, Result)).
 
@@ -2496,6 +2502,52 @@ finish_question(F, N, Id, Command, Result) :-
     ->  send(F, answered, Id, Command, Result)
     ;   true                                % stopped, or the window is closed
     ).
+
+
+:- pce_begin_class(lc_ai_bar, dialog, "What the AI is doing, above the status line").
+
+variable(target,  prolog := none, get, "Where the answer is, see answer_place/2").
+variable(message, string*,        get, "What it says now; @nil if hidden").
+
+initialise(D) :->
+    send_super(D, initialise),
+    send(D, name, ai_bar),
+    send(D, gap, size(6, 3)),
+    send(D, append, button(show, message(D?frame, show_answer))),
+    send(D, append, button(stop, message(D?frame, stop_ai)), right),
+    send(D, append, button(close, message(D, close)), right),
+    send(D, append, label(text, ''), right).
+
+tell(D, State:{working,ready,failed}, Text:char_array, Target:[prolog]) :->
+    "Say it until the next question, or until it is closed"::
+    send(D, slot, message, Text),
+    (   Target == @default -> true ; send(D, slot, target, Target) ),
+    forall(member(Name-When, [show-ready, stop-working]),
+           ( get(D, member, Name, B),
+             ( State == When -> send(B, active, @on) ; send(B, active, @off) ) )),
+    get(D, member, close, C),
+    ( State == working -> send(C, active, @off) ; send(C, active, @on) ),
+    get(D, member, text, L),
+    ( State == failed -> send(L, colour, '#b00000') ; send(L, colour, black) ),
+    send(L, selection, Text),
+    send(D, height_now, D?bounding_box?bottom_side+4).
+
+close(D) :->
+    send(D, slot, message, @nil),
+    send(D, slot, target, none),
+    send(D, height_now, 0).
+
+height_now(D, H:int) :->
+    get(D, tile, T),
+    (   get(T, ideal_height, H)
+    ->  true
+    ;   send(T, ideal_height, H),
+        get(T, root, Root),
+        send(Root, compute),
+        send(Root, layout)
+    ).
+
+:- pce_end_class(lc_ai_bar).
 
 %   The first free place at the right of an idea, a little below it: so it also
 %   comes just after it in the text order
@@ -2555,6 +2607,8 @@ plain_text(V0, Text) :-
 :- pce_begin_class(lc_frame, frame, "Graph editor for articles").
 
 variable(arrow_style, {solid,dotted} := solid, get, "Style of the next arrows").
+variable(ai_question, prolog := none, get, "Model-What-When of the question to the AI").
+variable(ai_timer,    timer*,         get, "Counts the seconds until it answers").
 
 initialise(F) :->
     send_super(F, initialise, 'LogicalCompose'),
@@ -2590,8 +2644,10 @@ initialise(F) :->
     send(D, right, P),                  % column D-V next to the graph
     send(Tools, above, P),
     send(new(B, lc_problem_list), below, P),
-    send(S, below, B),
+    send(new(AI, lc_ai_bar), below, B),
+    send(S, below, AI),
     send(B?tile, ver_stretch, 0),       % a larger window is for the graph
+    send(AI, close),
     px(4, Gap),                         % the default is 4 pixels, on any display
     send(P?tile?super, border, Gap),
     send(P?tile?root, border, Gap),
@@ -2614,6 +2670,7 @@ Drag a box by its header to move it.'),
 
 unlink(F) :->
     unlisten(F),
+    send(F, forget_question),
     send_super(F, unlink),
     broadcast(lc(closed)).
 
@@ -2625,6 +2682,7 @@ shortcut(F, Ev:event) :->
 style_button(F, B:button)  :<- get(F, member, tools, D), get(D, member, tool_bar, TB), get(TB, member, toggle_style, B).
 canvas(F, P:lc_canvas)     :<- get(F, member, canvas, P).
 texts(F, P:lc_text_panel)  :<- get(F, member, texts, P).
+ai_bar(F, D:lc_ai_bar)     :<- get(F, member, ai_bar, D).
 title_item(F, I:text_item) :<- get(F, member, props, D), get(D, member, title, I).
 kind_menu(F, M:menu)       :<- get(F, member, props, D), get(D, member, kind, M).
 
@@ -2882,7 +2940,8 @@ accept(F, Id:int) :->
     send(F, commit),
     session_end_edit,
     (   session_accept(Id)
-    ->  send(F, report_order, 'Accepted: now it is part of the article')
+    ->  ( get(F?ai_bar, target, Id-_) -> send(F?ai_bar, close) ; true ),
+        send(F, report_order, 'Accepted: now it is part of the article')
     ;   send(F, report, status, 'This idea is not a proposal')
     ).
 
@@ -2951,19 +3010,76 @@ ask(F, Id:int, Command:name) :->
         flag(lc_ai_job, N, N+1),
         assertz(ai_job(N)),
         title(Doc, Id, T),
-        send(F, report, progress, 'AI: %s is thinking about "%s" ...', Model, T),
+        ai_command(Command, Text, _),
+        string_concat("AI: ", Name, Text),
+        format(string(What), "~w, about \"~w\"", [Name, T]),
+        send(F, question_sent, Model, What),
         thread_create(ask_in_background(F, N, Id, Command-Place, Model, Question),
                       _, [detached(true)])
     ).
 
+question_sent(F, Model:name, What:string) :->
+    "Say so, count the seconds and change the pointer: the program goes on working"::
+    get(What, value, W),
+    get_time(Now),
+    send(F, slot, ai_question, Model-W-Now),
+    flag(lc_ai_words, _, 0),
+    send(F, busy_cursor, progress),
+    new(T, timer(1, message(F, tell_waiting))),
+    send(F, slot, ai_timer, T),
+    send(F, tell_waiting),
+    send(T, start).
+
+tell_waiting(F) :->
+    get(F, ai_question, Model-What-Start),
+    get_time(Now),
+    Seconds is round(Now-Start),
+    flag(lc_ai_words, Words, Words),
+    (   Words =< 1                          % 1: it has been asked for the first
+    ->  format(string(S), "Request sent to ~w: ~w. Waiting for its first words, ~d s",
+               [Model, What, Seconds])
+    ;   format(string(S), "~w is answering: ~w. ~d s", [Model, What, Seconds])
+    ),
+    send(F?ai_bar, tell, working, S).
+
+forget_question(F) :->
+    "Answered, stopped, or about a project that is no longer open"::
+    retractall(ai_job(_)),
+    (   get(F, ai_timer, T), T \== @nil
+    ->  send(T, stop),
+        send(F, slot, ai_timer, @nil),
+        send(F, busy_cursor, @nil)
+    ;   true
+    ).
+
+show_answer(F) :->
+    "Go to what the AI has written; it never moves the text by itself"::
+    get(F, ai_bar, D),
+    get(D, target, Target),
+    send(D, close),
+    send(F, commit),
+    session_doc(Doc),
+    (   Target = Id-Place, doc_node(Doc, Id, node(_, _, _, Text, _, _))
+    ->  (   integer(Place), string_length(Text, L), Place =< L
+        ->  send(F, show_hit, hit(Id, text, Place, Place))
+        ;   send(F, select, node(Id)),
+            send(F?texts, show_box, Id, near)
+        ),
+        send(F?canvas, reveal, Id)
+    ;   send(F, report, status, 'AI: the answer is no longer there')
+    ).
+
 stop_ai(F) :->
-    (   retract(ai_job(_))
-    ->  send(F, report, status, 'AI: stopped')
+    (   ai_job(_)
+    ->  send(F, forget_question),
+        send(F?ai_bar, close),
+        send(F, report, status, 'AI: stopped')
     ;   send(F, report, status, 'AI: there is no question to stop')
     ).
 
 answered(F, Id:int, Question:prolog, Result:prolog) :->
-    "Add the answer, without taking the cursor from where the user is writing"::
+    "Add the answer, without moving what the user sees or the cursor"::
+    send(F, forget_question),
     get(F, find_position, Position),
     send(F, commit),
     session_end_edit,
@@ -2971,9 +3087,9 @@ answered(F, Id:int, Question:prolog, Result:prolog) :->
     (   Result = error(E)
     ->  report_ai_error(F, E)
     ;   \+ doc_node(Doc, Id, _)
-    ->  send(F, report, warning, 'AI: answer discarded, the idea is no longer there')
+    ->  send(F?ai_bar, tell, failed, 'AI: answer discarded, the idea is no longer there')
     ;   Result = nothing(Msg)
-    ->  send(F, report, status, '%s', Msg)
+    ->  send(F?ai_bar, tell, failed, Msg)
     ;   Result = passage(New, Changes)
     ->  Question = _-Place,
         send(F, new_passage, Id, Place, New, Changes, Position)
@@ -2987,12 +3103,11 @@ answered(F, Id:int, Question:prolog, Result:prolog) :->
         session_do(propose(Id, Label, Title, Text, Pos), ok(New)),
         (   Position = At-text-C
         ->  send(F, show_hit, hit(At, text, C, C))
-        ;   send(F, select, node(New)),
-            send(F?canvas, reveal, New),
-            send(F?texts, show_box, New, near)
+        ;   true
         ),
-        send(F, report, status,
-             'AI: a grey proposal, not part of the article. Check it; right-click it to accept it%s', Note)
+        format(string(Msg), "AI answer ready: \"~w\", in grey, not part of the article. \c
+                             Check it; right-click it to accept it~w", [Title, Note]),
+        send(F?ai_bar, tell, ready, Msg, New-none)
     ).
 
 new_passage(F, Id:int, Place:prolog, New0:prolog, Changes:prolog, Position:prolog) :->
@@ -3015,15 +3130,17 @@ new_passage(F, Id:int, Place:prolog, New0:prolog, Changes:prolog, Position:prolo
         )
     ),
     session_do(rewrite(Id, S, L, New), ok),
-    (   Position = At-text-C, At \== Id
-    ->  send(F, show_hit, hit(At, text, C, C))
-    ;   send(F, show_hit, hit(Id, text, S, S))
+    (   Position = At-text-C
+    ->  ( At == Id, C > S -> C1 = S ; C1 = C ),
+        send(F, show_hit, hit(At, text, C1, C1))
+    ;   true
     ),
     (   Changes == ""
-    ->  send(F, report, status,
-             'AI: %s, and not yet in the article. Right-click to accept it or to put the original back', Where)
-    ;   send(F, report, warning, 'AI: %s. Check what changed: %s', Where, Changes)
-    ).
+    ->  format(string(Msg), "AI answer ready: ~w, and not yet in the article. \c
+                             Right-click to accept it or to put the original back", [Where])
+    ;   format(string(Msg), "AI answer ready: ~w. Check what changed: ~w", [Where, Changes])
+    ),
+    send(F?ai_bar, tell, ready, Msg, Id-S).
 
 change_kind(F, Id:int, Kind:name) :->
     send(F, commit),
@@ -3712,6 +3829,7 @@ quit(F) :->
 new_project(F) :->
     (   send(F, ok_to_discard)
     ->  session_reset,
+        send(F, forget_question), send(F?ai_bar, close),
         send(F, close_pdf_window),
         send(F?canvas, slot, zoom, 1),
         send(F, show_only, none),
@@ -3772,7 +3890,8 @@ ask_file(F, Which, Kind, Ext, File) :-
 load(F, File:name) :->
     catch(session_load(File), Error, true),
     (   var(Error)
-    ->  send(F, close_pdf_window),
+    ->  send(F, forget_question), send(F?ai_bar, close),
+        send(F, close_pdf_window),
         send(F?canvas, slot, zoom, 1),
         send(F, show_only, none),
         send(F?canvas, scroll_to, point(0, 0)),
