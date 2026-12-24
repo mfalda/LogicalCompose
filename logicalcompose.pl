@@ -2363,6 +2363,14 @@ can_rewrite(Kind, Text) :-
     memberchk(Kind, [text, abstract, section, subsection]),
     \+ normalize_space(string(""), Text).
 
+no_abstracts('this project has no .bib file: File > Bibliography...') :-
+    \+ ( session_bib(Bib), exists_file(Bib) ),
+    !.
+no_abstracts('no entry of the .bib file has an abstract') :-
+    session_bib(Bib),
+    bib_abstracts(Bib, Pairs),
+    \+ ( member(_-Abstract, Pairs), Abstract \== "" ).
+
 %   Place is place(Start, Text) for the text selected in the box of an idea,
 %   or place(end, Text) for all of it: then the new text goes at the end
 
@@ -2850,10 +2858,15 @@ ask(F, Id:int, Command:name) :->
     ;   Command == rewrite, session_passages(Id, _)
     ->  send(F, report, warning,
              'AI: this idea already has a new text in grey. Accept it, or put the original back')
+    ;   Command == evidence, no_abstracts(Why)
+    ->  send(F, report, warning, 'AI: %s', Why)
     ;   session_article(article(Title, _, _)),
         (   Command == rewrite
         ->  place_to_rewrite(F, Doc, Id, Place),
             Place = place(_, Old), About = passage(Old)
+        ;   Command == evidence
+        ->  Place = none,
+            session_bib(Bib), bib_abstracts(Bib, Pairs), About = abstracts(Pairs)
         ;   Place = none, About = none
         ),
         ai_question(Command, Doc, Title, Id, About, Question),
@@ -2886,7 +2899,10 @@ answered(F, Id:int, Question:prolog, Result:prolog) :->
     ;   Result = passage(New, Changes)
     ->  Question = _-Place,
         send(F, new_passage, Id, Place, New, Changes, Position)
-    ;   Result = proposal(Title, Text),
+    ;   (   Result = proposal(Title, Text, Note0)
+        ->  string_concat(". ", Note0, Note)
+        ;   Result = proposal(Title, Text), Note = ""
+        ),
         Question = Command-_,
         ai_command(Command, _, Label),
         free_place(Doc, Id, Pos),
@@ -2898,7 +2914,7 @@ answered(F, Id:int, Question:prolog, Result:prolog) :->
             send(F?texts, show_box, New, near)
         ),
         send(F, report, status,
-             'AI: a grey proposal, not part of the article. Check it; right-click it to accept it')
+             'AI: a grey proposal, not part of the article. Check it; right-click it to accept it%s', Note)
     ).
 
 new_passage(F, Id:int, Place:prolog, New0:prolog, Changes:prolog, Position:prolog) :->

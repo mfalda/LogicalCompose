@@ -6,6 +6,7 @@
 */
 :- module(lc_bib,
           [ bib_refs/3,             % +BibFile, -Refs, -Problem
+            bib_abstracts/2,        % +BibFile, -Pairs
             ref_label/2,            % +Ref, -String
             ref_matches/2,          % +Words, +Ref
             search_words/2,         % +Text, -Words
@@ -26,7 +27,7 @@
 :- use_module(lc_model).
 
 style({|string||
-ENTRY { author editor title year date } { } { }
+ENTRY { author editor title year date abstract } { } { }
 INTEGERS { i n }
 STRINGS { s }
 FUNCTION {names}
@@ -49,12 +50,13 @@ FUNCTION {default.type}
     { year }
   if$ * write$ newline$
   "T" title empty$ { "" } { title } if$ * write$ newline$
+  "A" write$ abstract empty$ { } { abstract write$ } if$ newline$
 }
 READ
 ITERATE {call.type$}
 |}).
 
-:- dynamic cache/4.                         % File, Time, Refs, Problem
+:- dynamic cache/5.                         % File, Time, Refs, Abstracts, Problem
 
 %!  bib_refs(+File, -Refs, -Problem)
 %   Refs is a list of ref(Key, Names, Year, Title, SearchText), sorted by
@@ -63,17 +65,28 @@ ITERATE {call.type$}
 %   only when it has changed.
 
 bib_refs(File, Refs, Problem) :-
+    cached_bib(File, Refs, _, Problem).
+
+%!  bib_abstracts(+File, -Pairs)
+%   Pairs ref(...)-Abstract, in the same order. Abstract is "" if there is none.
+
+bib_abstracts(File, Pairs) :-
+    cached_bib(File, Refs, Abstracts, _),
+    pairs_keys_values(Pairs, Refs, Abstracts).
+
+cached_bib(File, Refs, Abstracts, Problem) :-
     time_file(File, Time),
-    (   cache(File, Time, Refs0, Problem0)
+    (   cache(File, Time, Refs0, Abstracts0, Problem0)
     ->  true
-    ;   read_bib(File, Refs0, Problem0),
-        retractall(cache(_, _, _, _)),
-        assertz(cache(File, Time, Refs0, Problem0))
+    ;   read_bib(File, Refs0, Abstracts0, Problem0),
+        retractall(cache(_, _, _, _, _)),
+        assertz(cache(File, Time, Refs0, Abstracts0, Problem0))
     ),
     Refs = Refs0,
+    Abstracts = Abstracts0,
     Problem = Problem0.
 
-read_bib(File, Refs, Problem) :-
+read_bib(File, Refs, Abstracts, Problem) :-
     (   absolute_file_name(path(bibtex), Exe,
                            [access(execute), extensions(['', exe]), file_errors(fail)])
     ->  true
@@ -95,7 +108,8 @@ read_bib(File, Refs, Problem) :-
     phrase(refs(Refs0), Lines),
     map_list_to_pairs(sort_key, Refs0, Pairs),
     keysort(Pairs, Sorted),
-    pairs_values(Sorted, Refs),
+    pairs_values(Sorted, RefPairs),
+    pairs_keys_values(RefPairs, Refs, Abstracts),
     (   bibtex_error(Log, N, What)
     ->  format(string(Problem), "line ~w: ~w", [N, What])
     ;   Problem = none
@@ -147,12 +161,13 @@ join_broken([L1,L2|Ls], Joined) :-
 join_broken([L|Ls], [L|Js]) :- join_broken(Ls, Js).
 join_broken([], []).
 
-refs([ref(Key, Names, Year, Title, Search)|Rs]) -->
+refs([ref(Key, Names, Year, Title, Search)-Abstract|Rs]) -->
     field("K", Key),
     !,
-    names(Names0), field("Y", Year), field("T", Title0),
+    names(Names0), field("Y", Year), field("T", Title0), field("A", Abstract0),
     { maplist(plain, Names0, Names),
       plain(Title0, Title),
+      plain(Abstract0, Abstract),
       atomics_to_string([Key, Year, Title|Names], ' ', All),
       fold(All, Search) },
     refs(Rs).
@@ -193,7 +208,7 @@ fold(S0, S) :-
     (   unaccent_atom(A0, A) -> true ; A = A0 ),
     atom_string(A, S).
 
-sort_key(ref(Key, Names, Year, _, _), F-Year) :-
+sort_key(ref(Key, Names, Year, _, _)-_, F-Year) :-
     (   Names = [N|_] -> true ; N = Key ),
     fold(N, F).
 

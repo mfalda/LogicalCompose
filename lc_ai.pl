@@ -21,6 +21,8 @@
 :- use_module(library(lists)).
 :- use_module(library(apply)).
 :- use_module(library(readutil)).
+:- use_module(library(pairs)).
+:- use_module(library(aggregate)).
 :- use_module(library(http/http_open)).
 :- use_module(library(json)).
 :- use_module(lc_model).
@@ -38,6 +40,7 @@
 ai_command(points,   "AI: suggest points to discuss",                "suggests").
 ai_command(critique, "AI: counterarguments and logical weaknesses",  "attacked by").
 ai_command(rewrite,  "AI: rewrite the selected text, or all of it",  none).
+ai_command(evidence, "AI: supporting evidence in the .bib",          "supported by").
 
 %!  ai_models(-Models)
 %   List of model(Name, Where) that can write text, the ones of this computer
@@ -86,24 +89,60 @@ check_status(Code, In) :-
     throw(ai(refused(Code, Msg))).
 
 %!  ai_question(+Command, +Doc, +ArticleTitle, +Id, +About, -Question)
-%   Question is question(Command, About, Prompt, Schema). About is the passage to
-%   rewrite, or none. Schema is none if the answer is not JSON: LaTeX would
+%   Question is question(Command, About, Prompts, Schema). About is
+%   passage(Text), the one to rewrite; abstracts(Pairs), from bib_abstracts/2,
+%   where to look for evidence; or none. Schema is none if the answer is not JSON: LaTeX would
 %   have to double its backslashes there, and models forget it.
 
-ai_question(Command, Doc, Title, Id, About, question(Command, About, Prompt, Schema)) :-
+ai_question(Command, Doc, Title, Id, About, question(Command, About, Prompts, Schema)) :-
     config(ai, Command, Task),
     schema(Command, Schema),
     article_part(Doc, Title, Id, Part),
-    about(About, More),
-    format(string(Prompt), "~w~n~n~w~w", [Part, More, Task]).
+    string_length(Part, Used),
+    findall(Prompt,
+            ( about(About, Used, More),
+              format(string(Prompt), "~w~n~n~w~w", [Part, More, Task]) ),
+            Prompts).
 
-about(none, "").
-about(passage(Text), More) :-
+about(none, _, "").
+about(passage(Text), _, More) :-
     format(string(More), "The passage:~n<<<~n~w~n>>>~n~n", [Text]).
+about(abstracts(Pairs), Used, More) :-
+    findall(S, ( member(ref(Key, _, _, Title, _)-Abstract, Pairs), Abstract \== "",
+                 format(string(S), "[~w] ~w~n~w~n~n", [Key, Title, Abstract]) ), Ss),
+    config(ai, context, Context),
+    Room is max(1000, Context*2-Used),      % letters, see below
+    groups(Ss, Room, Groups),
+    member(Group, Groups),
+    atomic_list_concat(["Abstracts, each after its key in brackets:\n\n"|Group], More).
+
+%   More abstracts than the model can hold are asked about a group at a time:
+%   none is left out. A token is about four letters of English, but fewer in
+%   other languages; counting two for each also leaves room for the answer.
+
+groups([], _, []).
+groups([S|Ss], Room, [[S|G]|Gs]) :-
+    string_length(S, L),
+    Left is Room-L,
+    group(Ss, Left, G, Rest),
+    groups(Rest, Room, Gs).
+
+group([S|Ss], Left0, [S|G], Rest) :-
+    string_length(S, L),
+    Left is Left0-L,
+    Left >= 0,
+    !,
+    group(Ss, Left, G, Rest).
+group(Rest, _, [], Rest).
 
 schema(points, Schema)   :- list_schema([points], 2, Schema).
 schema(critique, Schema) :- list_schema([counterarguments, weaknesses], 0, Schema).
 schema(rewrite, none).
+schema(evidence, _{type:object, required:[evidence], properties:_{evidence:List}}) :-
+    List = _{type:array, items:Item},
+    Item = _{ type:object, required:[key, quote, reason],
+              properties:_{ key:_{type:string}, quote:_{type:string},
+                            reason:_{type:string} } }.
 
 %   An object with these lists of strings, each with at least Min of them
 
@@ -137,12 +176,32 @@ outline(Doc, Id, I, Line) :-
 
 %!  ai_ask(+Model, +Question, :Continue, -Answer)
 %
-%   Answer is proposal(Title, Text), with Text in LaTeX, passage(New, Warning)
-%   or nothing(Message). The words arrive one
+%   Answer is proposal(Title, Text), or proposal(Title, Text, Note), with Text in
+%   LaTeX, passage(New, Warning) or nothing(Message). The words arrive one
 %   at a time: when Continue fails, the connection is closed, which also stops
 %   the model.
 
-ai_ask(Model, question(Command, About, Prompt, Schema), Continue, Answer) :-
+ai_ask(Model, question(Command, About, Prompts, Schema), Continue, Answer) :-
+    maplist(chat(Model, Schema, Continue), Prompts, Texts),
+    (   Schema == none
+    ->  Texts = [Text],
+        passage(About, Text, Answer)
+    ;   catch(maplist(json_answer, Texts, Dicts), _, fail),
+        (   Command == evidence
+        ->  evidence(About, Dicts, Answer)
+        ;   Dicts = [Dict],
+            answer(Command, Dict, Answer)
+        )
+    ),
+    !.
+ai_ask(_, _, _, _) :-
+    throw(ai(invalid)).
+
+json_answer(Text, Dict) :-
+    atom_json_dict(Text, Dict, []),
+    is_dict(Dict).
+
+chat(Model, Schema, Continue, Prompt, Text) :-
     config(ai, role, Role),
     config(ai, context, Context),
     config(ai, timeout, Timeout),
@@ -163,15 +222,8 @@ ai_ask(Model, question(Command, About, Prompt, Schema), Continue, Answer) :-
           set_stream(In, encoding(utf8)),
           words(In, Continue, Words) ),
         close(In, [force(true)])),
-    atomic_list_concat(Words, Text),
-    (   Schema == none
-    ->  passage(About, Text, Answer)
-    ;   catch(atom_json_dict(Text, Dict, []), _, fail),
-        is_dict(Dict),
-        answer(Command, Dict, Answer)
-    ->  true
-    ;   throw(ai(invalid))
-    ).
+    atomic_list_concat(Words, Text0),
+    atom_string(Text0, Text).
 
 words(In, Continue, Words) :-
     (   call(Continue) -> true ; throw(ai(stopped)) ),
@@ -210,6 +262,56 @@ answer(critique, Dict, Answer) :-
         atom_string(A, Text),
         Answer = proposal("Counterarguments and weaknesses", Text)
     ).
+
+%   Only what can be checked is kept: the key is one of those asked about, and
+%   the quotation is in its abstract. Whether it really supports the idea, only a
+%   reader can say.
+
+evidence(abstracts(Pairs), Dicts, Answer) :-
+    aggregate_all(count, ( member(_-A, Pairs), A \== "" ), Read),
+    aggregate_all(count, member(_-"", Pairs), Without),
+    findall(Item, ( member(D, Dicts), get_dict(evidence, D, Items), member(Item, Items) ), All),
+    findall(Key-Line, ( member(Item, All), checked(Pairs, Item, Key, Line) ), Found0),
+    list_to_set(Found0, Found),
+    length(All, NAll), length(Found0, N0), length(Found, N),
+    Refused is NAll-N0,
+    format(string(Read1), "Abstracts read: ~d; entries skipped for lack of one: ~d", [Read, Without]),
+    (   Refused =:= 0
+    ->  Note = Read1
+    ;   format(string(Note), "~w; refused because the quotation is not in the abstract: ~d",
+               [Read1, Refused])
+    ),
+    (   N =:= 0
+    ->  format(string(Msg), "AI: no supporting evidence found. ~w", [Note]),
+        Answer = nothing(Msg)
+    ;   pairs_values(Found, Lines0),
+        append(["\\begin{itemize}"|Lines0], ["\\end{itemize}"], Lines),
+        atomic_list_concat(Lines, '\n', A1),
+        atom_string(A1, Text),
+        Answer = proposal("Supporting evidence", Text, Note)
+    ).
+
+checked(Pairs, Item, Key, Line) :-
+    get_dict(key, Item, Key0), get_dict(quote, Item, Quote0), get_dict(reason, Item, Reason0),
+    normalize(Quote0, Quote1), normalize(Reason0, Reason),
+    split_string(Key0, "", "[] ", [Key]),
+    memberchk(ref(Key, _, _, _, _)-Abstract, Pairs),
+    split_string(Quote1, "", "\"'` .", [Quote]),
+    letters(Quote, Wanted), letters(Abstract, Letters),
+    string_length(Wanted, L), L >= 10,
+    once(sub_string(Letters, _, _, _, Wanted)),
+    cell_tex(Quote, QuoteTex), cell_tex(Reason, ReasonTex),
+    format(string(Line), "  \\item \\cite{~w}: ``~w''. ~w", [Key, QuoteTex, ReasonTex]).
+
+%   Two texts are the same if their letters and digits are
+
+letters(S0, S) :-
+    string_lower(S0, S1),
+    string_codes(S1, Cs0),
+    include(letter, Cs0, Cs),
+    string_codes(S, Cs).
+
+letter(C) :- code_type(C, alnum).
 
 %   A new passage. Fails if it is empty. Models often put marks around it.
 
