@@ -941,12 +941,8 @@ tint(B, Colour:colour) :->
     "Background of the text"::
     (   get(B, member, body, E)
     ->  send(E, background, Colour)
-    ;   get(B, member, paper, P),           % the image covers most of it
-        send(P, fill, Colour),
-        (   send(Colour, equal, colour(white))
-        ->  send(P, pen, 1), send(P, colour, black)
-        ;   send(P, pen, 5), send(P, colour, Colour)
-        )
+    ;   get(B, member, paper, P),           % seen through the image
+        send(P, fill, Colour)
     ).
 
 selected(B, Val:bool) :->

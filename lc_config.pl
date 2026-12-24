@@ -32,7 +32,7 @@ parameter(colours,   subsection,       colour,      '#fff0c9').
 parameter(colours,   text,             colour,      '#ffffff').
 parameter(colours,   figure,           colour,      '#cfe8cf').
 parameter(colours,   table,            colour,      '#cfe2f5').
-parameter(colours,   transition,       colour,      '#f8dcf8').
+parameter(colours,   transition,       colour,      '#f4c4f4').
 parameter(colours,   warning,          colour,      '#ffe3c2').
 parameter(colours,   error,            colour,      '#ffd6d6').
 parameter(problems,  lines,            integer(2, 20), 5).

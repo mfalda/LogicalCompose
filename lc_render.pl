@@ -2,8 +2,9 @@
 
     The whole article is compiled in one run, with its own preamble, so that
     numbers, \ref and \cite are right. The package preview puts each idea on
-    a page of its own, cut to its size, and pdftoppm (part of MiKTeX and of
-    TeX Live) turns the pages into images.
+    a page of its own, cut to its size, and pdftocairo (part of MiKTeX and of
+    TeX Live) turns the pages into images without a background, so that the
+    colour of the box is seen.
 */
 :- module(lc_render,
           [ render_key/3,           % +Doc, +Context, -Key
@@ -170,10 +171,11 @@ pages(Dir, Width, Pngs) :-
     column_width(Dir, Points),
     Dpi is Width*72.27/(Points+8),          % the border is 4pt on each side
     format(atom(R), '~2f', [Dpi]),          % one scale: letters of one size
-    run_program(pdftoppm, ['-png', '-r', R, 'view.pdf', page], Dir, Status, Log),
+    run_program(pdftocairo, ['-png', '-transp', '-r', R, 'view.pdf', page],
+                Dir, Status, Log),
     (   Status == exit(0)
     ->  true
-    ;   throw(error(process_error(pdftoppm, Status), context(_, Log)))
+    ;   throw(error(process_error(pdftocairo, Status), context(_, Log)))
     ),
     directory_files(Dir, Files),
     findall(N-F, ( member(F, Files), page_number(F, N) ), Pairs),
