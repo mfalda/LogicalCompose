@@ -66,6 +66,8 @@ parameter(ai,        points,           line,
     'Suggest from three to five points that the idea in question should discuss.').
 parameter(ai,        critique,         line,
     'List the strongest counterarguments to the idea in question, and the weaknesses of its logic.').
+parameter(ai,        rewrite,          line,
+    'Rewrite the passage so that it is clearer, with the same meaning. Answer with the new passage only, in LaTeX.').
 parameter(turtle,    namespace,        iri,         'http://example.org/article#').
 parameter(scrolling, speed,            integer(1, 20), 2).
 

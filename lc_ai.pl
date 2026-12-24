@@ -14,7 +14,7 @@
 :- module(lc_ai,
           [ ai_models/1,            % -Models
             ai_command/3,           % ?Command, ?MenuText, ?ArrowLabel
-            ai_question/5,          % +Command, +Doc, +ArticleTitle, +Id, -Question
+            ai_question/6,          % +Command, +Doc, +ArticleTitle, +Id, +About, -Question
             ai_ask/4,               % +Model, +Question, :Continue, -Answer
             ai_error/2              % +Error, -Message; fails if unknown
           ]).
@@ -26,14 +26,18 @@
 :- use_module(lc_model).
 :- use_module(lc_config).
 :- use_module(lc_insert).
+:- use_module(lc_bib).
+:- use_module(lc_syntax).
 
 :- meta_predicate ai_ask(+, +, 0, -).
 
 %   ai_command(Command, MenuText, ArrowLabel)
-%   The prompt of each command is in the [ai] section of the .ini.
+%   The prompt of each command is in the [ai] section of the .ini. ArrowLabel
+%   is none for the one whose answer is not a new idea.
 
 ai_command(points,   "AI: suggest points to discuss",                "suggests").
 ai_command(critique, "AI: counterarguments and logical weaknesses",  "attacked by").
+ai_command(rewrite,  "AI: rewrite the selected text, or all of it",  none).
 
 %!  ai_models(-Models)
 %   List of model(Name, Where) that can write text, the ones of this computer
@@ -81,17 +85,25 @@ check_status(Code, In) :-
     ),
     throw(ai(refused(Code, Msg))).
 
-%!  ai_question(+Command, +Doc, +ArticleTitle, +Id, -Question)
-%   Question is question(Command, Prompt, Schema).
+%!  ai_question(+Command, +Doc, +ArticleTitle, +Id, +About, -Question)
+%   Question is question(Command, About, Prompt, Schema). About is the passage to
+%   rewrite, or none. Schema is none if the answer is not JSON: LaTeX would
+%   have to double its backslashes there, and models forget it.
 
-ai_question(Command, Doc, Title, Id, question(Command, Prompt, Schema)) :-
+ai_question(Command, Doc, Title, Id, About, question(Command, About, Prompt, Schema)) :-
     config(ai, Command, Task),
     schema(Command, Schema),
     article_part(Doc, Title, Id, Part),
-    format(string(Prompt), "~w~n~n~w", [Part, Task]).
+    about(About, More),
+    format(string(Prompt), "~w~n~n~w~w", [Part, More, Task]).
+
+about(none, "").
+about(passage(Text), More) :-
+    format(string(More), "The passage:~n<<<~n~w~n>>>~n~n", [Text]).
 
 schema(points, Schema)   :- list_schema([points], 2, Schema).
 schema(critique, Schema) :- list_schema([counterarguments, weaknesses], 0, Schema).
+schema(rewrite, none).
 
 %   An object with these lists of strings, each with at least Min of them
 
@@ -125,22 +137,23 @@ outline(Doc, Id, I, Line) :-
 
 %!  ai_ask(+Model, +Question, :Continue, -Answer)
 %
-%   Answer is proposal(Title, Text), with Text in LaTeX, or nothing(Message).
-%   The words arrive one
+%   Answer is proposal(Title, Text), with Text in LaTeX, passage(New, Warning)
+%   or nothing(Message). The words arrive one
 %   at a time: when Continue fails, the connection is closed, which also stops
 %   the model.
 
-ai_ask(Model, question(Command, Prompt, Schema), Continue, Answer) :-
+ai_ask(Model, question(Command, About, Prompt, Schema), Continue, Answer) :-
     config(ai, role, Role),
     config(ai, context, Context),
     config(ai, timeout, Timeout),
     config(ai, thinking, Thinking),
-    Request0 = _{ model:Model, stream:true, format:Schema,
+    Request0 = _{ model:Model, stream:true,
                   truncate:false, shift:false,      % an error, not a silent cut
                   options:_{num_ctx:Context, temperature:0.3},
                   messages:[ _{role:system, content:Role},
                              _{role:user, content:Prompt} ] },
-    (   Thinking == no -> Request = Request0.put(think, false) ; Request = Request0 ),
+    (   Thinking == no -> put_dict(think, Request0, false, Request1) ; Request1 = Request0 ),
+    (   Schema == none -> Request = Request1 ; put_dict(format, Request1, Schema, Request) ),
     atom_json_dict(Body, Request, [as(string)]),
     address('/api/chat', URL),
     setup_call_cleanup(
@@ -151,7 +164,9 @@ ai_ask(Model, question(Command, Prompt, Schema), Continue, Answer) :-
           words(In, Continue, Words) ),
         close(In, [force(true)])),
     atomic_list_concat(Words, Text),
-    (   catch(atom_json_dict(Text, Dict, []), _, fail),
+    (   Schema == none
+    ->  passage(About, Text, Answer)
+    ;   catch(atom_json_dict(Text, Dict, []), _, fail),
         is_dict(Dict),
         answer(Command, Dict, Answer)
     ->  true
@@ -195,6 +210,79 @@ answer(critique, Dict, Answer) :-
         atom_string(A, Text),
         Answer = proposal("Counterarguments and weaknesses", Text)
     ).
+
+%   A new passage. Fails if it is empty. Models often put marks around it.
+
+passage(passage(Old), Text0, Answer) :-
+    trim(Text0, Text1),
+    without_marks(Text1, Text2),
+    Text2 \== "",
+    trim(Old, Middle),
+    (   Text2 == Middle
+    ->  Answer = nothing("AI: the model would leave the text as it is")
+    ;   once(sub_string(Old, B, _, A, Middle)),
+        sub_string(Old, 0, B, _, Before),           % the blanks at the ends
+        sub_string(Old, _, A, 0, After),
+        atomic_list_concat([Before, Text2, After], New0),
+        atom_string(New0, New),
+        changes(Old, New, Warning),
+        Answer = passage(New, Warning)
+    ).
+
+trim(S0, S) :-
+    split_string(S0, "", " \t\r\n", [S]).
+
+without_marks(S0, S) :-
+    member(Open-Close, ["```"-"```", "<<<"-">>>"]),
+    string_concat(Open, S1, S0),
+    string_concat(S2, Close, S1),
+    !,
+    (   Open == "```", once(sub_string(S2, B, _, A, "\n"))     % ```latex
+    ->  B < 10, sub_string(S2, _, A, 0, S3)
+    ;   S3 = S2
+    ),
+    trim(S3, S).
+without_marks(S, S).
+
+%   What must not change, and did. Warning is "" if nothing did. That the
+%   meaning is still the same, only a reader can say.
+
+changes(Old, New, Warning) :-
+    fixed_parts(Old, Before),
+    fixed_parts(New, After),
+    left_over(Before, After, Lost),
+    left_over(After, Before, Added),
+    findall(S, ( member(Text-Parts, ["lost"-Lost, "added"-Added]), Parts \== [],
+                 atomic_list_concat(Parts, ', ', L),
+                 format(string(S), "~w ~w", [Text, L]) ), Ss),
+    atomic_list_concat(Ss, '; ', W),
+    atom_string(W, Warning).
+
+%   Citations, references, labels and formulas
+
+fixed_parts(Text, Parts) :-
+    command_arguments(Text, fixed_command, Pairs),
+    syntax_parts(Text, text, Coloured),
+    findall(P, (   member(Name-Arg, Pairs),
+                   format(string(P), "\\~w{~w}", [Name, Arg])
+               ;   member(part(formula, B, L), Coloured),
+                   sub_string(Text, B, L, _, F),
+                   split_string(F, " \t\n", " \t\n", Fs),
+                   atomic_list_concat(Fs, A), atom_string(A, P),
+                   \+ memberchk(P, ["", "$", "$$"])
+               ), Parts).
+
+fixed_command("label") :- !.
+fixed_command(Name) :-
+    member(S, ["cite", "ref"]),
+    sub_string(Name, _, _, _, S),
+    !.
+
+left_over(Parts, Others, Left) :-
+    foldl(remove_one, Others, Parts, Left).
+
+remove_one(P, Ps0, Ps) :-
+    (   selectchk(P, Ps0, Ps1) -> Ps = Ps1 ; Ps = Ps0 ).
 
 %   The model is asked for plain text: here it becomes a LaTeX list. Fails if
 %   there are no items.

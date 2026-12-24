@@ -1033,6 +1033,9 @@ edited(_B) :->
     "Pass the text to the session, if it can be edited"::
     true.
 
+show_passages(_B) :->
+    true.
+
 tint(B, Colour:colour) :->
     "Background of the text"::
     (   get(B, member, body, E)
@@ -1081,6 +1084,8 @@ initialise(B, Id:int, Kind:name, Title:string, Text:string, Rank:int) :->
     box_columns(Font, Cols, _),
     send(E, name, body),
     send(E, wrap, word),
+    config(colours, proposal, Grey),
+    send(E, style, passage, style(background := colour(Grey))),
     forall(member(S, [command, brace, formula, comment]),
            ( config(syntax, S, Colour),
              send(E, style, S, style(colour := Colour)) )),
@@ -1095,6 +1100,20 @@ text(B, Text:prolog) :<-
     get(B, member, body, E),
     get(E?contents, value, V),
     text_to_string(V, Text).
+
+show_passages(B) :->
+    "Grey behind what the AI has rewritten"::
+    get(B, member, body, E),
+    get(E, text_buffer, TB),
+    get(TB, find_all_fragments, message(@arg1?style, equal, passage), Old),
+    send(Old, for_all, message(@arg1, free)),
+    get(B, ident, Id),
+    (   session_passages(Id, Passages)
+    ->  get(B, text, Text),
+        forall(( member(New-_, Passages), once(sub_string(Text, S, L, _, New)) ),
+               new(_, fragment(TB, S, L, passage)))
+    ;   true
+    ).
 
 fit(B) :->
     "Fit the height to the number of rows; fail if unchanged"::
@@ -1143,6 +1162,7 @@ edited(B) :->
     ->  session_edit(Id, K, T, S)
     ;   true
     ),
+    send(B, show_passages),
     (   send(B, fit)
     ->  send(B?device, stack)
     ;   true
@@ -1345,7 +1365,7 @@ show_tints(P) :->
                ( get(N, ident, Id),
                  (   memberchk(Id-proposal, Tints) -> Grey = @on ; Grey = @off ),
                  send(N, proposal, Grey),
-                 (   member(Id-Why, Tints), Why \== proposal
+                 (   member(Id-Why, Tints), \+ memberchk(Why, [proposal, passage])
                  ->  atom_concat(Why, ' border', Entry),
                      config(colours, Entry, Name),
                      send(N, border, colour(Name))
@@ -1559,7 +1579,8 @@ reveal(From, To, Position, Size, New) :-
 %   The ideas that need attention, for the graph and the text boxes: Id-Why,
 %   where Why is error, warning, transition or proposal, as in the .ini. If an
 %   idea is there more than once, the first one wins; in the graph, a proposal
-%   is grey and may also have the border of the others.
+%   is grey and may also have the border of the others. The passages that the AI
+%   has rewritten are not shown in the graph.
 
 tints(Tints) :-
     session_marks(Marks),
@@ -1569,6 +1590,7 @@ tints(Tints) :-
             (   member(problem(Why, Id, _), Problems)
             ;   member(Id, Marks), Why = transition
             ;   member(Id, Proposals), Why = proposal
+            ;   session_passages(Id, _), Why = passage
             ),
             Tints).
 
@@ -1709,11 +1731,18 @@ show_tints(P) :->
     ->  get(P, boxes, Boxes),
         forall(member(B, Boxes),
                ( get(B, ident, Id),
-                 (   memberchk(Id-Why, Tints)
-                 ->  config(colours, Why, Name)
-                 ;   Name = white
+                 (   \+ memberchk(Id-_, Tints)
+                 ->  Name = white
+                 ;   memberchk(Id-passage, Tints),
+                     \+ ( member(Id-Other, Tints), Other \== passage )
+                 ->  (   get(P, mode, view) -> config(colours, proposal, Name)
+                     ;   Name = white           % only the passage is grey
+                     )
+                 ;   memberchk(Id-Why, Tints),
+                     config(colours, Why, Name)
                  ),
-                 send(B, tint, colour(Name)) ))
+                 send(B, tint, colour(Name)),
+                 send(B, show_passages) ))
     ;   true
     ).
 
@@ -2312,17 +2341,54 @@ accept(D) :->
 :- dynamic ai_job/1.
 
 ai_choices(Id, Choices) :-
+    session_doc(Doc),
+    doc_node(Doc, Id, node(_, Kind, _, Text, _, _)),
     session_proposals(Proposals),
     findall(Choice,
             (   memberchk(Id, Proposals),
                 Choice = choice("Clear the grey: accept the proposal", accept(Id), 0)
+            ;   session_passages(Id, _),
+                member(Choice, [ choice("Clear the grey: accept the new text", accept(Id), 0),
+                                 choice("Put the original text back", put_back(Id), 0) ])
             ;   ai_job(_),
                 Choice = choice("AI: stop the answer", stop_ai, 0)
             ;   \+ ai_job(_),
-                ai_command(Command, Text, _),
-                Choice = choice(Text, ai(Id, Command), 0)
+                ai_command(Command, Name, _),
+                ( Command == rewrite -> can_rewrite(Kind, Text) ; true ),
+                Choice = choice(Name, ai(Id, Command), 0)
             ),
             Choices).
+
+can_rewrite(Kind, Text) :-
+    memberchk(Kind, [text, abstract, section, subsection]),
+    \+ normalize_space(string(""), Text).
+
+%   Place is place(Start, Text) for the text selected in the box of an idea,
+%   or place(end, Text) for all of it: then the new text goes at the end
+
+place_to_rewrite(F, Doc, Id, Place) :-
+    (   get(F?texts, mode, edit),
+        get(F?texts, box, Id, B),
+        get(B, member, body, E),
+        get(E, selected_range, S-N),
+        get(B, text, All),
+        sub_string(All, S, N, _, Text),
+        \+ normalize_space(string(""), Text)
+    ->  Place = place(S, Text)
+    ;   doc_node(Doc, Id, node(_, _, _, Text, _, _)),
+        Place = place(end, Text)
+    ).
+
+without_labels(Text0, Text) :-
+    (   once(sub_string(Text0, B, _, A0, "\\label{")),
+        sub_string(Text0, _, A0, 0, Rest),
+        once(sub_string(Rest, _, 1, A, "}"))
+    ->  sub_string(Text0, 0, B, _, Before),
+        sub_string(Rest, _, A, 0, After0),
+        without_labels(After0, After),
+        string_concat(Before, After, Text)
+    ;   Text = Text0
+    ).
 
 models_in_background(F, Next) :-
     catch(ai_models(Models), E, true),
@@ -2676,6 +2742,8 @@ list_choice(F, What:prolog) :->
     ->  send(F, reread, Id)
     ;   What = accept(Id)
     ->  send(F, accept, Id)
+    ;   What = put_back(Id)
+    ->  send(F, put_back, Id)
     ;   What = ai(Id, Command)
     ->  send(F, ask, Id, Command)
     ;   What == stop_ai,
@@ -2724,11 +2792,22 @@ accept_selected(F) :->
     ).
 
 accept(F, Id:int) :->
-    "The proposal becomes part of the article"::
+    "The proposal, or the new passage, becomes part of the article"::
     send(F, commit),
+    session_end_edit,
     (   session_accept(Id)
     ->  send(F, report_order, 'Accepted: now it is part of the article')
     ;   send(F, report, status, 'This idea is not a proposal')
+    ).
+
+put_back(F, Id:int) :->
+    "Refuse what the AI has rewritten in an idea"::
+    send(F, commit),
+    session_end_edit,
+    (   session_do(put_back(Id), ok)
+    ->  send(F, show_only, node(Id)),
+        send(F, report, status, 'The text is as it was before')
+    ;   true
     ).
 
 choose_model(F) :->
@@ -2768,13 +2847,21 @@ ask(F, Id:int, Command:name) :->
     ;   Model == none
     ->  send(F, report, progress, 'Asking Ollama for its models ...'),
         thread_create(models_in_background(F, ask(Id, Command)), _, [detached(true)])
+    ;   Command == rewrite, session_passages(Id, _)
+    ->  send(F, report, warning,
+             'AI: this idea already has a new text in grey. Accept it, or put the original back')
     ;   session_article(article(Title, _, _)),
-        ai_question(Command, Doc, Title, Id, Question),
+        (   Command == rewrite
+        ->  place_to_rewrite(F, Doc, Id, Place),
+            Place = place(_, Old), About = passage(Old)
+        ;   Place = none, About = none
+        ),
+        ai_question(Command, Doc, Title, Id, About, Question),
         flag(lc_ai_job, N, N+1),
         assertz(ai_job(N)),
         title(Doc, Id, T),
         send(F, report, progress, 'AI: %s is thinking about "%s" ...', Model, T),
-        thread_create(ask_in_background(F, N, Id, Command, Model, Question),
+        thread_create(ask_in_background(F, N, Id, Command-Place, Model, Question),
                       _, [detached(true)])
     ).
 
@@ -2784,7 +2871,7 @@ stop_ai(F) :->
     ;   send(F, report, status, 'AI: there is no question to stop')
     ).
 
-answered(F, Id:int, Command:name, Result:prolog) :->
+answered(F, Id:int, Question:prolog, Result:prolog) :->
     "Add the answer, without taking the cursor from where the user is writing"::
     get(F, find_position, Position),
     send(F, commit),
@@ -2796,7 +2883,11 @@ answered(F, Id:int, Command:name, Result:prolog) :->
     ->  send(F, report, warning, 'AI: answer discarded, the idea is no longer there')
     ;   Result = nothing(Msg)
     ->  send(F, report, status, '%s', Msg)
+    ;   Result = passage(New, Changes)
+    ->  Question = _-Place,
+        send(F, new_passage, Id, Place, New, Changes, Position)
     ;   Result = proposal(Title, Text),
+        Question = Command-_,
         ai_command(Command, _, Label),
         free_place(Doc, Id, Pos),
         session_do(propose(Id, Label, Title, Text, Pos), ok(New)),
@@ -2808,6 +2899,36 @@ answered(F, Id:int, Command:name, Result:prolog) :->
         ),
         send(F, report, status,
              'AI: a grey proposal, not part of the article. Check it; right-click it to accept it')
+    ).
+
+new_passage(F, Id:int, Place:prolog, New0:prolog, Changes:prolog, Position:prolog) :->
+    "In the place of the old one if it is still there, else at the end"::
+    session_doc(Doc),
+    doc_node(Doc, Id, node(_, _, _, Text, _, _)),
+    Place = place(S0, Old),
+    string_length(Old, L0),
+    (   S0 \== end,
+        (   sub_string(Text, S0, L0, _, Old) -> S = S0
+        ;   once(sub_string(Text, S, L0, _, Old))
+        )
+    ->  L = L0, New = New0, Where = "the grey text replaces the selected one"
+    ;   string_length(Text, S), L = 0,
+        without_labels(New0, New1),             % the original still has them
+        string_concat("\n\n", New1, New),
+        (   S0 == end
+        ->  Where = "the new text is at the end, in grey"
+        ;   Where = "the selected text has changed: the new one is at the end, in grey"
+        )
+    ),
+    session_do(rewrite(Id, S, L, New), ok),
+    (   Position = At-text-C, At \== Id
+    ->  send(F, show_hit, hit(At, text, C, C))
+    ;   send(F, show_hit, hit(Id, text, S, S))
+    ),
+    (   Changes == ""
+    ->  send(F, report, status,
+             'AI: %s, and not yet in the article. Right-click to accept it or to put the original back', Where)
+    ;   send(F, report, warning, 'AI: %s. Check what changed: %s', Where, Changes)
     ).
 
 change_kind(F, Id:int, Kind:name) :->

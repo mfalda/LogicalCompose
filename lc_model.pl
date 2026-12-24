@@ -477,6 +477,7 @@ setting(F) :- nonvar(F), F = title(T), string(T).
 setting(F) :- nonvar(F), F = author(N, A, E), string(N), string(A), string(E).
 setting(F) :- nonvar(F), F = template(T), string(T).
 setting(F) :- nonvar(F), F = proposal(I), integer(I).
+setting(F) :- nonvar(F), F = rewritten(I, New, Old), integer(I), string(New), string(Old).
 setting(F) :- nonvar(F), F = reread(I, Before), integer(I), integer(Before).
 
 read_facts(In, Facts) :-
