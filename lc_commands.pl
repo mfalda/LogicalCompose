@@ -53,6 +53,9 @@ command(insert, new_figure,          'Figure...',                 -).
 command(insert, new_table,           'Table...',                  -).
 command(insert, new_equation,        'Equation',                  -).
 command(insert, -,                   -,                           -).
+command(insert, insert_citation,     'Citation...',               -).
+command(insert, insert_reference,    'Reference...',              -).
+command(insert, -,                   -,                           -).
 command(insert, bold,                'Bold',                      'Ctrl+B').
 command(insert, emphasis,            'Emphasis',                  'Ctrl+E').
 command(view,   auto_layout,         'Auto layout',               'Ctrl+L').

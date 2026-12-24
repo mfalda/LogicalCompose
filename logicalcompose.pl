@@ -822,6 +822,31 @@ enclose(E, Before:char_array, After:char_array) :->
     send(E, selection, C, C, inactive),
     send(E?device, edited).
 
+insert_key(E, Command:{cite,ref}) :->
+    "Write \\cite{} or \\ref{} after the caret or the selected text, and open its list"::
+    Any =.. [Command, ""],
+    (   get(E, before_caret, Before),
+        completion_context(Before, Context),
+        functor(Context, Command, 1)        % already inside one
+    ->  send(E?window, keyboard_focus, E),
+        send(E, suggest_now)
+    ;   Command == ref,
+        get(E?frame, references, Any, Refs),
+        choices(Any, Refs, [])
+    ->  send(E?frame, report, warning,
+             'Nothing to refer to yet: add a section, a figure, a table, an equation or a %slabel', '\\')
+    ;   ( get(E, selected_range, S-N) -> C is S+N ; get(E, caret, C) ),
+        format(string(Text), '\\~w{}', [Command]),
+        send(E?text_buffer, insert, C, Text),
+        string_length(Text, Len),
+        Inside is C+Len-1,
+        send(E, selection, Inside, Inside, inactive),
+        send(E, slot, wrapped, @nil),
+        send(E?window, keyboard_focus, E),
+        send(E?device, edited),
+        send(E, suggest_now)
+    ).
+
 key_rest(E, N:int) :<-
     "Characters of the key after the caret; 0 if it is not a complete key"::
     get(E, caret, C),
@@ -2857,6 +2882,19 @@ bold(F) :->
 
 emphasis(F) :->
     send(F, enclose, '\\emph{', '}').
+
+insert_citation(F) :->
+    send(F, insert_key, cite).
+
+insert_reference(F) :->
+    send(F, insert_key, ref).
+
+insert_key(F, Command:{cite,ref}) :->
+    "In the text box with the caret"::
+    (   get(F, focused_editor, E)
+    ->  send(E, insert_key, Command)
+    ;   send(F, report, status, 'Click in a text box first')
+    ).
 
 enclose(F, Before:char_array, After:char_array) :->
     "Around the text selected in a box"::
