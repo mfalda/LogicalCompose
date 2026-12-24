@@ -1,6 +1,6 @@
-% LogicalCompose 4
+% LogicalCompose 5
 % node(Id, Kind, Title), position(Id, X, Y), text(Id, LaTeX)
-% label(Id, Label): the \label of a figure, a table or a section
+% label(Id, Label): the \label of a figure, a table, an equation or a section
 % arrow(From, To, Style, Label): a solid arrow means "From comes before To"
 
 node(1, section, "Introduction").
@@ -14,7 +14,11 @@ position(3, 30, 170).
 label(3, "sec:method").
 node(4, text, "Definition of precedence").
 position(4, 230, 240).
-text(4, "Each idea is a node of a graph. We write $A \\prec B$ if $B$ uses what $A$ introduces, and draw a solid arrow from $A$ to $B$. The order of the text is a list of all the ideas such that\n\\begin{equation}\\label{eq:order}\nA \\prec B \\;\\Rightarrow\\; \\mathrm{pos}(A) < \\mathrm{pos}(B).\n\\end{equation}").
+text(4, "Each idea is a node of a graph. We write $A \\prec B$ if $B$ uses what $A$ introduces, and draw a solid arrow from $A$ to $B$. The order of the text is a list of all the ideas such that\n\\begin{equation}\\label{eq:order}\nA \\prec B \\;\\Rightarrow\\; \\mathrm{pos}(A) < \\mathrm{pos}(B).\n\\end{equation}\nThe characteristic function of the solid arrows is").
+node(17, equation, "Characteristic function").
+position(17, 630, 285).
+text(17, "\\chi(A,B) = \\left\\{\\begin{array}{ll}\n1 & \\text{if a solid arrow goes from $A$ to $B$,}\\\\\n0 & \\text{otherwise.}\n\\end{array}\\right.").
+label(17, "eq:characteristic-function").
 node(5, text, "Two kinds of arrow").
 position(5, 430, 325).
 text(5, "Not every relation limits the order. In Figure~\\ref{fig:arrows}, $A$ must come before $B$, while $C$ can stand anywhere.").
@@ -24,7 +28,7 @@ text(14, "\\setlength{\\unitlength}{1mm}\n\\begin{picture}(96,14)\n\\put(0,2){\\
 label(14, "fig:arrows").
 node(6, text, "When an order exists").
 position(6, 230, 470).
-text(6, "An order that satisfies (\\ref{eq:order}) exists if and only if the solid arrows form no cycle. Kahn \\cite{kahn1962} described a procedure that finds one. For this reason LogicalCompose refuses a solid arrow that would close a cycle.").
+text(6, "An order that satisfies (\\ref{eq:order}) exists if and only if the solid arrows form no cycle. Kahn \\cite{kahn1962} described a procedure that finds one. For this reason LogicalCompose refuses a solid arrow that would close a cycle.\n\nWith the function in \\eqref{eq:characteristic-function}, and since no two ideas have the same position, (\\ref{eq:order}) becomes\n$$\\chi(A,B)\\,\\bigl(\\mathrm{pos}(B)-\\mathrm{pos}(A)\\bigr) \\ge 0 \\quad\\text{for all $A$ and $B$.}$$").
 node(7, section, "The program").
 position(7, 30, 550).
 label(7, "sec:the-program").
@@ -59,6 +63,7 @@ arrow(1, 3, solid, "").
 arrow(3, 4, solid, "").
 arrow(3, 7, solid, "").
 arrow(4, 5, solid, "introduces").
+arrow(4, 17, solid, "introduces").
 arrow(4, 6, solid, "leads to").
 arrow(6, 8, solid, "is required by").
 arrow(7, 8, solid, "").
