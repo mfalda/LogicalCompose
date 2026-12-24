@@ -18,6 +18,7 @@
 :- use_module(library(apply)).
 :- use_module(library(readutil)).
 :- use_module(library(filesex)).
+:- use_module(library(uri)).
 
 %   parameter(Section, Name, Type, Default)
 
@@ -26,6 +27,7 @@ parameter(article,   'citation style', word,        plain).
 parameter(colours,   section,          colour,      '#ffd98a').
 parameter(colours,   subsection,       colour,      '#fff0c9').
 parameter(colours,   text,             colour,      '#ffffff').
+parameter(turtle,    namespace,        iri,         'http://example.org/article#').
 parameter(scrolling, speed,            integer(1, 20), 2).
 
 %   Used only if the file has no commands at all
@@ -181,6 +183,12 @@ typed(colour, S, A) :-
     length(Cs, 6),
     forall(member(C, Cs), code_type(C, xdigit(_))),
     atom_string(A, S).
+typed(iri, S, A) :-
+    atom_string(A, S),
+    uri_is_global(A),
+    ( sub_atom(A, _, 1, 0, '#') ; sub_atom(A, _, 1, 0, '/') ),
+    \+ ( sub_atom(A, _, 1, _, C), memberchk(C, [' ', '<', '>', '"']) ),
+    !.
 typed(integer(Low, High), S, I) :-
     catch(number_string(I, S), _, fail),
     integer(I),

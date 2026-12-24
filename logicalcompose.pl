@@ -20,6 +20,7 @@
 :- use_module(lc_complete).
 :- use_module(lc_config).
 :- use_module(lc_popup).
+:- use_module(lc_turtle).
 
 
 %   The window must be created in the graphics thread: with swipl-win the
@@ -1054,7 +1055,7 @@ fill_tools(F, D) :-
                     'Save as...'-save_as, 'Bibliography...'-choose_bibliography,
                     'View LaTeX'-show_latex,
                     'Create .tex'-export,
-                    'Create PDF'-pdf,
+                    'Create PDF'-pdf, 'Create .ttl'-export_turtle,
                     'Arrow: solid'-toggle_style ]),
            ( send(D, append, new(B, button(Sel, message(F, Sel))), right),
              send(B, label, Name) )).
@@ -1497,6 +1498,19 @@ export(F) :->
     ->  send(F, report, status, 'Created %s', Tex)
     ;   send(F, report_error, '.tex not created', Error),
         fail
+    ).
+
+export_turtle(F) :->
+    "Save and write the graph as Turtle next to the project"::
+    send(F, save),
+    session_file(File),
+    file_name_extension(Base, _, File),
+    file_name_extension(Base, ttl, Turtle),
+    session_doc(Doc),
+    catch(export_turtle(Doc, Turtle), Error, true),
+    (   var(Error)
+    ->  send(F, report, status, 'Created %s', Turtle)
+    ;   send(F, report_error, '.ttl not created', Error)
     ).
 
 tex_file(_F, Tex:name) :<-
