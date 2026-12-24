@@ -186,6 +186,8 @@ initialise(N, Id:int, Kind:name, Title:string, Rank:int) :->
     send(B, name, frame),
     send(B, radius, 6),
     send(B, fill, colour(Colour)),
+    config(nodes, shadow, Size),            % outside the box, whose size stays
+    ( Size > 0 -> px(Size, S), S2 is 2*S, send(B, shadow, shadow(S, S, S2)) ; true ),
     px(1, I), px(3, Pen), MW is BW-2*I,     % inside: the outline is for selection
     send(N, display, new(M, box(MW, BH)), point(I, I)),
     send(M, name, border),
