@@ -291,3 +291,19 @@ gui_test(list_stays_in_view, F) :-        % near the bottom it opens above
 
 gui_test(plain_typing_opens_nothing, F) :- % null control
     with_bib(( type_in_box(F, "See {cite} and 5\\% \\\\cite{", _), no_list(F) )).
+
+gui_test(backslash_lists_commands, F) :-
+    type_in_box(F, "\\", _), listed(F, L), length(L, N), N > 50.
+
+gui_test(command_caret_inside, F) :-
+    type_in_box(F, "\\textb", E), key(F, return), no_list(F),
+    type(E, "x"), text_of(3, S), S == "\\textbf{x}".
+
+gui_test(command_then_reference, F) :-    % \cite opens the references at once
+    with_bib(( type_in_box(F, "\\cit", _), key(F, return),
+               listed(F, L), length(L, 3), key(F, return) )),
+    text_of(3, S), S == "\\cite{ant1}".
+
+gui_test(line_break_keeps_return, F) :-   % null control: "\\" and Return
+    type_in_box(F, "a\\\\", _), no_list(F), key(F, return),
+    text_of(3, S), S == "a\\\\\n".

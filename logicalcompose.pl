@@ -18,6 +18,7 @@
 :- use_module(lc_layout).
 :- use_module(lc_bib).
 :- use_module(lc_complete).
+:- use_module(lc_config).
 :- use_module(lc_popup).
 
 
@@ -54,9 +55,8 @@ open_window(F) :-
                                         @receiver?from?ident,
                                         @receiver?to?ident)))).
 
-node_colour(section,      '#ffd98a').
-node_colour(subsection, '#fff0c9').
-node_colour(text,        white).
+node_colour(Kind, Colour) :-
+    config(colours, Kind, Colour).
 
 %   The sizes below are meant for a font 21 pixels high. On a scaled display
 %   (for example at 200%) fonts grow but pixels do not: px/2 converts a size
@@ -177,7 +177,9 @@ scroll_steps(G, N:int) :->
 
 :- pce_end_class(lc_drag_gesture).
 
-scroll_steps(N) :- px(2, N).
+scroll_steps(N) :-
+    config(scrolling, speed, Speed),
+    px(Speed, N).
 
 %   XPCE scrolls only while the pointer is less than 50 pixels outside the
 %   window, and not past a corner. Moving the event closer removes the limit.
@@ -376,7 +378,12 @@ insert_choice(E, Choice:prolog) :->
     ),
     send(E?window, keyboard_focus, E),
     send(E?device, edited),
-    (   Context = cite(_) -> true ; send(E, suggest) ).
+    (   Context = command(_),               % \cite{} chosen: now the references
+        get(E, before_caret, Now),
+        completion_context(Now, cite(_))
+    ->  send(E, suggest)
+    ;   true
+    ).
 
 close_brace(E) :->
     "After a key: step over the brace, or add it"::
@@ -581,6 +588,11 @@ unlink(P) :->
 
 event(P, Ev:event) :->
     "The Delete key (Canc) deletes the selected node or arrow"::
+    (   send(Ev, is_a, button),
+        send(Ev, is_down)
+    ->  send(P?frame?texts, close_suggestions)
+    ;   true
+    ),
     (   send(Ev, is_a, keyboard),
         get(Ev, id, 'DEL')
     ->  send(P?frame, delete_selection)
@@ -829,7 +841,14 @@ initialise(F) :->
     send(F, show_selection),
     send(F, report, status,
          'Double-click the graph: new idea. Right-drag from one node to another: arrow. \
-Drag a box by its header to move it.').
+Drag a box by its header to move it.'),
+    config_problems(Problems),
+    (   Problems = [First|_]
+    ->  length(Problems, NP),
+        send(F, report, warning,
+             'logicalcompose.ini, %d problems. The first: %s', NP, First)
+    ;   true
+    ).
 
 unlink(F) :->
     unlisten(F),

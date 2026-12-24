@@ -10,6 +10,8 @@
 :- use_module(lc_session).
 :- use_module(lc_layout).
 :- use_module(lc_bib).
+:- use_module(lc_config).
+:- use_module(lc_complete).
 :- use_module(library(broadcast)).
 
 % A(1) above B(2) above C(3), no edges
@@ -330,3 +332,67 @@ pdf_text(Pdf, Text) :-
     read_string(O, _, Text), close(O).
 
 :- end_tests(bib).
+
+:- begin_tests(config, [cleanup(retractall(lc_config:loaded))]).   % back to the real file
+
+ini(Text) :-
+    tmp_file_stream(File, O, [encoding(utf8), extension(ini)]), write(O, Text), close(O),
+    call_cleanup(config_read(File), delete_file(File)).
+
+shipped(Ini) :-
+    module_property(lc_config, file(F)), file_directory_name(F, D),
+    directory_file_path(D, 'logicalcompose.ini', Ini).
+
+test(shipped_file, Ps == []) :-
+    shipped(Ini), config_read(Ini), config_problems(Ps),
+    latex_commands(Cs), length(Cs, N), assertion(N > 50).
+%   Every command of the shipped file, as the list inserts it, in one article
+test(commands_compile) :- plunit_latex:in_dir(plunit_config:all_commands).
+all_commands(_, Tex) :-
+    shipped(Ini), config_read(Ini), latex_commands(Cs),
+    findall(S, ( member(command(T, D), Cs),
+                 \+ ( member(X, ["\\item", "\\caption", "includegraphics"]),
+                      sub_string(T, _, _, _, X), \+ sub_string(T, 0, _, _, "\\begin{table}"),
+                      \+ sub_string(T, _, _, _, "\\end{") ),
+                 \+ sub_string(T, _, _, _, "includegraphics"),
+                 lc_complete:command_choice(command(T, D), choice(_, I0, Back)),
+                 sub_string(I0, Before, Back, 0, After), sub_string(I0, 0, Before, _, Start),
+                 atomics_to_string([Start, " x", After], I),    % something typed at the caret
+                 ( sub_string(D, _, _, 0, "(math)") -> format(string(S), "$~w$~n", [I])
+                 ; format(string(S), "~w~n", [I]) ) ), Ss),
+    length(Ss, N), assertion(N > 60),
+    atomics_to_string(Ss, Text),
+    empty_doc(D0), add_node(D0, text, "A", 0-0, D1, 1), update_node(D1, 1, text, "A", Text, Doc),
+    export_tex(Doc, Tex),
+    compile_tex(Tex, R), assertion(R = ok(_)).
+
+test(values, L-S-C == english-7-'#fff0c9') :-
+    ini("; x\n[Article]\nlanguage = english\n[scrolling]\nspeed=3\nspeed = 7\n"),
+    config(article, language, L), config(scrolling, speed, S), config(colours, subsection, C).
+test(problems, Ps == ["line 2: wrong value for section: red", "line 4: unknown section [no]",
+                      "line 7: a command must start with \\"]) :-
+    ini("[colours]\nsection = red\n\n[no]\nx = 1\n[commands: a]\nb = c\n"),
+    config_problems(Ps), config(colours, section, C), assertion(C == '#ffd98a').
+test(missing_file) :-
+    config_read('no such file.ini'), config_problems([_]),
+    config(article, language, italian), latex_commands([_|_]).
+test(literal, Cs == [command("\\nu", "nu % \\n"), command("\\a=<>", "x = y")]) :-
+    ini("[commands: x]\n\\nu = nu % \\n\n\\a=<> = x = y\n"), latex_commands(Cs).
+
+typed(Text, Found) :-
+    completion_context(Text, C), choices(C, [], Cs),
+    findall(I-B, member(choice(_, I, B), Cs), Found).
+commands :- ini("[commands: x]\n\\item <> = i\n\\begin{itemize}<nl>  \\item <><nl>\\end{itemize} = l\n\\Gamma = G\n\\gamma = g\n").
+
+test(command, F == ["\\item "-0, "\\begin{itemize}\n  \\item \n\\end{itemize}"-14]) :-
+    commands, typed("a \\ite", F).
+test(begin, F == ["\\begin{itemize}\n  \\item \n\\end{itemize}"-14]) :-
+    commands, typed("\\begin{it", F).
+test(capitals, F == ["\\gamma"-0, "\\Gamma"-0]) :- commands, typed("$\\g", F).
+test(already_complete, F == []) :- commands, typed("\\item", F0), F0 = [_|_],
+    ini("[commands: x]\n\\alpha = a\n"), typed("\\alpha", F).
+test(no_context) :-                 % null control
+    forall(member(T, ["abc", "a\\\\", "\\\\ite", "\\item x", "\\begin{a}"]),
+           assertion(\+ completion_context(T, _))).
+
+:- end_tests(config).

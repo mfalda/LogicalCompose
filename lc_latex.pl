@@ -7,6 +7,7 @@
           ]).
 :- use_module(lc_model).
 :- use_module(lc_bib).
+:- use_module(lc_config).
 :- use_module(library(lists)).
 :- use_module(library(apply)).
 :- use_module(library(process)).
@@ -83,8 +84,8 @@ export_tex(Doc, Bib, File) :-
     write_file(File, S).
 
 %   The list of references, if something is cited: without citations BibTeX
-%   stops with an error. The style is the one set in the preamble; "plain"
-%   (numbers) if there is none.
+%   stops with an error. The style is the one set in the preamble; if there
+%   is none, the one in logicalcompose.ini.
 
 bibliography(none, _, _, _, "") :- !.
 bibliography(_, Body, _, _, "") :-
@@ -95,7 +96,8 @@ bibliography(Bib, _, Pre, File, S) :-
     read_file_to_string(Pre, P, [encoding(utf8)]),
     (   sub_string(P, _, _, _, "\\bibliographystyle")
     ->  Style = ""
-    ;   Style = "\\bibliographystyle{plain}\n"
+    ;   config(article, 'citation style', BibStyle),
+        format(string(Style), "\\bibliographystyle{~w}~n", [BibStyle])
     ),
     format(string(S), "~s\\bibliography{~w}~n", [Style, Name]).
 
@@ -150,11 +152,17 @@ write_file(File, S) :-
                        write(Out, S),
                        close(Out)).
 
-default_preamble({|string||
+default_preamble(P) :-
+    config(article, language, Language),
+    preamble(P0),
+    atomic_list_concat(Parts, 'LANGUAGE', P0),
+    atomic_list_concat(Parts, Language, P).
+
+preamble({|string||
 \documentclass[11pt,a4paper]{article}
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
-\usepackage[italian]{babel}
+\usepackage[LANGUAGE]{babel}
 \usepackage{amsmath}
 \usepackage{graphicx}
 \title{Article title}

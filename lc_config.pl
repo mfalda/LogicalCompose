@@ -1,0 +1,173 @@
+/*  LogicalCompose: settings from logicalcompose.ini, next to the program.
+
+    The file belongs to the user: the program reads it when it starts and
+    never writes it. Anything missing or wrong takes the default below, and
+    wrong lines are listed by config_problems/1.
+
+    There is no .ini reader in the SWI-Prolog library, and an ordinary one
+    would not do: here "\" and "%" are LaTeX and must stay as they are.
+*/
+:- module(lc_config,
+          [ config/3,               % +Section, +Name, -Value
+            latex_commands/1,       % -Commands
+            config_problems/1,      % -Strings
+            config_read/1           % +File
+          ]).
+:- use_module(library(lists)).
+:- use_module(library(apply)).
+:- use_module(library(readutil)).
+:- use_module(library(filesex)).
+
+%   parameter(Section, Name, Type, Default)
+
+parameter(article,   language,         word,        italian).
+parameter(article,   'citation style', word,        plain).
+parameter(colours,   section,          colour,      '#ffd98a').
+parameter(colours,   subsection,       colour,      '#fff0c9').
+parameter(colours,   text,             colour,      '#ffffff').
+parameter(scrolling, speed,            integer(1, 20), 2).
+
+%   Used only if the file has no commands at all
+default_command("\\textbf{<>}", "bold").
+default_command("\\emph{<>}",   "emphasis").
+default_command("\\cite{<>}",   "citation").
+default_command("\\ref{<>}",    "reference to a label").
+
+:- dynamic
+    value/3,                        % Section, Name, Value
+    command/2,                      % Template, Description
+    problem/1,
+    loaded/0,
+    ini_file/1.
+
+:- prolog_load_context(directory, Dir),
+   directory_file_path(Dir, 'logicalcompose.ini', File),
+   retractall(ini_file(_)),
+   assertz(ini_file(File)).
+
+ensure_loaded_config :-
+    loaded,
+    !.
+ensure_loaded_config :-
+    ini_file(File),
+    config_read(File).
+
+%!  config(+Section, +Name, -Value)
+
+config(Section, Name, Value) :-
+    ensure_loaded_config,
+    (   value(Section, Name, Value0)
+    ->  Value = Value0
+    ;   parameter(Section, Name, _, Value)
+    ).
+
+%!  latex_commands(-Commands)
+%   List of command(Template, Description), in the order of the file
+
+latex_commands(Commands) :-
+    ensure_loaded_config,
+    findall(command(T, D), command(T, D), Cs),
+    (   Cs == []
+    ->  findall(command(T, D), default_command(T, D), Commands)
+    ;   Commands = Cs
+    ).
+
+config_problems(Problems) :-
+    ensure_loaded_config,
+    findall(P, problem(P), Problems).
+
+%!  config_read(+File)
+
+config_read(File) :-
+    retractall(value(_, _, _)),
+    retractall(command(_, _)),
+    retractall(problem(_)),
+    (   loaded -> true ; assertz(loaded) ),
+    catch(read_lines(File, Lines), E, true),
+    (   nonvar(E)
+    ->  assertz(problem("file not found or not readable; using the defaults"))
+    ;   read_section(Lines, 1, none)
+    ).
+
+read_lines(File, Lines) :-
+    setup_call_cleanup(open(File, read, In, [encoding(utf8), bom(true)]),
+                       read_string(In, _, S),
+                       close(In)),
+    split_string(S, "\n", "\r", Lines).
+
+read_section([], _, _).
+read_section([L0|Ls], N, Section0) :-
+    split_string(L0, "", " \t", [L]),
+    (   ( L == "" ; sub_string(L, 0, 1, _, C), memberchk(C, [";", "#"]) )
+    ->  Section = Section0
+    ;   string_concat("[", R, L), string_concat(Name, "]", R)
+    ->  string_lower(Name, Lower),
+        section(Lower, N, Section)
+    ;   Section = Section0,
+        entry(Section, L, N)
+    ),
+    N1 is N+1,
+    read_section(Ls, N1, Section).
+
+section(Name, _, commands) :-
+    split_string(Name, ":", " ", ["commands"|_]),
+    !.
+section(Name, _, Section) :-
+    atom_string(Section, Name),
+    known_section(Section),
+    !.
+section(Name, N, unknown) :-
+    wrong(N, "unknown section [~w]", [Name]).
+
+known_section(Section) :-
+    parameter(Section, _, _, _),
+    !.
+
+entry(unknown, _, _) :- !.
+entry(Section, L, N) :-
+    (   once(sub_string(L, B, 3, A, " = "))     % LaTeX may contain "="
+    ->  sub_string(L, 0, B, _, Name0),
+        sub_string(L, _, A, 0, Value0),
+        split_string(Name0, "", " \t", [Name]),
+        split_string(Value0, "", " \t", [Value]),
+        store(Section, Name, Value, N)
+    ;   wrong(N, "not of the form: name = value", [])
+    ).
+
+store(commands, Template, Description, N) :-
+    !,
+    (   sub_string(Template, 0, 1, _, "\\")
+    ->  assertz(command(Template, Description))
+    ;   wrong(N, "a command must start with \\", [])
+    ).
+store(Section, Name0, String, N) :-
+    string_lower(Name0, Name1),
+    atom_string(Name, Name1),
+    (   parameter(Section, Name, Type, _)
+    ->  (   typed(Type, String, Value)
+        ->  retractall(value(Section, Name, _)),
+            assertz(value(Section, Name, Value))
+        ;   wrong(N, "wrong value for ~w: ~w", [Name, String])
+        )
+    ;   wrong(N, "unknown setting ~w", [Name])
+    ).
+
+typed(word, S, A) :-
+    S \== "",
+    string_codes(S, Cs),
+    forall(member(C, Cs), ( code_type(C, alnum) ; memberchk(C, `-_`) )),
+    atom_string(A, S).
+typed(colour, S, A) :-
+    string_codes(S, [0'#|Cs]),
+    length(Cs, 6),
+    forall(member(C, Cs), code_type(C, xdigit(_))),
+    atom_string(A, S).
+typed(integer(Low, High), S, I) :-
+    catch(number_string(I, S), _, fail),
+    integer(I),
+    between(Low, High, I).
+
+wrong(N, Format, Args) :-
+    format(string(S0), Format, Args),
+    format(string(S), "line ~d: ~s", [N, S0]),
+    assertz(problem(S)).
