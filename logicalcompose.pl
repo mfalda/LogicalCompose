@@ -441,6 +441,12 @@ typed(E, Id:'event|event_id') :->
     (   get(E, suggestions, L),
         popup_key(Id, Action)
     ->  send(E, popup_action, L, Action)
+    ;   (   ctrl_space(Id)
+        ;   popup_key(Id, choose), \+ return_key(Id),   % Tab, list closed
+            get(E, before_caret, Before),
+            completion_context(Before, cite(_))
+        )
+    ->  send(E, suggest_now)
     ;   get(E?text_buffer, size, Size0),
         send_super(E, typed, Id),
         send(E?device, edited),
@@ -494,13 +500,34 @@ suggest(E) :->
     get(E, before_caret, Before),
     (   completion_context(Before, Context)
     ->  (   get(E, quiet, @off),
-            get(E?frame, references, Context, Refs),
-            choices(Context, Refs, Choices),
+            (   Context = cite(_), \+ session_bib(_)
+            ->  Choices = [choice("No .bib file yet: choose one ...", choose_bib, 0)]
+            ;   get(E?frame, references, Context, Refs),
+                choices(Context, Refs, Choices)
+            ),
             Choices \== []
         ->  send(E, show_suggestions, Choices)
         ;   true
         )
     ;   send(E, slot, quiet, @off)
+    ).
+
+suggest_now(E) :->
+    "Ctrl+Space: open the list, or say why there is none"::
+    send(E, slot, quiet, @off),
+    send(E, suggest),
+    (   get(E, suggestions, _)
+    ->  true
+    ;   get(E, before_caret, Before),
+        completion_context(Before, cite(Fragment)),
+        get(E?frame, references, cite(Fragment), Refs)
+    ->  choices(cite(""), Refs, All),       % nothing matches: show them all
+        (   All == []
+        ->  send(E?frame, report, warning, 'There are no references in the .bib file')
+        ;   send(E, show_suggestions, All)
+        )
+    ;   send(E?frame, report, status,
+             'Nothing to suggest here: type %s for the LaTeX commands', '\\')
     ).
 
 show_suggestions(E, Choices:prolog) :->
@@ -530,6 +557,13 @@ show_suggestions(E, Choices:prolog) :->
 
 insert_choice(E, Choice:prolog) :->
     "Replace what was typed with the chosen text"::
+    (   Choice = choice(_, choose_bib, _)
+    ->  send(E, close_suggestions),
+        in_pce_thread(choose_bib_for(E))    % after this event
+    ;   send(E, insert_text, Choice)
+    ).
+
+insert_text(E, Choice:prolog) :->
     Choice = choice(_, Insert, Back),
     send(E, close_suggestions),
     get(E, before_caret, Before),
@@ -538,7 +572,8 @@ insert_choice(E, Choice:prolog) :->
     get(E, caret, C),
     get(E, text_buffer, TB),
     Start is C-N,
-    send(TB, delete, Start, N),
+    (   Context = cite(_), get(E, key_rest, Rest) -> true ; Rest = 0 ),
+    send(TB, delete, Start, N+Rest),
     send(TB, insert, Start, Insert),
     string_length(Insert, Len),
     Caret is Start+Len-Back,
@@ -554,6 +589,24 @@ insert_choice(E, Choice:prolog) :->
         completion_context(Now, cite(_))
     ->  send(E, suggest)
     ;   true
+    ).
+
+key_rest(E, N:int) :<-
+    "Characters of the key after the caret; 0 if it is not a complete key"::
+    get(E, caret, C),
+    get(E, text_buffer, TB),
+    get(TB, size, Size),
+    Len is min(200, Size-C),
+    get(TB, contents, C, Len, S),
+    get(S, value, V),
+    string_codes(V, Codes),
+    (   append(Key, [End|_], Codes),
+        memberchk(End, `},`)
+    ->  (   member(X, Key), memberchk(X, ` \t\n\\{`)
+        ->  N = 0
+        ;   length(Key, N)
+        )
+    ;   N = 0
     ).
 
 close_brace(E) :->
@@ -577,6 +630,31 @@ close_brace(E) :->
 popup_key(Ev, Action) :-
     (   object(Ev) -> get(Ev, id, Id) ; Id = Ev ),
     popup_id(Id, Action).
+
+return_key(Ev) :-
+    (   object(Ev) -> get(Ev, id, Id) ; Id = Ev ),
+    memberchk(Id, [13, 'RET']).
+
+ctrl_space(Ev) :-
+    object(Ev),
+    !,
+    get(Ev, id, Id),
+    get(Ev, buttons, Buttons),
+    Buttons /\ 1 =:= 1,
+    memberchk(Id, [0, 32]).
+ctrl_space(0).
+
+choose_bib_for(E) :-
+    (   object(E)
+    ->  get(E, frame, F),
+        send(F, choose_bibliography),
+        (   object(E), session_bib(_)
+        ->  send(E?window, keyboard_focus, E),
+            send(E, suggest_now)
+        ;   true
+        )
+    ;   true
+    ).
 
 popup_id(cursor_up,   up).
 popup_id(cursor_down, down).
@@ -1508,9 +1586,10 @@ ARROWS
 
 TEXT (LaTeX)
   \                    suggests commands
-  \cite{               suggests references: first choose the .bib file with
+  \cite{               suggests references, from the .bib file chosen with
                        File > Bibliography...
-  In both lists: arrow keys and Return, or a click; Escape closes
+  In both lists: arrow keys, then Return, Tab or a click; Escape closes
+  Ctrl+Space           opens the list again, also inside an existing \cite{}
   See it rendered      the "Text: ..." button switches between edit and view
 
 Commands, arrow labels, colours and other settings are in
@@ -1635,16 +1714,13 @@ references(F, Context:prolog, Refs:prolog) :<-
     "References to suggest; fails, and says why, if there are none"::
     (   Context \= cite(_)
     ->  Refs = []
-    ;   session_bib(Bib)
-    ->  catch(bib_refs(Bib, Refs, _), Error, true),
+    ;   session_bib(Bib),
+        catch(bib_refs(Bib, Refs, _), Error, true),
         (   var(Error)
         ->  true
         ;   send(F, report_error, 'References not read', Error),
             fail
         )
-    ;   send(F, report, status,
-             'To choose from a list of references, press "Bibliography..." first'),
-        fail
     ).
 
 report_unknown(F, Doc:prolog) :->
