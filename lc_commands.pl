@@ -62,7 +62,7 @@ command(view,   -,                   -,                           -).
 command(view,   toggle_refs,         'Show / hide ref arrows',    'F9').
 command(view,   toggle_view,         'Edit / rendered text',      'F7').
 command(view,   toggle_problems,     'Show / hide errors and warnings', 'F4').
-command(view,   toggle_arrows,       'Arrows and their reasons',  'Shift+F4').
+command(view,   toggle_arrows,       'Show / hide arrows and reasons', 'Shift+F4').
 command(view,   show_in_pdf,         'Show in the PDF',           'Ctrl+J').
 command(view,   show_latex,          'LaTeX source',              'F6').
 command(ai,     ask_ai,              'Ask about the selected idea...', 'Ctrl+G').
@@ -101,6 +101,7 @@ tool(toggle_view,      ['Text: edit', 'Text: view'],
      'Edit the text, or see it as LaTeX renders it (F7)').
 tool(show_in_pdf,      'show-pdf.svg',       'Show the selected idea in the PDF (Ctrl+J)').
 tool(toggle_problems,  'sign_alert.svg',      'Show or hide the errors and warnings (F4)').
+tool(toggle_arrows,    'arrows.svg',         'Show or hide the list of the arrows, with their reasons (Shift+F4)').
 tool(ask_ai,           ['AI'],               'Ask the AI about the selected idea (Ctrl+G)').
 
 %!  fill_commands(+Frame, +Dialog)

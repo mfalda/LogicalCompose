@@ -1492,6 +1492,16 @@ reveal(P, Id:int) :->
     reveal(Top, Bottom, VY, VH, NY),
     ( NX-NY == VX-VY -> true ; send(P, scroll_to, point(NX, NY)) ).
 
+centre(P, Ids:prolog) :->
+    "Scroll until some nodes, such as the two ends of an arrow, are in the middle"::
+    new(R, area(0, 0, 0, 0)),
+    forall(member(Id, Ids),
+           ( get(P, node, Id, N), send(R, union, N?area) )),
+    get(P, window_point, R?center, point(X, Y)),
+    get(P?visible, width, W), get(P?visible, height, H),
+    Left is X-W//2, Top is Y-H//2,
+    keep_in_sight(P, point(Left, Top)).
+
 mark_selection(P) :->
     get(P, selection, Sel),
     (   Sel = node(Id), get(P, node, Id, N)
@@ -2133,18 +2143,19 @@ fill_problems(B) :->
     ).
 
 go(B, Item:dict_item) :->
-    "Click: go to the idea, or select the arrow"::
+    "Click: go to the idea or the arrow, in the middle of the graph"::
     (   get(B, mode, arrows)
     ->  (   get(B, arrows, Es), get(Item, key, I), nth1(I, Es, e(A, S, Style))
         ->  send(B?frame, select_edge, A, S, Style),
-            send(B?frame?canvas, reveal, A)
+            send(B?frame?canvas, centre, [A,S])
         ;   true
         )
     ;   get(Item, attribute, ident, Id)
     ->  (   Id =:= 0
         ->  send(B?frame, report, status,
                  'This is not in an idea, but in the preamble, the title or the references')
-        ;   send(B?frame, go_to_box, Id)
+        ;   send(B?frame, go_to_box, Id),
+            send(B?frame?canvas, centre, [Id])
         )
     ;   true
     ).
