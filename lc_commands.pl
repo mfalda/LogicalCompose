@@ -37,6 +37,9 @@ command(edit,   delete_selection,    'Delete',                    'Canc').
 command(edit,   -,                   -,                           -).
 command(edit,   edit_selected_label, 'Arrow label...',            'F2').
 command(edit,   toggle_style,        'Solid / dotted arrow',      'Ctrl+D').
+command(edit,   -,                   -,                           -).
+command(edit,   reread_selected,     'Transition read again',     'Ctrl+R').
+command(edit,   reread_all,          'All transitions read again', -).
 command(insert, new_node,            'New idea',                  'Ctrl+I').
 command(view,   auto_layout,         'Auto layout',               'Ctrl+L').
 command(view,   fit_graph,           'Fit graph',                 'F8').

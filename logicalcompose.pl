@@ -836,6 +836,18 @@ edited(_B) :->
     "Pass the text to the session, if it can be edited"::
     true.
 
+tint(B, Colour:colour) :->
+    "Background of the text"::
+    (   get(B, member, body, E)
+    ->  send(E, background, Colour)
+    ;   get(B, member, paper, P),           % the image covers most of it
+        send(P, fill, Colour),
+        (   send(Colour, equal, colour(white))
+        ->  send(P, pen, 1), send(P, colour, black)
+        ;   send(P, pen, 5), send(P, colour, Colour)
+        )
+    ).
+
 selected(B, Val:bool) :->
     get(B, member, header, H),
     (   Val == @on
@@ -991,6 +1003,7 @@ initialise(B, Id:int, Kind:name, Title:string, Rank:int, Font:font, What:prolog)
     get(G, height, GH),
     H is max(GH, HH)+8,
     send(B, display, new(P, box(W, H)), point(0, HH)),
+    send(P, name, paper),
     send(P, fill, colour(white)),
     px(1, GX), GY is HH+4,
     send(B, display, G, point(GX, GY)),
@@ -1170,11 +1183,7 @@ insert_choice(P, Choice:prolog) :->
     Choice = choice(_, What, _),
     get(P, target_list, L),
     send(L, destroy),
-    (   What = connect(A, B, Target)
-    ->  send(P?frame, connect_with_ref, A, B, Target)
-    ;   What = kind(Id, Kind),
-        send(P?frame, change_kind, Id, Kind)
-    ).
+    send(P?frame, list_choice, What).
 
 toggle_refs(P) :->
     get(P?show_refs, negate, Show),
@@ -1403,6 +1412,7 @@ variable(shown,  prolog := none, get, "Key of the images, see lc_render").
 variable(images, prolog := none, get, "images(List of Id-Result), see lc_render").
 variable(busy,   bool := @off,   get, "LaTeX is running").
 variable(font,   font,           get, "Font of the editors: gives the width").
+variable(tints,  prolog := none, get, "List of Id-Why: names of colours in the .ini").
 variable(stale,  bool := @off,   get, "To be redrawn when the title is written").
 
 initialise(P) :->
@@ -1414,11 +1424,29 @@ initialise(P) :->
     send(P, slot, font, Font),
     free(E),
     listen(P, lc(document(Doc)), send(P, draw, Doc)),
-    listen(P, lc(text(Doc, Id)), send(P, retitle, Doc, Id)).
+    listen(P, lc(text(Doc, Id)), send(P, retitle, Doc, Id)),
+    listen(P, lc(marks), send(P, show_tints)).
 
 unlink(P) :->
     unlisten(P),
     send_super(P, unlink).
+
+show_tints(P) :->
+    "Colour the boxes that need attention"::
+    session_marks(Marks),
+    findall(Id-transition, member(Id, Marks), Tints),
+    (   get(P, tints, Tints)
+    ->  true
+    ;   send(P, slot, tints, Tints),
+        get(P, boxes, Boxes),
+        forall(member(B, Boxes),
+               ( get(B, ident, Id),
+                 (   memberchk(Id-Why, Tints)
+                 ->  config(colours, Why, Name)
+                 ;   Name = white
+                 ),
+                 send(B, tint, colour(Name)) ))
+    ).
 
 draw(P, Doc:prolog) :->
     "Recreate the boxes from the document"::
@@ -1430,6 +1458,8 @@ draw(P, Doc:prolog) :->
              send(P, new_box, Id, K, T, S, Rank),
              send(P, show_label, Doc, Id) )),
     send(P, stack),
+    send(P, slot, tints, []),               % the new boxes are white
+    send(P, show_tints),
     keep_scroll(P, Pos),
     send(P, render).
 
@@ -1548,10 +1578,10 @@ target_list(P, L:lc_popup) :<-
 
 insert_choice(P, Choice:prolog) :->
     "Called by the list of the kinds"::
-    Choice = choice(_, kind(Id, Kind), _),
+    Choice = choice(_, What, _),
     get(P, target_list, L),
     send(L, destroy),
-    send(P?frame, change_kind, Id, Kind).
+    send(P?frame, list_choice, What).
 
 boxes(P, Boxes:prolog) :<-
     "Boxes in text order"::
@@ -1643,6 +1673,7 @@ retitle(P, Doc:prolog, Id:int) :->
     get(P, box, Id, B),
     send(B, title, T),
     send(P, show_label, Doc, Id),
+    send(P, show_tints),
     send(P, render).
 
 show_label(P, Doc:prolog, Id:int) :->
@@ -1923,12 +1954,27 @@ title_written(F, Text:prolog) :->
     ),
     send(F, report, status, '').
 
+list_choice(F, What:prolog) :->
+    "From a list opened with open_list"::
+    (   What = connect(A, B, Target)
+    ->  send(F, connect_with_ref, A, B, Target)
+    ;   What = kind(Id, Kind)
+    ->  send(F, change_kind, Id, Kind)
+    ;   What = reread(Id),
+        send(F, reread, Id)
+    ).
+
 choose_kind(F, Panel:{canvas,texts}, Id:int) :->
     "Right click on a node or on the header of a box: list of the kinds"::
     send(F, select, node(Id)),
     session_doc(Doc),
     doc_node(Doc, Id, node(_, Kind, _, _, _, _)),
-    findall(choice(Name, kind(Id, K), 0), kind_name(K, Name), Choices),
+    findall(choice(Name, kind(Id, K), 0), kind_name(K, Name), Kinds),
+    session_marks(Marks),
+    (   memberchk(Id, Marks)
+    ->  append(Kinds, [choice("Transition read again", reread(Id), 0)], Choices)
+    ;   Choices = Kinds
+    ),
     get(F, member, Panel, P),
     send(P, open_list, Id, Choices),
     get(P, target_list, L),
@@ -1954,6 +2000,37 @@ kind_chosen(F) :->
     (   get(F?canvas, selection, node(Id))
     ->  send(F, report_kind, Id)
     ;   true
+    ).
+
+reread_selected(F) :->
+    (   get(F?canvas, selection, node(Id))
+    ->  send(F, reread, Id)
+    ;   send(F, report, status, 'Select an idea first')
+    ).
+
+reread_all(F) :->
+    send(F, reread, all).
+
+reread(F, Which:'int|name') :->
+    "The user has read a paragraph after what now comes before it"::
+    send(F, commit),
+    session_marks(Marks),
+    (   ( Which == all, Marks \== [] ; memberchk(Which, Marks) )
+    ->  session_reread(Which),
+        session_marks(Left),
+        length(Left, N),
+        send(F, report, status, 'Transitions still to read again: %d', N)
+    ;   send(F, report, status, 'No transition to read again here')
+    ).
+
+report_order(F, What:name) :->
+    "After a change of the order: how many transitions to read again"::
+    session_marks(Marks),
+    length(Marks, N),
+    (   N =:= 0
+    ->  send(F, report, status, What)
+    ;   send(F, report, status,
+             '%s. Coloured texts follow something else now: %d to read again', What, N)
     ).
 
 report_kind(F, Id:int) :->
@@ -2094,7 +2171,7 @@ node_dropped(F, N:lc_node, Alone:bool) :->
         ->  session_doc(New),
             (   doc_order(New, Before)
             ->  send(F, report, status, 'Moved: the text order does not change')
-            ;   send(F, report, status, 'Text reordered')
+            ;   send(F, report_order, 'Text reordered')
             )
         ;   send(F, refused, Result)
         )
@@ -2117,7 +2194,7 @@ box_dropped(F, B:lc_box) :->
     ->  send(F, refused, Result)
     ;   New == Doc
     ->  send(F, report, status, '')
-    ;   send(F, report, status, 'Text and graph reordered')
+    ;   send(F, report_order, 'Text and graph reordered')
     ).
 
 refused(F, Result:prolog) :->
@@ -2356,6 +2433,11 @@ ARTICLE
   Title and authors... in the File menu, also for the journal template. What you
                        set there wins over the preamble file, which the program
                        never changes; what you leave empty is taken from it
+
+COLOURED TEXTS
+  A text that now follows something else gets another background: read again how
+  it connects. Then select it and press Ctrl+R, or right-click its header. The
+  colour also goes away if the old neighbour comes back
 
 TEXT (LaTeX)
   \                    suggests commands

@@ -476,6 +476,7 @@ setting(F) :- nonvar(F), F = bibliography(File), atom(File).
 setting(F) :- nonvar(F), F = title(T), string(T).
 setting(F) :- nonvar(F), F = author(N, A, E), string(N), string(A), string(E).
 setting(F) :- nonvar(F), F = template(T), string(T).
+setting(F) :- nonvar(F), F = reread(I, Before), integer(I), integer(Before).
 
 read_facts(In, Facts) :-
     read_term(In, T, []),

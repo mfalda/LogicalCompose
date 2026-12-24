@@ -8,6 +8,7 @@
       lc(file)             the file or the "unsaved" state changed
       lc(bibliography)     another .bib file, or none
       lc(article)          another title, authors or template
+      lc(marks)            a paragraph has been read again
       lc(closed)           the window was closed (sent by the window)
 
     It does not depend on XPCE: graph and text are just two of the observers.
@@ -24,6 +25,8 @@
             session_do/2,           % +Action, -Result
             session_edit/4,         % +Id, +Kind, +Title, +Text
             session_end_edit/0,
+            session_marks/1,        % -Ids of the paragraphs to read again
+            session_reread/1,       % +Id, or all: it has been read again
             session_undo/0,         % fails if there is nothing to undo
             session_load/1,         % +File
             session_save/1          % +File
@@ -34,6 +37,7 @@
 :- use_module(lc_model).
 :- use_module(lc_refs).
 :- use_module(lc_article).
+:- use_module(lc_transitions).
 
 :- dynamic
     doc/1,                          % current document
@@ -42,7 +46,8 @@
     dirty/0,
     bib/1,                          % absolute path of the .bib file
     article/1,                      % as in lc_article
-    editing/1.                      % node being typed in
+    editing/1,                      % node being typed in
+    read_after/2.                   % Id, Neighbour when it was last read
 
 session_doc(Doc) :- doc(Doc), !.
 session_file(F)  :- file(F), !.
@@ -55,14 +60,45 @@ session_reset :-
     start(Doc).
 
 start(Doc) :-
-    forall(member(G, [past(_), file(_), dirty, bib(_), article(_), editing(_)]), retractall(G)),
+    start(Doc, []).
+
+%   Marks is a list of reread(Id, Neighbour), as stored in the file
+
+start(Doc, Marks) :-
+    forall(member(G, [past(_), file(_), dirty, bib(_), article(_), editing(_), read_after(_, _)]), retractall(G)),
+    forall(member(reread(Id, Before), Marks), assertz(read_after(Id, Before))),
     set_doc(Doc),
     broadcast(lc(document(Doc))),
     broadcast(lc(file)).
 
 set_doc(Doc) :-
     retractall(doc(_)),
-    assertz(doc(Doc)).
+    assertz(doc(Doc)),
+    neighbours(Doc, Pairs),                 % a new paragraph needs no mark
+    forall(( member(Id-Before, Pairs), \+ read_after(Id, _) ),
+           assertz(read_after(Id, Before))).
+
+%   Marks are computed: they go away if the old neighbour comes back
+
+session_marks(Ids) :-
+    findall(Id, marked(Id, _), Ids).
+
+marked(Id, Before) :-
+    session_doc(Doc),
+    neighbours(Doc, Pairs),
+    member(Id-Now, Pairs),
+    read_after(Id, Before),
+    Before \== Now.
+
+session_reread(Which) :-
+    session_doc(Doc),
+    neighbours(Doc, Pairs),
+    forall(( marked(Id, _), ( Which == all ; Which == Id ) ),
+           ( memberchk(Id-Now, Pairs),
+             retractall(read_after(Id, _)),
+             assertz(read_after(Id, Now)) )),
+    set_dirty,
+    broadcast(lc(marks)).
 
 set_dirty :-
     (   dirty -> true ; assertz(dirty), broadcast(lc(file)) ).
@@ -96,7 +132,8 @@ session_do(Action, Result) :-
     act(Action, Doc, R),
     (   R = ok(New), New == Doc -> Result = ok
     ;   R = ok(New)          -> change(Doc, New), Result = ok
-    ;   R = ok(New, Id)      -> change(Doc, New), Result = ok(Id)
+    ;   R = ok(New, Id)      -> retractall(read_after(Id, _)),    % a used number
+                                change(Doc, New), Result = ok(Id)
     ;   Result = R
     ),
     !.
@@ -165,7 +202,8 @@ session_load(File0) :-
     load_doc(File0, Doc0, Settings),
     complete_labels(Doc0, Doc),
     absolute_file_name(File0, File),
-    start(Doc),
+    include(is_reread, Settings, Marks),
+    start(Doc, Marks),
     assertz(file(File)),
     (   memberchk(bibliography(Bib0), Settings)
     ->  file_directory_name(File, Dir),
@@ -187,11 +225,15 @@ session_save(File) :-
         append(Settings0, [bibliography(Bib)], Settings)
     ;   Settings = Settings0
     ),
-    save_doc(File, Doc, Settings),
+    findall(reread(Id, Before), marked(Id, Before), Marks),
+    append(Settings, Marks, Facts),
+    save_doc(File, Doc, Facts),
     retractall(file(_)),
     assertz(file(File)),
     retractall(dirty),
     broadcast(lc(file)).
+
+is_reread(reread(_, _)).
 
 %   A .bib file inside the folder of the project is stored with a relative
 %   path, so that the folder can be moved or synchronised.
