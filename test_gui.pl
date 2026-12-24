@@ -176,6 +176,12 @@ gui_test(box_panel_scrolls, F) :-
     get(T, box, 2, B), get(B, y, BY), get(B, height, BH),   % still in view
     BY+BH > Top1, BY < Top1+H.
 
+gui_test(box_above_start, F) :-          % the panel does not stay scrolled into the void
+    get(F, texts, T), send(T, show_box, 3, top), serve(0.1),
+    at_box(F, 3, X-Y), Out is Y-150,
+    drag(F, X-Y, X-Out, left, 1.0),
+    get(T?visible, y, Top), Top >= 0.
+
 gui_test(graph_scrolls, F) :-
     longer, get(F, canvas, C), send(C, scroll_to, point(0, 0)), serve(0.2),
     at_node(F, 2, X-Y), at(C, C, 0, 0, _-Top), get(C, height, H),
@@ -228,7 +234,9 @@ gui_test(auto_layout, F) :-
 %   Click in the empty box of section 3 and type there
 
 type_in_box(F, Text, E) :-
-    get(F, texts, T), get(T, box, 3, B), at(T, B, 200, 80, P), click(F, P),
+    get(F, texts, T), get(T, box, 3, B),
+    send(T, show_box, 3, top), serve(0.1),  % another test may have scrolled it away
+    at(T, B, 200, 80, P), click(F, P),
     get(B, member, body, E),
     type(E, Text).
 
@@ -331,6 +339,7 @@ gui_test(line_break_keeps_return, F) :-   % null control: "\\" and Return
 
 %   Also in the graph: a paragraph that follows something else has a border
 gui_test(moved_text_is_marked, F) :-
+    send(F?texts, show_box, 1, top), serve(0.1),
     borders(F, []),
     at_box(F, 3, X-Y), at_box(F, 2, _-Y2), Y1 is Y2-20,
     drag(F, X-Y, X-Y1, left, 0.05), order(O), O == [1,3,4,2,5,6],

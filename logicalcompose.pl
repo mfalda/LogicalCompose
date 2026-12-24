@@ -3767,6 +3767,8 @@ box_dropped(F, B:lc_box) :->
     ->  send(Texts, stack)
     ;   true
     ),
+    get(Texts?visible, y, VY),                 % the drag can scroll above the first box
+    ( VY < 0 -> send(Texts, scroll_to, point(Texts?visible?x, 0)) ; true ),
     send(F, show_only, node(Id)),
     send(F?canvas, reveal, Id),
     (   Result = constraint(_)
