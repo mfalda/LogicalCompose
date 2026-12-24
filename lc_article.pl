@@ -1,18 +1,24 @@
-/*  LogicalCompose: title, authors, journal template and abstract.
+/*  LogicalCompose: title, authors, journal template, keywords and abstract.
 
-    They are kept in the project as article(Title, Authors, Template):
+    They are kept in the project as article(Title, Authors, Template, Keywords):
       Title     string, "" if not set
       Authors   list of author(Name, Affiliation, Email), all strings
       Template  name of a template in logicalcompose.ini, "" if not set
+      Keywords  list of strings, in LaTeX
 
     The preamble file belongs to the user and is never changed. What is set
     here comes after it, and wins; what is not set is left to the preamble.
+    Keywords are the exception: if the preamble writes them, they cannot be
+    taken back, so those set here are left out.
 */
 :- module(lc_article,
           [ no_article/1,           % -Article
             article_facts/2,        % ?Article, ?Facts
             authors_text/2,         % +Authors, -String
             text_authors/2,         % +String, -Authors
+            keywords_text/2,        % +Keywords, -String
+            text_keywords/2,        % +String, -Keywords
+            sets_keywords/1,        % +PreambleText
             class_tex/2,            % +Article, -String
             title_tex/3,            % +Article, +PreambleText, -String
             front_tex/4,            % +Article, +PreambleText, +Abstract, -String
@@ -23,22 +29,24 @@
 :- use_module(lc_bib).
 :- use_module(lc_config).
 
-no_article(article("", [], "")).
+no_article(article("", [], "", [])).
 
 %!  article_facts(+Article, -Facts)
 %!  article_facts(-Article, +Facts)
 %   As they are stored in the .lcp file
 
-article_facts(article(Title, Authors, Template), Facts) :-
+article_facts(article(Title, Authors, Template, Keywords), Facts) :-
     is_list(Facts),
     !,
     (   memberchk(title(Title0), Facts) -> Title = Title0 ; Title = "" ),
     (   memberchk(template(T0), Facts) -> Template = T0 ; Template = "" ),
-    findall(author(N, A, E), member(author(N, A, E), Facts), Authors).
-article_facts(article(Title, Authors, Template), Facts) :-
+    findall(author(N, A, E), member(author(N, A, E), Facts), Authors),
+    findall(K, member(keyword(K), Facts), Keywords).
+article_facts(article(Title, Authors, Template, Keywords), Facts) :-
     findall(F, (   Title \== "", F = title(Title)
                ;   member(F, Authors)
                ;   Template \== "", F = template(Template)
+               ;   member(K, Keywords), F = keyword(K)
                ), Facts).
 
 %   One author for each line: Name; affiliation; e-mail
@@ -71,6 +79,18 @@ line_author(Line, author(Name, Affiliation, Email)) :-
     atomic_list_concat(Before, '; ', A),
     atom_string(A, Affiliation).
 
+%   Keywords are separated by semicolons or, if there are none, by commas
+
+keywords_text(Keywords, Text) :-
+    atomic_list_concat(Keywords, '; ', Text0),
+    atom_string(Text0, Text).
+
+text_keywords(Text, Keywords) :-
+    ( sub_string(Text, _, _, _, ";") -> Sep = ";" ; Sep = "," ),
+    split_string(Text, Sep, " \t\r\n", Parts),
+    exclude(==(""), Parts, Keywords0),
+    list_to_set(Keywords0, Keywords).
+
 
                 /*******************************
                 *            LATEX             *
@@ -80,7 +100,7 @@ line_author(Line, author(Name, Affiliation, Email)) :-
 %   The \documentclass of the template. The one in the preamble file, which
 %   is read afterwards, must then have no effect.
 
-class_tex(article(_, _, Template), S) :-
+class_tex(article(_, _, Template, _), S) :-
     (   template_class(Template, Line)
     ->  format(string(S),
                "~w~n% The class set in the preamble file is ignored:~n\c
@@ -94,7 +114,7 @@ template_class(Template, Line) :-
     templates(Pairs),
     memberchk(Template-Line, Pairs).
 
-class_name(article(_, _, Template), Preamble, Class) :-
+class_name(article(_, _, Template, _), Preamble, Class) :-
     (   template_class(Template, Line) -> true ; Line = Preamble ),
     command_arguments(Line, ==("documentclass"), [_-Class0|_]),
     !,
@@ -124,7 +144,7 @@ title_tex(Article, Preamble, S) :-
     ;   title_and_authors(Class, Article, Preamble, S)
     ).
 
-title_and_authors(Class, article(Title, Authors, _), Preamble, S) :-
+title_and_authors(Class, article(Title, Authors, _, _), Preamble, S) :-
     (   Title \== ""
     ->  one_line(Title, T), format(string(S1), "\\title{~w}~n", [T])
     ;   sets(Preamble, "title")
@@ -150,17 +170,73 @@ one_line(S0, S) :-
 %   What follows \begin{document}. Abstract is "" if there is none.
 
 front_tex(Article, Preamble, Abstract0, S) :-
-    (   Abstract0 == ""
-    ->  Abstract = ""
-    ;   format(string(Abstract), "\\begin{abstract}~n~w\\end{abstract}~n~n", [Abstract0])
-    ),
     class_name(Article, Preamble, Class),
+    keywords_tex(Class, Article, Preamble, Inside, After),
+    (   Abstract0 == ""
+    ->  atomics_to_string([Inside, After], Abstract)
+    ;   format(string(Abstract), "\\begin{abstract}~n~w~w\\end{abstract}~n~n~w",
+               [Abstract0, Inside, After])
+    ),
     (   Class == "elsarticle"
     ->  title_and_authors(Class, Article, Preamble, Titles),
         format(string(S), "\\begin{frontmatter}~n~w~w\\end{frontmatter}~n~n",
                [Titles, Abstract])
     ;   format(string(S), "\\maketitle~n~n~w", [Abstract])
     ).
+
+%   Inside is for the end of the abstract, After for what follows it: each class
+%   has its own place. The word before the keywords comes from the class or, in
+%   a class that has none, from \keywordsname, which a preamble can define.
+
+keywords_tex(Class, article(_, _, _, Keywords), Preamble, Inside, After) :-
+    (   ( Keywords == [] ; sets_keywords(Preamble) )
+    ->  Inside = "", After = ""
+    ;   class_keywords(Class, Keywords, Preamble, Inside, After)
+    ).
+
+class_keywords("elsarticle", Ks, _, "", S) :-
+    !,
+    atomic_list_concat(Ks, ' \\sep ', All),
+    format(string(S), "\\begin{keyword}~n~w~n\\end{keyword}~n~n", [All]).
+class_keywords(Class, Ks, _, "", S) :-
+    sub_string(Class, 0, _, _, "IEEEtran"),
+    !,
+    atomic_list_concat(Ks, ', ', All),
+    format(string(S), "\\begin{IEEEkeywords}~n~w~n\\end{IEEEkeywords}~n~n", [All]).
+class_keywords("llncs", Ks, _, S, "") :-
+    !,
+    atomic_list_concat(Ks, ' \\and ', All),
+    format(string(S), "\\keywords{~w}~n", [All]).
+class_keywords(_, Ks, Preamble, S, "") :-
+    atomic_list_concat(Ks, ', ', All),
+    ( babel_language(Preamble, L), keywords_name(L, Name) -> true ; Name = "Keywords" ),
+    format(string(S),
+           "\\providecommand\\keywordsname{~w}%~n\\par\\medskip\\noindent\\textbf{\\keywordsname:} ~w\\par~n",
+           [Name, All]).
+
+sets_keywords(Preamble) :-
+    (   sets(Preamble, "keywords")
+    ;   command_arguments(Preamble, ==("begin"), As),
+        member(_-Env, As),
+        memberchk(Env, ["keyword", "keywords", "IEEEkeywords"])
+    ),
+    !.
+
+%   The last language given to babel is the main one
+
+babel_language(Preamble, Language) :-
+    sub_string(Preamble, End, _, _, "]{babel}"),
+    sub_string(Preamble, 0, End, _, Before),
+    split_string(Before, "[", "", Parts), last(Parts, Options),
+    split_string(Options, ",", " \n\r\t%", Languages), last(Languages, Language),
+    !.
+
+keywords_name("italian",    "Parole chiave").
+keywords_name("french",     "Mots-cl\\'es").
+keywords_name("german",     "Schl\\\"usselw\\\"orter").
+keywords_name("ngerman",    "Schl\\\"usselw\\\"orter").
+keywords_name("spanish",    "Palabras clave").
+keywords_name("portuguese", "Palavras-chave").
 
 authors_tex("IEEEtran", Authors, S) :-
     !,

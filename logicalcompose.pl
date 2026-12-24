@@ -2202,7 +2202,8 @@ no_template('As in the preamble file').
 
 initialise(D) :->
     send_super(D, initialise, 'Title and authors'),
-    session_article(article(Title, Authors, Template)),
+    session_article(article(Title, Authors, Template, Keywords)),
+    keywords_text(Keywords, KeywordsText),
     send(D, append, new(TI, text_item(title, Title))),
     send(TI, label, 'Title:'),
     send(TI, length, 70),
@@ -2217,6 +2218,9 @@ initialise(D) :->
     ;   true
     ),
     (   Template == "" -> send(M, selection, None) ; send(M, selection, Template) ),
+    send(D, append, new(KI, text_item(keywords, KeywordsText))),
+    send(KI, label, 'Keywords:'),
+    send(KI, length, 70),
     send(D, append, label(hint, 'Authors, one for each line:  Name; affiliation; e-mail')),
     send(D, append, new(E, editor(@default, 70, 5))),
     send(E, name, authors),
@@ -2236,8 +2240,11 @@ accept(D) :->
     get(D, member, authors, E),
     get(E, contents, V2), plain_text(V2, Text),
     text_authors(Text, Authors),
+    get(D, member, keywords, KI),
+    get(KI, selection, V4), plain_text(V4, KeywordsText),
+    text_keywords(KeywordsText, Keywords),
     send(D, destroy),
-    session_set_article(article(Title, Authors, Template)).
+    session_set_article(article(Title, Authors, Template, Keywords)).
 
 :- pce_end_class(lc_article_dialog).
 
@@ -2827,7 +2834,7 @@ update_label(F) :->
     ;   Name = untitled
     ),
     (   session_dirty -> Mark = ' *' ; Mark = '' ),
-    session_article(article(Title, _, _)),
+    session_article(article(Title, _, _, _)),
     (   Title == ""
     ->  format(atom(L), 'LogicalCompose - ~w~w', [Name, Mark])
     ;   format(atom(L), '~w (~w~w) - LogicalCompose', [Title, Name, Mark])
@@ -2957,14 +2964,21 @@ edit_article(F) :->
 article_changed(F) :->
     send(F, update_label),
     send(F?texts, render),
-    session_article(article(_, _, Template)),
-    (   Template \== "",
+    session_article(article(_, _, Template, Keywords)),
+    (   ( Template \== "" ; Keywords \== [] ),
         session_file(File),
         project_preamble(File, Pre),
         exists_file(Pre)
     ->  file_base_name(Pre, Name),
-        send(F, report, status,
-             'The template replaces the class set in %s; the file does not change', Name)
+        read_file_to_string(Pre, Preamble, [encoding(utf8)]),
+        (   Keywords \== [], sets_keywords(Preamble)
+        ->  send(F, report, warning,
+                 '%s already writes the keywords: those set here are left out', Name)
+        ;   Template \== ""
+        ->  send(F, report, status,
+                 'The template replaces the class set in %s; the file does not change', Name)
+        ;   send(F, report, status, '')
+        )
     ;   send(F, report, status, '')
     ).
 
@@ -3109,7 +3123,7 @@ explain_arrows(F) :->
     ;   Model == none
     ->  send(F, report, progress, 'Asking Ollama for its models ...'),
         thread_create(models_in_background(F, arrows), _, [detached(true)])
-    ;   session_article(article(Title, _, _)),
+    ;   session_article(article(Title, _, _, _)),
         findall(Arrow-Q, ( member(Arrow, Arrows), ai_why_question(Doc, Title, Arrow, Q) ), Questions),
         length(Questions, Total),
         flag(lc_ai_job, N, N+1),
@@ -3260,7 +3274,7 @@ ask(F, Id:int, Command:name) :->
     ->  send(F, report, progress, 'Asking Ollama for its models ...'),
         thread_create(models_in_background(F, ask(Id, Command)), _, [detached(true)])
     ;   ai_article_command(Command, What)
-    ->  session_article(article(Title, _, _)),
+    ->  session_article(article(Title, _, _, _)),
         session_article_doc(Article),
         (   ai_article_question(Command, Article, Title, Question)
         ->  send(F, send_question, 0, Command-none, Model, Question, What)
@@ -3271,7 +3285,7 @@ ask(F, Id:int, Command:name) :->
              'AI: this idea already has a new text in grey. Accept it, or put the original back')
     ;   Command == evidence, no_abstracts(Why)
     ->  send(F, report, warning, 'AI: %s', Why)
-    ;   session_article(article(Title, _, _)),
+    ;   session_article(article(Title, _, _, _)),
         (   Command == rewrite
         ->  place_to_rewrite(F, Doc, Id, Place),
             Place = place(_, Old), About = passage(Old)

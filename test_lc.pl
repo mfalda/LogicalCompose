@@ -19,6 +19,7 @@
 :- use_module(lc_package).
 :- use_module(lc_recent).
 :- use_module(lc_ai).
+:- use_module(lc_article).
 :- use_module(library(zip)).
 :- use_module(library(readutil)).
 :- use_module(library(broadcast)).
@@ -430,6 +431,21 @@ equations_pdf(_, F) :-
                         relabel(A3, I, A) ), Ts, D0, D),
     export_tex(D, F), compile_tex(F, R), !,
     assertion(R = ok(_)).
+
+test(keywords) :-                          % each class has its own command and place
+    text_keywords(" graphs ; a, b;; graphs", K0), assertion(K0 == ["graphs", "a, b"]),
+    text_keywords("graphs, order", Ks), assertion(Ks == ["graphs", "order"]),
+    A = article("", [], "", Ks),
+    article_facts(A, Facts), article_facts(A1, Facts), assertion(A1 == A),
+    forall(member(Class-Part, ["elsarticle"-"\\end{abstract}\n\n\\begin{keyword}\ngraphs \\sep order\n\\end{keyword}",
+                               "IEEEtran"-"\\end{abstract}\n\n\\begin{IEEEkeywords}\ngraphs, order\n",
+                               "llncs"-"\\keywords{graphs \\and order}\n\\end{abstract}",
+                               "article"-"\\textbf{\\keywordsname:} graphs, order\\par\n\\end{abstract}"]),
+           ( format(string(Pre), "\\documentclass{~w}~n", [Class]),
+             front_tex(A, Pre, "Text.\n", S), assertion(once(sub_string(S, _, _, _, Part))) )),
+    front_tex(A, "\\documentclass{article}\n\\usepackage[english,italian]{babel}", "", S2),
+    assertion(once(sub_string(S2, _, _, _, "{Parole chiave}"))),
+    front_tex(A, "\\documentclass{llncs}\\keywords{x}", "Text.\n", S3), assertion(\+ sub_string(S3, _, _, _, "graphs")).
 
 :- end_tests(latex).
 

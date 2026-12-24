@@ -15,6 +15,7 @@ arrow in the way is shown in red.
 ## What it does
 
 - Sections, sub-sections, texts, figures, tables, equations and an abstract
+- Title, authors and keywords, written as the class of the journal wants them
 - Solid arrows for precedence, dotted ones for any other relation, with labels
   and, if you want, the reason why each arrow is there
 - References from a `.bib` file, `\ref` and LaTeX commands from lists while

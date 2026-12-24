@@ -33,7 +33,7 @@ render_key(Doc, context(Project, Bib, Article), Key) :-
     ;   T1 = none
     ),
     (   Bib \== none, exists_file(Bib) -> time_file(Bib, T2) ; T2 = none ),
-    Article = article(_, _, Template),
+    Article = article(_, _, Template, _),
     Key = key(Parts, Project, T1, Bib, T2, Template).
 
 parts(Doc, Parts) :-
