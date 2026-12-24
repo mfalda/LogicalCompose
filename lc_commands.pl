@@ -90,6 +90,7 @@ command(help,   show_help,           'Quick guide',               'F1').
 %   tool(Method, Look, Explanation): Look is an image, from XPCE or from icons, or
 %   the texts that a button can show. The order is that of the menus.
 
+tool(new_project,      'new.svg',            'New project (Ctrl+N)').
 tool(open_project,     'tool/open.svg',       'Open (Ctrl+O)').
 tool(save,             'tool/save.svg',       'Save (Ctrl+S)').
 tool(edit_article,     'tool/user.svg',       'Title, authors and journal template (Ctrl+T)').
