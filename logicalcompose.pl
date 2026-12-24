@@ -1202,7 +1202,7 @@ shortcut(F, Ev:event) :->
     shortcut_command(Ev, Method),
     send(F, Method).
 
-style_button(F, B:button)  :<- get(F, member, tools, D), get(D, member, toggle_style, B).
+style_button(F, B:button)  :<- get(F, member, tools, D), get(D, member, tool_bar, TB), get(TB, member, toggle_style, B).
 canvas(F, P:lc_canvas)     :<- get(F, member, canvas, P).
 texts(F, P:lc_text_panel)  :<- get(F, member, texts, P).
 title_item(F, I:text_item) :<- get(F, member, props, D), get(D, member, title, I).
@@ -1420,7 +1420,8 @@ toggle_view(F) :->
     send(Texts, mode, Mode),
     send(F, show_selection),
     get(F, member, tools, D),
-    get(D, member, toggle_view, B),
+    get(D, member, tool_bar, TB),
+    get(TB, member, toggle_view, B),
     atom_concat('Text: ', Mode, Label),
     send(B, label, Label),
     (   Mode == edit -> send(F, report, status, '') ; true ).

@@ -13,6 +13,7 @@
 :- use_module(library(pce)).
 :- use_module(library(toolbar)).
 :- use_module(library(lists)).
+:- use_module(library(apply)).
 
 %   command(Menu, Method, Label, Shortcut). Method "-" is a separator.
 %   Shortcut is shown in the menu; Canc is handled by the graph, because in
@@ -41,17 +42,20 @@ command(view,   toggle_view,         'Edit / rendered text',      'F7').
 command(view,   show_latex,          'LaTeX source',              'F6').
 command(help,   show_help,           'Quick guide',               'F1').
 
-%   tool(Method, Image, Explanation): images that come with XPCE
+%   tool(Method, Look, Explanation): Look is an image that comes with XPCE, or
+%   the texts that a button can show. The order is that of the menus.
 
-tool(new_node,         'tool/pencil.svg',     'New idea (Ctrl+I)').
-tool(delete_selection, 'tool/trashcan.svg',   'Delete the selected idea or arrow (Canc)').
-tool(undo,             'tool/undo.svg',       'Undo (Ctrl+Z)').
-tool(gap, -, -).
 tool(open_project,     'tool/open.svg',       'Open (Ctrl+O)').
 tool(save,             'tool/save.svg',       'Save (Ctrl+S)').
 tool(pdf,              'tool/print.svg',      'Create PDF (F5)').
-tool(gap, -, -).
+tool(undo,             'tool/undo.svg',       'Undo (Ctrl+Z)').
+tool(delete_selection, 'tool/trashcan.svg',   'Delete the selected idea or arrow (Canc)').
+tool(toggle_style,     ['Arrow: solid', 'Arrow: dotted'],
+     'Style of the selected arrow, or of the next ones (Ctrl+D)').
+tool(new_node,         'tool/pencil.svg',     'New idea (Ctrl+I)').
 tool(auto_layout,      'tool/distribute.svg', 'Auto layout (Ctrl+L)').
+tool(toggle_view,      ['Text: edit', 'Text: view'],
+     'Edit the text, or see it as LaTeX renders it (F7)').
 
 %!  fill_commands(+Frame, +Dialog)
 
@@ -62,18 +66,41 @@ fill_commands(F, D) :-
            ( send(MB, append, new(P, popup(Menu))),
              fill_menu(F, Menu, P) )),
     tool_size,
-    send(D, append, new(TB, tool_bar(F)), next_row),
-    forall(tool(Method, Image, Text),
-           (   Method == gap
-           ->  send(TB, append, gap)
-           ;   send(TB, append,
-                    tool_button(message(F, Method), image(Image), string(Text)))
-           )),
-    send(D, append, new(B, button(toggle_style, message(F, toggle_style))), right),
-    send(B, help_message, tag, 'Style of the selected arrow, or of the next ones (Ctrl+D)'),
-    send(D, append, new(V, button(toggle_view, message(F, toggle_view))), right),
-    send(V, label, 'Text: edit'),
-    send(V, help_message, tag, 'Edit the text, or see it as LaTeX renders it (F7)').
+    findall(Menu-Method, ( command(Menu, Method, _, _), tool(Method, _, _) ), Tools),
+    new(TB, device),                        % class tool_bar makes all buttons
+    send(TB, name, tool_bar),               % as wide as the widest one
+    foldl(add_tool(F, TB), Tools, file-0, _),
+    send(D, append, TB, next_row).
+
+%   Row of buttons, all of the same height, with a line where the menu changes
+
+add_tool(F, TB, Menu-Method, Menu0-X0, Menu-X) :-
+    logicalcompose:px(30, H),
+    logicalcompose:px(6, Gap),
+    (   Menu == Menu0
+    ->  X1 = X0
+    ;   LX is X0+Gap-2,                         % 2 already follow each button
+        send(TB, display, new(L, line(LX, 2, LX, H-2))),
+        send(L, colour, '#909090'),
+        X1 is LX+Gap
+    ),
+    tool(Method, Look, Text),
+    (   Look = [Label|Labels]
+    ->  new(B, button(Method, message(F, Method))),
+        foldl(wider(B), [Label|Labels], 0, W),      % no jumps when it changes
+        send(B, label, Label),
+        send(B, help_message, tag, Text)
+    ;   W = H,
+        new(B, tool_button(message(F, Method), image(Look), string(Text), @default, Method))
+    ),
+    send(B, size, size(W, H)),
+    send(TB, display, B, point(X1, 0)),
+    X is X1+W+2.
+
+wider(B, Label, W0, W) :-
+    send(B, label, Label),
+    get(B, width, W1),
+    W is max(W0, W1).
 
 fill_menu(F, Menu, P) :-
     forall(command(Menu, Method, Label, Key),
