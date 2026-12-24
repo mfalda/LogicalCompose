@@ -39,7 +39,7 @@ run_all(F, Out) :-
                ( session_doc(D0),
                  (   catch(gui_test(Name, F), E, true)
                  ->  ( var(E) -> R = ok ; R = E )
-                 ;   order(O), session_doc(doc(Ns, _)),
+                 ;   order(O), session_doc(doc(Ns, _, _)),
                      findall(I-Y, member(node(I,_,_,_,_,Y), Ns), Ys),
                      get(F?canvas, visible, V1), get(V1, y, C1), get(F?texts, visible, V2), get(V2, y, C2),
                      text_of(3, S3), R = failed(O, Ys, scrolled(C1, C2), S3)
@@ -127,7 +127,7 @@ gui_test(delete_key_deletes_arrow, F) :-
     get(C, node, 1, N), at(C, N, 0, 0, NX-NY), get(N?position, x, PX), get(N?position, y, PY),
     FX is NX-PX+X, FY is NY-PY+Y,
     click(F, FX-FY), key(F, delete),
-    session_doc(D), D = doc(Ns, _), doc_edges(D, Es), length(Ns, 6), \+ memberchk(1-3, Es), length(Es, 5).
+    session_doc(D), D = doc(Ns, _, _), doc_edges(D, Es), length(Ns, 6), \+ memberchk(1-3, Es), length(Es, 5).
 
 gui_test(delete_key_in_title_keeps_node, F) :-
     at_node(F, 2, P), click(F, P),

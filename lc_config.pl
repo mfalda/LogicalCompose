@@ -24,9 +24,12 @@
 
 parameter(article,   language,         word,        italian).
 parameter(article,   'citation style', word,        plain).
+parameter(article,   'float position', word,        htbp).
 parameter(colours,   section,          colour,      '#ffd98a').
 parameter(colours,   subsection,       colour,      '#fff0c9').
 parameter(colours,   text,             colour,      '#ffffff').
+parameter(colours,   figure,           colour,      '#cfe8cf').
+parameter(colours,   table,            colour,      '#cfe2f5').
 parameter(turtle,    namespace,        iri,         'http://example.org/article#').
 parameter(scrolling, speed,            integer(1, 20), 2).
 

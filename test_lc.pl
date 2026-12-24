@@ -60,9 +60,9 @@ test(upward_arrow, O == [2,3,1]) :-
     base(D), add_edge(D, 3-1, ok(D1)), doc_order(D1, O),
     assertion(valid_doc(D1)).
 test(delete_node, Es == []) :-
-    linked(D), delete_node(D, 2, doc(_, Es)).
+    linked(D), delete_node(D, 2, doc(_, Es, _)).
 test(invalid_document, fail) :-
-    valid_doc(doc([node(1,text,"",  "", 0, 50), node(2,text,"","",0,10)], [1-2])).
+    valid_doc(doc([node(1,text,"",  "", 0, 50), node(2,text,"","",0,10)], [1-2], [])).
 test(save_and_reload, D1 == D) :-
     linked(D0), update_node(D0, 2, text, "Naïve 'café'", "line 1\n\\emph{déjà} \"x\"", D),
     tmp_file(lc, F), save_doc(F, D), load_doc(F, D1), delete_file(F).
@@ -107,7 +107,7 @@ test(random_boxes) :-
 test(random_moves) :-
     set_random(seed(20261224)),
     forall(between(1, 300, _),
-           ( random_doc(12, 25, D), D = doc(Ns, _), doc_edges(D, Es),
+           ( random_doc(12, 25, D), D = doc(Ns, _, _), doc_edges(D, Es),
              assertion(valid_doc(D)),
              doc_order(D, O),
              assertion(respects(O, Es)),
@@ -140,7 +140,7 @@ node(2,sottosezione,"u","",0,50),node(1,sezione,"s","",0,0)],[1-3]).~n', []),
         close(O)),
     load_doc(F, D), delete_file(F),
     assertion(valid_doc(D)),
-    D = doc(Ns, _), findall(K, member(node(_,K,_,_,_,_), Ns), Ks).
+    D = doc(Ns, _, _), findall(K, member(node(_,K,_,_,_,_), Ns), Ks).
 
 :- end_tests(model).
 
@@ -177,7 +177,7 @@ test(events_and_undo, [setup(watch), cleanup(unlisten(test)),
 
 :- begin_tests(layout).
 
-sizes(doc(Ns, _), Sizes) :-        % different heights, as with long titles
+sizes(doc(Ns, _, _), Sizes) :-        % different heights, as with long titles
     findall(I-size(170, H), ( member(node(I,_,_,_,_,_), Ns), H is 40+21*(I mod 3) ), Sizes).
 
 overlap(A-(XA-YA), B-(XB-YB), Sizes) :-

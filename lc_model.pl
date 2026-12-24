@@ -1,11 +1,15 @@
 /*  LogicalCompose: logical core. It depends on neither XPCE nor LaTeX.
 
-    A document is doc(Nodes, Arrows):
+    A document is doc(Nodes, Arrows, Labels):
       Nodes = list of node(Id, Kind, Title, Text, X, Y)
-              Kind: section | subsection | text; Y grows downwards
+              Kind: section | subsection | text | figure | table;
+              Y grows downwards
       Arrows = ordered set of arrow(A, B, Style, Label), at most one for each
               A, B and Style. Label is a string, "" if there is none.
               solid: "A comes before B"; dotted: a relation, no constraint
+      Labels = ordered set of Id-Label, at most one for each node: the \label
+              of a figure or a table, a string. A node that was one before
+              may keep its own, in case it becomes one again
       The solid arrows, as pairs A-B, are called edges below.
 
     Invariant: read from top to bottom (left to right at equal height), the
@@ -33,6 +37,9 @@
             delete_arrow/4,         % +Doc0, +A-B, +Style, -Doc
             doc_order/2,            % +Doc, -Ids
             doc_node/3,             % +Doc, ?Id, -Node
+            doc_label/3,            % +Doc, ?Id, -Label
+            set_label/4,            % +Doc0, +Id, +Label, -Doc
+            float_kind/1,           % ?Kind
             valid_doc/1,            % @Doc
             save_doc/2,             % +File, +Doc
             save_doc/3,             % +File, +Doc, +Bib
@@ -47,28 +54,45 @@
 :- use_module(library(readutil)).
 :- use_module(library(error)).
 
-empty_doc(doc([], [])).
+empty_doc(doc([], [], [])).
 
-doc_node(doc(Ns, _), Id, node(Id, K, T, X, Px, Py)) :-
+doc_node(doc(Ns, _, _), Id, node(Id, K, T, X, Px, Py)) :-
     member(node(Id, K, T, X, Px, Py), Ns).
 
-add_node(doc(Ns, Es), Kind, Title, X-Y, doc([N|Ns], Es), Id) :-
+%   A node without a label fails. Label "" removes it.
+
+doc_label(doc(_, _, Ls), Id, Label) :-
+    member(Id-Label, Ls).
+
+set_label(doc(Ns, As, Ls0), Id, Label, doc(Ns, As, Ls)) :-
+    exclude(label_of(Id), Ls0, Ls1),
+    (   Label == "" -> Ls = Ls1 ; ord_add_element(Ls1, Id-Label, Ls) ).
+
+label_of(Id, Id-_).
+
+%   The kinds that LaTeX moves to a good place, with a caption and a number
+
+float_kind(figure).
+float_kind(table).
+
+add_node(doc(Ns, Es, Ls), Kind, Title, X-Y, doc([N|Ns], Es, Ls), Id) :-
     findall(I, member(node(I,_,_,_,_,_), Ns), Is),
     max_list([0|Is], Max),
     Id is Max+1,
     N = node(Id, Kind, Title, "", X, Y).
 
-update_node(doc(Ns0, Es), Id, Kind, Title, Text, doc(Ns, Es)) :-
+update_node(doc(Ns0, Es, Ls), Id, Kind, Title, Text, doc(Ns, Es, Ls)) :-
     selectchk(node(Id, _, _, _, X, Y), Ns0, node(Id, Kind, Title, Text, X, Y), Ns).
 
-delete_node(doc(Ns0, Es0), Id, doc(Ns, Es)) :-
+delete_node(doc(Ns0, Es0, Ls0), Id, doc(Ns, Es, Ls)) :-
     selectchk(node(Id,_,_,_,_,_), Ns0, Ns),
-    exclude(touches(Id), Es0, Es).
+    exclude(touches(Id), Es0, Es),
+    exclude(label_of(Id), Ls0, Ls).
 
 touches(Id, arrow(Id,_,_,_)) :- !.
 touches(Id, arrow(_,Id,_,_)).
 
-doc_edges(doc(_, As), Es) :-
+doc_edges(doc(_, As, _), Es) :-
     findall(A-B, member(arrow(A,B,solid,_), As), Es).
 
 solid_arrow(A-B, arrow(A, B, solid, "")).
@@ -76,7 +100,7 @@ solid_arrow(A-B, arrow(A, B, solid, "")).
 delete_edge(Doc0, E, Doc) :-
     delete_arrow(Doc0, E, solid, Doc).
 
-delete_arrow(doc(Ns, As0), A-B, Style, doc(Ns, As)) :-
+delete_arrow(doc(Ns, As0, Ls), A-B, Style, doc(Ns, As, Ls)) :-
     exclude(is_arrow(A, B, Style), As0, As).
 
 is_arrow(A, B, Style, arrow(A, B, Style, _)).
@@ -87,9 +111,9 @@ is_arrow(A, B, Style, arrow(A, B, Style, _)).
 %   Checking the direct edges is enough: if they all hold, the indirect
 %   precedences hold too.
 
-move_node(doc(Ns0, Es), Id, X-Y, Result) :-
+move_node(doc(Ns0, Es, Ls), Id, X-Y, Result) :-
     selectchk(node(Id, K, T, S, _, _), Ns0, node(Id, K, T, S, X, Y), Ns),
-    Doc = doc(Ns, Es),
+    Doc = doc(Ns, Es, Ls),
     (   violated(Doc, E)
     ->  Result = constraint(E)
     ;   Result = ok(Doc)
@@ -113,9 +137,10 @@ under([I|Is], Kind, Doc, [I|Block]) :-
     under(Is, Kind, Doc, Block).
 under(_, _, _, []).
 
-inside(text, section).
-inside(text, subsection).
 inside(subsection, section).
+inside(Kind, Section) :-
+    memberchk(Kind, [text, figure, table]),
+    memberchk(Section, [section, subsection]).
 
 kind(Doc, Id, Kind) :-
     doc_node(Doc, Id, node(_, Kind, _, _, _, _)),
@@ -129,7 +154,7 @@ kind(Doc, Id, Kind) :-
 %   no room, all the following nodes move down by the same amount.
 
 move_in_order(Doc, Id, Before, Result) :-
-    Doc = doc(Ns, As),
+    Doc = doc(Ns, As, Ls),
     doc_edges(Doc, Es),
     doc_order(Doc, Order),
     block(Doc, Id, Block),
@@ -158,7 +183,7 @@ move_in_order(Doc, Id, Before, Result) :-
         ->  shift(Post, End+70-YN, Ns1, Ns2)
         ;   Ns2 = Ns1
         ),
-        Result = ok(doc(Ns2, As))
+        Result = ok(doc(Ns2, As, Ls))
     ).
 
 y(Ns, Id, Y) :- memberchk(node(Id,_,_,_,_,Y), Ns).
@@ -174,11 +199,11 @@ shift_node(Ids, Delta, node(I,K,T,S,X,Y0), node(I,K,T,S,X,Y)) :-
 %   Give every node the position in Positions, a list of Id-(X-Y). Fails
 %   if the text order would change.
 
-arrange(doc(Ns0, Es), Positions, Doc) :-
+arrange(doc(Ns0, Es, Ls), Positions, Doc) :-
     maplist(place(Positions), Ns0, Ns),
-    Doc = doc(Ns, Es),
+    Doc = doc(Ns, Es, Ls),
     \+ violated(Doc, _),
-    doc_order(doc(Ns0, Es), Order),
+    doc_order(doc(Ns0, Es, Ls), Order),
     doc_order(Doc, Order).
 
 place(Positions, node(I,K,T,S,_,_), node(I,K,T,S,X,Y)) :-
@@ -197,12 +222,12 @@ add_edge(Doc, E, Result) :-
 %!  add_arrow(+Doc0, +Arrow, -Result)
 %   As add_edge/3. A dotted arrow is never refused, unless it exists.
 
-add_arrow(doc(Ns, As), Arrow, Result) :-
+add_arrow(doc(Ns, As, Ls), Arrow, Result) :-
     Arrow = arrow(A, B, Style, _),
     (   memberchk(arrow(A, B, Style, _), As)
     ->  Result = exists
     ;   ord_add_element(As, Arrow, As1),
-        Doc1 = doc(Ns, As1),
+        Doc1 = doc(Ns, As1, Ls),
         (   Style == dotted
         ->  Result = ok(Doc1)
         ;   graph(Doc1, G),
@@ -228,7 +253,7 @@ acyclic(Doc) :-
     top_sort(G, _).
 
 graph(Doc, G) :-
-    Doc = doc(Ns, _),
+    Doc = doc(Ns, _, _),
     doc_edges(Doc, Es),
     findall(I, member(node(I,_,_,_,_,_), Ns), Is),
     vertices_edges_to_ugraph(Is, Es, G).
@@ -249,7 +274,7 @@ path(N, To, G, Seen, [N|Path]) :-
 
 %!  violated(+Doc, -Edge) is semidet.
 violated(Doc, A-B) :-
-    Doc = doc(Ns, As),
+    Doc = doc(Ns, As, _),
     member(arrow(A, B, solid, _), As),
     memberchk(node(A,_,_,_,XA,YA), Ns),
     memberchk(node(B,_,_,_,XB,YB), Ns),
@@ -270,7 +295,7 @@ node_pos(node(I,_,_,_,X,Y), pos(Y,X,I)).
 %   with no predecessors still to be written.
 
 doc_order(Doc, Ids) :-
-    Doc = doc(Ns, _),
+    Doc = doc(Ns, _, _),
     doc_edges(Doc, Es),
     by_position(Ns, Sorted),
     findall(I, member(node(I,_,_,_,_,_), Sorted), Is),
@@ -292,8 +317,8 @@ starts_at(I, I-_).
 restore_invariant(Doc, Doc) :-
     \+ violated(Doc, _),
     !.
-restore_invariant(doc(Ns, Es), doc(Ns1, Es)) :-
-    doc_order(doc(Ns, Es), Ids),
+restore_invariant(doc(Ns, Es, Ls), doc(Ns1, Es, Ls)) :-
+    doc_order(doc(Ns, Es, Ls), Ids),
     by_position(Ns, Slots),
     maplist(fill_slot(Ns), Ids, Slots, Ns1).
 
@@ -303,8 +328,8 @@ fill_slot(Ns, Id, node(_,_,_,_,X,Y), node(Id,K,T,S,X,Y)) :-
 %!  valid_doc(@Doc) is semidet.
 valid_doc(Doc) :-
     ground(Doc),
-    Doc = doc(Ns, As),
-    is_list(Ns), is_list(As),
+    Doc = doc(Ns, As, Ls),
+    is_list(Ns), is_list(As), is_list(Ls),
     maplist(valid_node, Ns),
     findall(I, member(node(I,_,_,_,_,_), Ns), Is),
     is_set(Is),
@@ -315,12 +340,15 @@ valid_doc(Doc) :-
              memberchk(Style, [solid, dotted]), string(Label) )),
     findall(k(A, B, Style), member(arrow(A, B, Style, _), As), Keys),
     is_set(Keys),
+    sort(1, @<, Ls, Ls),                    % ordered, one for each node
+    forall(member(L, Ls),
+           ( L = Id-Label, memberchk(Id, Is), string(Label), Label \== "" )),
     acyclic(Doc),
     \+ violated(Doc, _).
 
 valid_node(node(I, K, T, S, X, Y)) :-
     integer(I), I > 0,
-    memberchk(K, [section, subsection, text]),
+    memberchk(K, [section, subsection, text, figure, table]),
     string(T), string(S), integer(X), integer(Y).
 
 %!  save_doc(+File, +Doc)
@@ -338,8 +366,9 @@ save_doc(File, Doc, Bib) :-
     atom_concat(File, '.tmp', Tmp),
     setup_call_cleanup(
         open(Tmp, write, Out, [encoding(utf8)]),
-        ( format(Out, '% LogicalCompose 3~n', []),
+        ( format(Out, '% LogicalCompose 4~n', []),
           format(Out, '% node(Id, Kind, Title), position(Id, X, Y), text(Id, LaTeX)~n', []),
+          format(Out, '% label(Id, Label): the \\label of a figure or a table~n', []),
           format(Out, '% arrow(From, To, Style, Label): a solid arrow means "From comes before To"~n~n', []),
           forall(member(Fact, Facts),
                  write_term(Out, Fact, [quoted(true), spacing(next_argument),
@@ -349,9 +378,12 @@ save_doc(File, Doc, Bib) :-
     rename_file(Tmp, File).
 
 doc_facts(Doc, Bib, Facts) :-
-    Doc = doc(_, Arrows),
+    Doc = doc(_, Arrows, _),
     doc_order(Doc, Ids),
-    findall(F, ( member(Id, Ids), doc_node(Doc, Id, N), node_fact(N, F) ), Fs),
+    findall(F, ( member(Id, Ids),
+                 (   doc_node(Doc, Id, N), node_fact(N, F)
+                 ;   doc_label(Doc, Id, L), F = label(Id, L)
+                 ) ), Fs),
     (   Bib == none -> Bs = [] ; Bs = [bibliography(Bib)] ),
     append([Fs, Arrows, Bs], Facts).
 
@@ -393,7 +425,7 @@ read_facts(In, Facts) :-
         read_facts(In, Ts)
     ).
 
-facts_doc([doc(Ns0, Es)], doc(Ns, As)) :-
+facts_doc([doc(Ns0, Es)], doc(Ns, As, [])) :-
     !,
     is_list(Ns0), is_list(Es),
     maplist(upgrade_node, Ns0, Ns),
@@ -409,13 +441,16 @@ facts_doc(Facts, Doc) :-
     sort(1, @>=, Ns0, Ns),                  % as add_node/6 leaves them
     findall(arrow(A, B, S, L), member(arrow(A, B, S, L), Facts), As0),
     sort(As0, As),
-    Doc0 = doc(Ns, As),
+    findall(I-L, member(label(I, L), Facts), Ls0),
+    sort(Ls0, Ls),
+    Doc0 = doc(Ns, As, Ls),
     acyclic(Doc0),
     restore_invariant(Doc0, Doc).           % the file may have been edited by hand
 
 known_fact(node(_, _, _)).
 known_fact(position(_, _, _)).
 known_fact(text(_, _)).
+known_fact(label(_, _)).
 known_fact(arrow(_, _, _, _)).
 
 upgrade_node(node(I,K0,T,S,X,Y), node(I,K,T,S,X,Y)) :-

@@ -34,9 +34,10 @@ render_key(Doc, context(Project, Bib), Key) :-
 
 parts(Doc, Parts) :-
     doc_order(Doc, Ids),
-    findall(part(Id, Kind, Title, Text),
+    findall(part(Id, Kind, Text, LaTeX),
             ( member(Id, Ids),
-              doc_node(Doc, Id, node(_, Kind, Title, Text, _, _)) ),
+              doc_node(Doc, Id, node(_, Kind, _, Text, _, _)),
+              node_latex(Doc, Id, LaTeX) ),
             Parts).
 
 %!  render_doc(+Doc, +Context, +Width, -Dir, -Results)
@@ -108,7 +109,7 @@ attempt(N, Parts, Env, HasBib, Dir, Failed0, Failed) :-
         )
     ).
 
-shown(_, part(_, text, _, Text)) :-
+shown(_, part(_, text, Text, _)) :-
     split_string(Text, "", " \t\r\n", [""]),
     !,
     fail.
@@ -145,11 +146,10 @@ bibliography_lines(Dir, S) :-
     bibliography_style(Pre, Style),
     format(string(S), "~s\\bibliography{refs}~n", [Style]).
 
-part_tex(part(Id, Kind, Title, Text), S) :-
-    node_heading(Kind, Title, Head),
+part_tex(part(Id, _, _, LaTeX), S) :-
     format(string(S),
-           "% [node ~d]~n\\begin{preview}~n~w~w~n\\end{preview}~n~n",
-           [Id, Head, Text]).
+           "% [node ~d]~n\\begin{preview}~n~w~n\\end{preview}~n~n",
+           [Id, LaTeX]).
 
 pages(Dir, Width, Pngs) :-
     column_width(Dir, Points),

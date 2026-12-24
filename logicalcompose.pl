@@ -78,6 +78,12 @@ open_window(F) :-
 node_colour(Kind, Colour) :-
     config(colours, Kind, Colour).
 
+title_font(Kind, Title) :-
+    (   memberchk(Kind, [section, subsection])
+    ->  send(Title, font, bold)
+    ;   true
+    ).
+
 %   The sizes below are meant for a font 21 pixels high. On a scaled display
 %   (for example at 200%) fonts grow but pixels do not: px/2 converts a size
 %   to the display scale and from_px/2 converts it back. Positions in the
@@ -143,7 +149,7 @@ initialise(N, Id:int, Kind:name, Title:string, Rank:int) :->
     send(N, display, new(T, text('')), point(X2, Y)),
     send(T, name, title),
     send(T, colour, black),
-    (   Kind == text -> true ; send(T, font, bold) ),
+    title_font(Kind, T),
     send(T, margin, TW, wrap),
     send(N, title, Title).
 
@@ -800,6 +806,21 @@ title(B, Title:string) :->
     get(B, member, title, T),
     send(T, string, Title).
 
+label(B, Label:string) :->
+    "The \\label of a figure or a table, at the right of the header"::
+    get(B, member, label, L),
+    send(L, string, Label),
+    get(B, member, header, H),
+    get(H, width, W),
+    get(L, width, LW),
+    px(8, Gap),
+    X is W-LW-Gap,
+    send(L, x, X),
+    get(B, member, title, T),
+    get(T, x, TX),
+    TW is max(Gap, X-TX-Gap),
+    send(T, margin, TW, clip).
+
 edited(_B) :->
     "Pass the text to the session, if it can be edited"::
     true.
@@ -928,9 +949,12 @@ draw_header(B, Font, Kind, Title, Rank) :-
     send(B, display, new(T, text(Title)), point(X2, Y)),
     send(T, name, title),
     send(T, colour, black),
-    (   Kind == text -> true ; send(T, font, bold) ),
+    title_font(Kind, T),
     TW is W-Rest,
-    send(T, margin, TW, clip).
+    send(T, margin, TW, clip),
+    send(B, display, new(L, text('')), point(X2, Y)),
+    send(L, name, label),
+    send(L, colour, '#555555').
 
 
 :- pce_begin_class(lc_view_box, lc_box, "An idea as LaTeX renders it").
@@ -1049,7 +1073,7 @@ node_sizes(P, Sizes:prolog) :<-
 
 draw(P, Doc:prolog) :->
     "Redraw everything from the document"::
-    Doc = doc(_, As),
+    Doc = doc(_, As, _),
     get(P?visible, position, Pos),
     send(P, clear),
     new(G, figure),
@@ -1159,7 +1183,7 @@ arrow(P, A:int, B:int, Style:name, C:lc_arrow) :<-
 
 edit_label(P, A:int, B:int, Style:name) :->
     "Open a field on the arrow, with its label"::
-    session_doc(doc(_, As)),
+    session_doc(doc(_, As, _)),
     memberchk(arrow(A, B, Style, Label), As),
     get(P, arrow, A, B, Style, C),
     new(E, lc_label_editor(a(A, B, Style), Label, 28)),
@@ -1391,7 +1415,8 @@ draw(P, Doc:prolog) :->
     doc_order(Doc, Ids),
     forall(nth1(Rank, Ids, Id),
            ( doc_node(Doc, Id, node(Id, K, T, S, _, _)),
-             send(P, new_box, Id, K, T, S, Rank) )),
+             send(P, new_box, Id, K, T, S, Rank),
+             send(P, show_label, Doc, Id) )),
     send(P, stack),
     keep_scroll(P, Pos),
     send(P, render).
@@ -1571,7 +1596,13 @@ retitle(P, Doc:prolog, Id:int) :->
     doc_node(Doc, Id, node(_, _, T, _, _, _)),
     get(P, box, Id, B),
     send(B, title, T),
+    send(P, show_label, Doc, Id),
     send(P, render).
+
+show_label(P, Doc:prolog, Id:int) :->
+    get(P, box, Id, B),
+    (   node_float(Doc, Id, _, Label) -> true ; Label = "" ),
+    send(B, label, Label).
 
 flush(P) :->
     "Collect text entered without the keyboard, such as a mouse paste"::
@@ -1803,7 +1834,21 @@ report_kind(F, Id:int) :->
     session_doc(Doc),
     doc_node(Doc, Id, node(_, Kind, T, _, _, _)),
     kind_name(Kind, Name),
-    send(F, report, status, '"%s": %s', T, Name).
+    (   node_float(Doc, Id, _, Label)
+    ->  send(F, report, status,
+             '%s. The title is the caption; refer to it with %sref{%s}', Name, '\\', Label)
+    ;   float_kind(Kind)
+    ->  send(F, report, warning,
+             'The text of "%s" already has a figure or a table: it is exported as it is, without a new caption', T)
+    ;   doc_label(Doc, Id, Label),
+        label_users(Doc, Label, Users),
+        doc_refs(Doc, _, Problems),
+        memberchk(undefined(_, Label), Problems)
+    ->  length(Users, N),
+        send(F, report, warning,
+             '"%s" is no longer a figure or a table: %d ideas still refer to %s', T, N, Label)
+    ;   send(F, report, status, '"%s": %s', T, Name)
+    ).
 
 show_selection(F) :->
     "Fill the fields from the selected node"::
@@ -1867,7 +1912,7 @@ undo(F) :->
 
 new_node(F) :->
     "New idea below all the others"::
-    session_doc(doc(Ns, _)),
+    session_doc(doc(Ns, _, _)),
     findall(Y, ( member(node(_,_,_,_,_,Y0), Ns), Y is Y0+70 ), Ys),
     max_list([20|Ys], Y1),
     send(F, create_node, 40, Y1).
@@ -2040,7 +2085,11 @@ report_refs(F) :->
     doc_refs(Doc, _, [Problem|_]),
     (   Problem = undefined(Id, L)
     ->  title(Doc, Id, T),
-        send(F, report, warning, '"%s" refers to %s, but no text has that label', T, L)
+        send(F, report, warning, '"%s" refers to %s, but nothing has that label', T, L)
+    ;   Problem = early(Id, L)
+    ->  title(Doc, Id, T),
+        send(F, report, warning,
+             'In the figure "%s", %s comes before the caption: its number is wrong', T, L)
     ;   Problem = duplicate(Id, L),
         title(Doc, Id, T),
         send(F, report, warning, 'The label %s is defined more than once, the last time in "%s"', L, T)
@@ -2066,7 +2115,7 @@ toggle_style(F) :->
     get(P, selection, Sel),
     (   Sel = edge(A-B, Style0)
     ->  other_style(Style0, Style),
-        session_doc(doc(_, As)),
+        session_doc(doc(_, As, _)),
         memberchk(arrow(A, B, Style0, Label), As),
         send(F, change_arrow, a(A, B, Style0), Style, Label)
     ;   get(F, arrow_style, Style0),
@@ -2092,7 +2141,7 @@ edit_label(F, A:int, B:int, Style:name) :->
 label_written(F, Arrow:prolog, Text:prolog) :->
     "A label from logicalcompose.ini also sets the style"::
     Arrow = a(A, B, Style0),
-    session_doc(doc(_, As)),
+    session_doc(doc(_, As, _)),
     get(F, canvas, P),
     get(P, selection, Sel),
     (   Text \== cancelled,
@@ -2132,6 +2181,10 @@ IDEAS
   Change the order     drag a node up or down, or a text box by its header
   Change the title     double-click the header of its text box
   Change the kind      right-click its node, or the header of its text box
+  Figure, Table        the title is the caption, the text only the content, for
+                       example \includegraphics or a tabular. The label to use
+                       in \ref is on the right of the header. It follows the
+                       title until a text refers to it, then it stays
   Delete               select it in the graph, then Canc
   Move the view        drag an empty area of the graph
   Zoom                 Ctrl and the mouse wheel. The wheel alone scrolls, and
@@ -2167,6 +2220,8 @@ target_label(unlabelled(tab, _, _), "a table without a label").
 kind_name(section,    'Section').
 kind_name(subsection, 'Subsection').
 kind_name(text,       'Text').
+kind_name(figure,     'Figure').
+kind_name(table,      'Table').
 
 other_style(solid, dotted).
 other_style(dotted, solid).
@@ -2179,9 +2234,9 @@ delete_selection(F) :->
     send(F, commit),
     get(F, canvas, P),
     get(P, selection, Sel),
-    session_doc(doc(_, E0)),        % arrows
+    session_doc(doc(_, E0, _)),        % arrows
     (   Sel = node(Id), session_do(delete(Id), ok)
-    ->  session_doc(doc(_, E1)),
+    ->  session_doc(doc(_, E1, _)),
         length(E0, N0), length(E1, N1), N is N0-N1,
         send(F, show_only, none),
         send(F, report, status, 'Idea deleted, with %d arrows', N)

@@ -21,7 +21,7 @@
 %   nothing, so only the real arrows attract nodes sideways.
 
 layout_positions(Doc, Sizes, Positions) :-
-    Doc = doc(_, Arrows0),
+    Doc = doc(_, Arrows0, _),
     doc_order(Doc, Ids),
     (   Ids == []
     ->  Positions = []

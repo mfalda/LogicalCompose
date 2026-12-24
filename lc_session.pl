@@ -29,6 +29,7 @@
 :- use_module(library(filesex)).
 :- use_module(library(apply)).
 :- use_module(lc_model).
+:- use_module(lc_refs).
 
 :- dynamic
     doc/1,                          % current document
@@ -93,7 +94,7 @@ session_do(Action, Result) :-
     ),
     !.
 
-act(add(K, T, Pos), D, ok(New, Id)) :- add_node(D, K, T, Pos, New, Id).
+act(add(K, T, Pos), D, ok(New, Id)) :- add_node(D, K, T, Pos, New0, Id), relabel(New0, Id, New).
 act(delete(Id), D, ok(New))         :- delete_node(D, Id, New).
 act(disconnect(E), D, ok(New))      :- delete_edge(D, E, New).
 act(move(Id, Pos), D, R)            :- move_node(D, Id, Pos, R).
@@ -125,7 +126,8 @@ session_edit(Id, Kind, Title, Text) :-
     !,
     (   k(Kind, Title, Text) == k(K0, T0, S0)
     ->  true
-    ;   update_node(Doc, Id, Kind, Title, Text, New),
+    ;   update_node(Doc, Id, Kind, Title, Text, New0),
+        (   Kind-Title == K0-T0 -> New = New0 ; relabel(New0, Id, New) ),
         (   editing(Id)
         ->  true
         ;   retractall(editing(_)),
@@ -152,7 +154,8 @@ session_undo :-
     broadcast(lc(document(Doc))).
 
 session_load(File0) :-
-    load_doc(File0, Doc, Bib0),
+    load_doc(File0, Doc0, Bib0),
+    complete_labels(Doc0, Doc),
     absolute_file_name(File0, File),
     start(Doc),
     assertz(file(File)),

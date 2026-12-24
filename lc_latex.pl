@@ -8,7 +8,7 @@
             project_preamble/2,     % +ProjectFile, -PreambleFile
             default_preamble/1,     % -String
             bibliography_style/2,   % +PreambleFile, -String
-            node_heading/3,         % +Kind, +Title, -String
+            node_latex/3,           % +Doc, +Id, -String
             write_file/2,           % +File, +String
             latexmk/6,              % +Dir, +Tex, +OutDir, +Env, -Status, -Log
             run_program/5,          % +Name, +Args, +Dir, -Status, -Log
@@ -16,6 +16,7 @@
           ]).
 :- use_module(lc_model).
 :- use_module(lc_bib).
+:- use_module(lc_refs).
 :- use_module(lc_config).
 :- use_module(library(lists)).
 :- use_module(library(apply)).
@@ -31,7 +32,8 @@ old_marker("% Generato da LogicalCompose: le modifiche fatte qui vengono sovrasc
 
 %!  doc_body(+Doc, -Body:string)
 %   Titles and texts are LaTeX and pass through unchanged. The title of a
-%   "text" node is only a label, and ends up in a comment.
+%   "text" node is only a name, and ends up in a comment. That of a figure or
+%   a table is its caption.
 
 doc_body(Doc, Body) :-
     doc_order(Doc, Ids),
@@ -39,23 +41,43 @@ doc_body(Doc, Body) :-
     atomics_to_string(Parts, Body).
 
 node_tex(Doc, Id, S) :-
-    doc_node(Doc, Id, node(Id, Kind, Title0, Text, _, _)),
+    doc_node(Doc, Id, node(Id, _, Title0, _, _, _)),
     !,
     one_line(Title0, Title),
-    heading(Kind, Title, Head),
-    format(string(S), "% [node ~d] ~w~n~w~w~n~n", [Id, Title, Head, Text]).
+    node_latex(Doc, Id, LaTeX),
+    format(string(S), "% [node ~d] ~w~n~w~n~n", [Id, Title, LaTeX]).
 
 one_line(Title0, Title) :-
     split_string(Title0, "\n\r", " ", Ls),
     atomic_list_concat(Ls, ' ', Title).
 
-node_heading(Kind, Title0, Head) :-
+%!  node_latex(+Doc, +Id, -LaTeX)
+%   The caption of a table goes above it, that of a figure below
+
+node_latex(Doc, Id, S) :-
+    doc_node(Doc, Id, node(Id, Kind, Title0, Text, _, _)),
+    !,
     one_line(Title0, Title),
-    heading(Kind, Title, Head).
+    (   node_float(Doc, Id, Kind, Label)
+    ->  config(article, 'float position', Where),
+        format(string(Caption), "\\caption{~w}~n\\label{~w}", [Title, Label]),
+        (   Kind == figure
+        ->  Parts = [Text, Caption]
+        ;   Parts = [Caption, "\\smallskip", Text]    % article leaves no space
+        ),
+        exclude(==(""), Parts, Lines),
+        atomic_list_concat(Lines, '\n', Body),
+        format(string(S), "\\begin{~w}[~w]~n\\centering~n~w~n\\end{~w}",
+               [Kind, Where, Body, Kind])
+    ;   heading(Kind, Title, Head),
+        string_concat(Head, Text, S)
+    ).
 
 heading(section, T, S)      :- format(string(S), "\\section{~w}~n", [T]).
 heading(subsection, T, S) :- format(string(S), "\\subsection{~w}~n", [T]).
 heading(text, _, "").
+heading(figure, _, "").                     % the text has its own caption
+heading(table, _, "").
 
 project_preamble(Project, Pre) :-
     file_name_extension(Base, _, Project),

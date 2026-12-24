@@ -44,7 +44,7 @@ triple_in(Triples, S, P, O, _) :-
 %   Ordered set of rdf(S, P, O)
 
 doc_triples(Doc, NS, Triples) :-
-    Doc = doc(_, Arrows),
+    Doc = doc(_, Arrows, _),
     doc_order(Doc, Ids),
     findall(T, ( nth1(Rank, Ids, Id),
                  doc_node(Doc, Id, Node),
@@ -72,6 +72,8 @@ node_triple(node(Id, Kind, Title, Text, _, _), Rank, NS, rdf(S, P, O)) :-
 class(section,    'Section').
 class(subsection, 'Subsection').
 class(text,       'Text').
+class(figure,     'Figure').
+class(table,      'Table').
 
 arrow_triple(arrow(A, B, Style, Label), NS, rdf(S, P, O)) :-
     node_iri(NS, A, SA),

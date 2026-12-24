@@ -4,11 +4,20 @@
     never stored: the text is the only source, so they cannot be out of date.
     An arrow drawn to an idea with a figure or a table writes the \ref, and
     the \label if there is none.
+
+    An idea of kind figure or table has one \label, made from its title and
+    kept in the document. The title may change it only while nothing refers to
+    it.
 */
 :- module(lc_refs,
           [ doc_refs/3,             % +Doc, -Refs, -Problems
             missing_ref/5,          % +Doc, +A-B, -From, -To, -Targets
-            add_ref/6               % +Doc, +From, +To, +Target, -Texts, -Label
+            add_ref/6,              % +Doc, +From, +To, +Target, -Texts, -Label
+            node_float/4,           % +Doc, +Id, -Kind, -Label
+            has_float/1,            % +LaTeX
+            relabel/3,              % +Doc0, +Id, -Doc
+            complete_labels/2,      % +Doc0, -Doc
+            label_users/3           % +Doc, +Label, -Ids
           ]).
 :- use_module(library(lists)).
 :- use_module(library(apply)).
@@ -21,18 +30,17 @@
 %
 %   Refs is an ordered list of ref(From, To, Labels), at most one for each
 %   pair of different ideas. Problems is a list, in text order, of
-%   undefined(Id, Label) and duplicate(Id, Label), where Id defines Label
-%   again.
+%   undefined(Id, Label), duplicate(Id, Label), where Id defines Label again,
+%   and early(Id, Label): written in the text of a figure, above its caption,
+%   Label would give the number of something else.
 
 doc_refs(Doc, Refs, Problems) :-
     doc_order(Doc, Ids),
     findall(Id-Use,
             ( member(Id, Ids),
-              doc_node(Doc, Id, node(_, _, Title, Text, _, _)),
-              member(S, [Title, Text]),
-              command_arguments(S, ref_or_label, Pairs),
-              member(Name-Label, Pairs),
-              (   Name == "label" -> Use = label(Label) ; Use = ref(Label) ) ),
+              (   node_float(Doc, Id, _, Label), Use = label(Label)
+              ;   text_use(Doc, Id, Use)
+              ) ),
             Uses),
     findall(L-Id, member(Id-label(L), Uses), Defs),
     findall((A-B)-L,
@@ -41,8 +49,24 @@ doc_refs(Doc, Refs, Problems) :-
     sort(Links0, Links),
     group_pairs_by_key(Links, Groups),
     maplist(group_ref, Groups, Refs),
-    findall(P, problem(Uses, Defs, P), Problems0),
+    findall(P, ( problem(Uses, Defs, P) ; early_label(Doc, Ids, P) ), Problems0),
     list_to_set(Problems0, Problems).
+
+%   Use is ref(Label) or label(Label), as written by the user
+
+text_use(Doc, Id, Use) :-
+    doc_node(Doc, Id, node(_, _, Title, Text, _, _)),
+    member(S, [Title, Text]),
+    command_arguments(S, ref_or_label, Pairs),
+    member(Name-Label, Pairs),
+    (   Name == "label" -> Use = label(Label) ; Use = ref(Label) ).
+
+early_label(Doc, Ids, early(Id, Label)) :-
+    member(Id, Ids),
+    node_float(Doc, Id, figure, _),
+    doc_node(Doc, Id, node(_, _, _, Text, _, _)),
+    \+ ( mask_comments(Text, Code), sub_string(Code, _, _, _, "\\caption") ),
+    command_arguments(Text, ==("label"), [_-Label|_]).
 
 group_ref((A-B)-Ls, ref(A, B, Ls)).
 
@@ -64,6 +88,78 @@ ref_or_label("cref").                       % also \Cref: names are in lower cas
 
 
                 /*******************************
+                *      FIGURES AND TABLES      *
+                *******************************/
+
+%!  node_float(+Doc, +Id, -Kind, -Label) is semidet.
+%
+%   Id is a figure or a table, to be written with an environment, a caption
+%   and Label. Fails if its text already contains an environment of this
+%   sort: they cannot be nested, so the text is left as it is.
+
+node_float(Doc, Id, Kind, Label) :-
+    doc_node(Doc, Id, node(_, Kind, _, Text, _, _)),
+    float_kind(Kind),
+    \+ has_float(Text),
+    doc_label(Doc, Id, Label),
+    !.
+
+has_float(Text) :-
+    mask_comments(Text, Code),
+    float_environment(Env),
+    format(string(Begin), "\\begin{~w}", [Env]),
+    sub_string(Code, _, _, _, Begin),
+    !.
+
+float_environment(Env) :- float(Env, _).
+float_environment(wrapfigure).
+float_environment(wraptable).
+float_environment(sidewaysfigure).
+float_environment(sidewaystable).
+float_environment(longtable).
+
+%!  label_users(+Doc, +Label, -Ids)
+%   The ideas that refer to Label, in text order
+
+label_users(Doc, Label, Users) :-
+    doc_order(Doc, Ids),
+    findall(Id, ( member(Id, Ids), once(text_use(Doc, Id, ref(Label))) ), Users).
+
+%!  relabel(+Doc0, +Id, -Doc)
+%   To be called when the kind or the title of Id has changed. A label that
+%   is in use stays, also while Id is not a figure or a table.
+
+relabel(Doc, Id, Doc) :-
+    doc_label(Doc, Id, Label),
+    label_users(Doc, Label, [_|_]),
+    !.
+relabel(Doc0, Id, Doc) :-
+    set_label(Doc0, Id, "", Doc1),
+    doc_node(Doc1, Id, node(_, Kind, Title, _, _, _)),
+    (   float_kind(Kind)
+    ->  once(float(Kind, Prefix)),
+        new_label(Doc1, Prefix, Title, Label),
+        set_label(Doc1, Id, Label, Doc)
+    ;   Doc = Doc1
+    ).
+
+%!  complete_labels(+Doc0, -Doc)
+%   For a file edited by hand: a label for the figures and tables without one
+
+complete_labels(Doc0, Doc) :-
+    doc_order(Doc0, Ids),
+    foldl(complete_label, Ids, Doc0, Doc).
+
+complete_label(Id, Doc0, Doc) :-
+    (   doc_node(Doc0, Id, node(_, Kind, _, _, _, _)),
+        float_kind(Kind),
+        \+ doc_label(Doc0, Id, _)
+    ->  relabel(Doc0, Id, Doc)
+    ;   Doc = Doc0
+    ).
+
+
+                /*******************************
                 *         WRITE A REF          *
                 *******************************/
 
@@ -71,21 +167,26 @@ ref_or_label("cref").                       % also \Cref: names are in lower cas
 %
 %   Arrow A-B links an idea with figures or tables, To, and another one, From,
 %   whose text refers to none of them. If both have some, the arrow starts
-%   from the one that refers. Targets is a list of label(Label) and
+%   from the one that refers. Nothing is written in an idea of kind figure or
+%   table: its text is the picture or the rows, not a sentence. Targets is a list of label(Label) and
 %   unlabelled(Prefix, Position, Caption): a \label can be written at
 %   Position, and Caption tells whether it follows a \caption.
 
 missing_ref(Doc, A-B, From, To, Targets) :-
-    (   node_targets(Doc, B, Targets)
-    ->  From = A, To = B
-    ;   node_targets(Doc, A, Targets),
-        From = B, To = A
+    (   From = A, To = B
+    ;   From = B, To = A
     ),
+    \+ node_float(Doc, From, _, _),
+    node_targets(Doc, To, Targets),
+    !,
     doc_refs(Doc, Refs, _),
     \+ ( member(ref(From, To, Ls), Refs),
          member(label(L), Targets),
          memberchk(L, Ls) ).
 
+node_targets(Doc, Id, [label(Label)]) :-
+    node_float(Doc, Id, _, Label),
+    !.
 node_targets(Doc, Id, Targets) :-
     doc_node(Doc, Id, node(_, _, _, Text, _, _)),
     findall(T, float_target(Text, T), Targets0),
@@ -205,9 +306,8 @@ new_label(Doc, Prefix, Title, Label) :-
     exclude(==(""), Ws0, Ws1),
     (   Ws1 = [W1,W2,W3,W4|_] -> Ws = [W1,W2,W3,W4] ; Ws = Ws1 ),
     (   Ws == [] -> Name = Prefix ; atomic_list_concat(Ws, '-', Name) ),
-    Doc = doc(Ns, _),
-    findall(L, ( member(node(_, _, T, X, _, _), Ns), member(U, [T, X]),
-                 command_arguments(U, ==("label"), Ps), member(_-L, Ps) ), Used),
+    findall(L, ( doc_label(Doc, _, L)
+               ; doc_node(Doc, Id, _), text_use(Doc, Id, label(L)) ), Used),
     between(1, inf, N),
     (   N =:= 1
     ->  format(string(Label), "~w:~w", [Prefix, Name])
