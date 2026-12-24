@@ -3,7 +3,16 @@
           [ doc_body/2,             % +Doc, -String
             export_tex/2,           % +Doc, +TexFile
             export_tex/3,           % +Doc, +BibFile, +TexFile
-            compile_tex/2           % +TexFile, -Result
+            compile_tex/2,          % +TexFile, -Result
+                                    % the rest is for lc_render
+            project_preamble/2,     % +ProjectFile, -PreambleFile
+            default_preamble/1,     % -String
+            bibliography_style/2,   % +PreambleFile, -String
+            node_heading/3,         % +Kind, +Title, -String
+            write_file/2,           % +File, +String
+            latexmk/6,              % +Dir, +Tex, +OutDir, +Env, -Status, -Log
+            run_program/5,          % +Name, +Args, +Dir, -Status, -Log
+            log_error/4             % +Log, +TexFile, -NodeId, -Message
           ]).
 :- use_module(lc_model).
 :- use_module(lc_bib).
@@ -32,14 +41,26 @@ doc_body(Doc, Body) :-
 node_tex(Doc, Id, S) :-
     doc_node(Doc, Id, node(Id, Kind, Title0, Text, _, _)),
     !,
-    split_string(Title0, "\n\r", " ", Ls),
-    atomic_list_concat(Ls, ' ', Title),
+    one_line(Title0, Title),
     heading(Kind, Title, Head),
     format(string(S), "% [node ~d] ~w~n~w~w~n~n", [Id, Title, Head, Text]).
+
+one_line(Title0, Title) :-
+    split_string(Title0, "\n\r", " ", Ls),
+    atomic_list_concat(Ls, ' ', Title).
+
+node_heading(Kind, Title0, Head) :-
+    one_line(Title0, Title),
+    heading(Kind, Title, Head).
 
 heading(section, T, S)      :- format(string(S), "\\section{~w}~n", [T]).
 heading(subsection, T, S) :- format(string(S), "\\subsection{~w}~n", [T]).
 heading(text, _, "").
+
+project_preamble(Project, Pre) :-
+    file_name_extension(Base, _, Project),
+    file_name_extension(Base, tex, Tex),
+    preamble_file(Tex, Pre).
 
 %   A preamble with the old Italian name, if there is one, is still used.
 preamble_file(Tex, Pre) :-
@@ -93,13 +114,18 @@ bibliography(_, Body, _, _, "") :-
     !.
 bibliography(Bib, _, Pre, File, S) :-
     bib_for_tex(Bib, File, Name),
+    bibliography_style(Pre, Style),
+    format(string(S), "~s\\bibliography{~w}~n", [Style, Name]).
+
+%   Empty if the preamble sets the style
+
+bibliography_style(Pre, Style) :-
     read_file_to_string(Pre, P, [encoding(utf8)]),
     (   sub_string(P, _, _, _, "\\bibliographystyle")
     ->  Style = ""
     ;   config(article, 'citation style', BibStyle),
         format(string(Style), "\\bibliographystyle{~w}~n", [BibStyle])
-    ),
-    format(string(S), "~s\\bibliography{~w}~n", [Style, Name]).
+    ).
 
 %   LaTeX and BibTeX do not accept spaces and some other characters in the
 %   path. A .bib file with a simple name, next to the .tex, is used directly;
@@ -177,30 +203,41 @@ preamble({|string||
 
 compile_tex(File0, Result) :-
     absolute_file_name(File0, File, [access(read)]),
-    (   absolute_file_name(path(latexmk), Exe,
-                           [access(execute), extensions(['', exe]), file_errors(fail)])
+    (   program(latexmk, _)
     ->  file_directory_name(File, Dir),
         file_base_name(File, TexName),
         file_name_extension(Base, _, TexName),
         setup_call_cleanup(
             ( tmp_file(logicalcompose, Tmp), make_directory(Tmp) ),
-            ( atom_concat('-outdir=', Tmp, OutDir),
-              run(Exe, ['-pdf', '-interaction=nonstopmode', '-halt-on-error',
-                        '-file-line-error', OutDir, TexName],
-                  Dir, Status, Log),
+            ( latexmk(Dir, TexName, Tmp, [], Status, Log),
               compile_result(Status, Log, File, Dir, Tmp, Base, Result)
             ),
             delete_directory_and_contents(Tmp))
     ;   Result = missing(latexmk)
     ).
 
-run(Exe, Args, Dir, Status, Log) :-
+latexmk(Dir, TexName, OutDir, Env, Status, Log) :-
+    atom_concat('-outdir=', OutDir, OutOption),
+    run_program(latexmk,
+                ['-pdf', '-interaction=nonstopmode', '-halt-on-error',
+                 '-file-line-error', OutOption, TexName],
+                Dir, Env, Status, Log).
+
+program(Name, Exe) :-
+    absolute_file_name(path(Name), Exe,
+                       [access(execute), extensions(['', exe]), file_errors(fail)]).
+
+run_program(Name, Args, Dir, Status, Log) :-
+    run_program(Name, Args, Dir, [], Status, Log).
+
+run_program(Name, Args, Dir, Env, Status, Log) :-
+    (   program(Name, Exe) -> true ; existence_error(program, Name) ),
     setup_call_cleanup(
         process_create(Exe, Args,
                        [ cwd(Dir), stdin(null), stdout(pipe(Out)),
                          stderr(null), process(Pid), window(false),
                          % log lines not broken at 79 characters
-                         environment([max_print_line=1000]) ]),
+                         environment([max_print_line=1000|Env]) ]),
         ( set_stream(Out, encoding(octet)),
           read_string(Out, _, Log) ),
         close(Out)),
@@ -213,6 +250,12 @@ compile_result(exit(0), _, _, Dir, Tmp, Base, ok(Pdf)) :-
     directory_file_path(Dir, Name, Pdf),
     copy_file(New, Pdf).
 compile_result(_, Log, File, _, _, _, failed(Id, Msg)) :-
+    log_error(Log, File, Id, Msg).
+
+%!  log_error(+Log, +TexFile, -NodeId, -Message)
+%   First error in the log. NodeId is 0 if it is not in a node.
+
+log_error(Log, File, Id, Msg) :-
     split_string(Log, "\n", "\r", Lines),
     file_base_name(File, Name),
     (   member(L, Lines),

@@ -23,6 +23,8 @@
 :- use_module(lc_popup).
 :- use_module(lc_turtle).
 :- use_module(lc_commands).
+:- use_module(lc_render).
+:- use_module(library(filesex)).
 
 
 %   The window must be created in the graphics thread: with swipl-win the
@@ -599,47 +601,62 @@ popup_step(page_down,  8).
 
 :- pce_global(@lc_box_drag, new(lc_box_drag)).
 
-:- pce_begin_class(lc_box(ident), device, "An idea as a text box").
+:- pce_begin_class(lc_box(ident), device, "What the two kinds of box have in common").
 
-variable(ident, int,      get, "Identifier in the document").
+variable(ident, int, get, "Identifier in the document").
+
+initialise(B, Id:int) :->
+    send_super(B, initialise),
+    send(B, slot, ident, Id).
+
+title(B, Title:string) :->
+    get(B, member, title, T),
+    send(T, string, Title).
+
+edited(_B) :->
+    "Pass the text to the session, if it can be edited"::
+    true.
+
+selected(B, Val:bool) :->
+    get(B, member, header, H),
+    (   Val == @on
+    ->  send(H, pen, 3), send(H, colour, '#1f5fa8')
+    ;   send(H, pen, 1), send(H, colour, black)
+    ).
+
+event(B, Ev:event) :->
+    (   send(@lc_box_drag, event, Ev)
+    ->  true
+    ;   (   send(Ev, is_a, ms_left_down)
+        ->  get(B, ident, Id),
+            send(B?frame, box_clicked, Id)
+        ;   true
+        ),
+        send_super(B, event, Ev)
+    ).
+
+:- pce_end_class(lc_box).
+
+
+:- pce_begin_class(lc_edit_box, lc_box, "An idea as a text box").
+
 variable(rows,  int := 0, get, "Rows shown").
 
 header_height(H) :- px(26, H).
 box_width(W) :- px(635, W).             % rounded to whole columns
 
 initialise(B, Id:int, Kind:name, Title:string, Text:string, Rank:int) :->
-    send_super(B, initialise),
-    send(B, slot, ident, Id),
-    node_colour(Kind, Colour0),
-    (   Kind == text -> Colour = '#e6ebf2' ; Colour = Colour0 ),
+    send_super(B, initialise, Id),
     header_height(HH),
     send(B, display, new(E, lc_editor(@default, 40, 2)), point(0, HH)),
     get(E, font, Font),
-    get(Font, avg_char_width, CW),
-    box_width(W0),
-    Cols is integer(W0/CW),
-    W is integer(Cols*CW),
+    box_columns(Font, Cols, _),
     send(E, name, body),
     send(E, wrap, word),
     send(E, contents, Text),
-    send(B, display, new(H, box(W, HH))),
-    send(H, name, header),
-    send(H, fill, colour(Colour)),
-    px(6, X1), px(34, X2), px(4, Y), px(44, Rest),
-    send(B, display, new(R, text(Rank)), point(X1, Y)),
-    send(R, font, bold),
-    send(R, colour, '#1f5fa8'),
-    send(B, display, new(T, text(Title)), point(X2, Y)),
-    send(T, name, title),
-    send(T, colour, black),
-    (   Kind == text -> true ; send(T, font, bold) ),
-    TW is W-Rest,
-    send(T, margin, TW, clip),
+    send(E, size, size(Cols, 2)),
+    draw_header(B, Font, Kind, Title, Rank),
     ignore(send(B, fit)).
-
-title(B, Title:string) :->
-    get(B, member, title, T),
-    send(T, string, Title).
 
 text(B, Text:prolog) :<-
     get(B, member, body, E),
@@ -696,26 +713,64 @@ edited(B) :->
     ;   true
     ).
 
-selected(B, Val:bool) :->
-    get(B, member, header, H),
-    (   Val == @on
-    ->  send(H, pen, 3), send(H, colour, '#1f5fa8')
-    ;   send(H, pen, 1), send(H, colour, black)
-    ).
+:- pce_end_class(lc_edit_box).
 
-event(B, Ev:event) :->
-    (   send(@lc_box_drag, event, Ev)
-    ->  true
-    ;   (   send(Ev, is_a, ms_left_down)
-        ->  get(B, ident, Id),
-            send(B?frame, box_clicked, Id)
-        ;   true
+
+box_columns(Font, Cols, Pixels) :-
+    get(Font, avg_char_width, CW),
+    box_width(W0),
+    Cols is integer(W0/CW),                 % whole columns
+    Pixels is integer(Cols*CW).
+
+draw_header(B, Font, Kind, Title, Rank) :-
+    box_columns(Font, _, W),
+    header_height(HH),
+    node_colour(Kind, Colour0),
+    (   Kind == text -> Colour = '#e6ebf2' ; Colour = Colour0 ),
+    send(B, display, new(H, box(W, HH))),
+    send(H, name, header),
+    send(H, fill, colour(Colour)),
+    px(6, X1), px(34, X2), px(4, Y), px(44, Rest),
+    send(B, display, new(R, text(Rank)), point(X1, Y)),
+    send(R, font, bold),
+    send(R, colour, '#1f5fa8'),
+    send(B, display, new(T, text(Title)), point(X2, Y)),
+    send(T, name, title),
+    send(T, colour, black),
+    (   Kind == text -> true ; send(T, font, bold) ),
+    TW is W-Rest,
+    send(T, margin, TW, clip).
+
+
+:- pce_begin_class(lc_view_box, lc_box, "An idea as LaTeX renders it").
+
+initialise(B, Id:int, Kind:name, Title:string, Rank:int, Font:font, What:prolog) :->
+    "What is image(Image), empty, waiting or failed(Message, Source)"::
+    send_super(B, initialise, Id),
+    header_height(HH),
+    box_columns(Font, _, W),
+    (   What = image(Image)
+    ->  new(G, bitmap(Image))
+    ;   (   What = failed(Msg, Source)
+        ->  format(string(S), "~w~n~n~w", [Msg, Source]), Colour = red
+        ;   What == waiting
+        ->  S = "...", Colour = '#888888'
+        ;   S = "", Colour = black
         ),
-        send_super(B, event, Ev)
-    ).
+        new(G, text(S)),
+        send(G, colour, Colour),
+        TW is W-20,
+        send(G, margin, TW, wrap)
+    ),
+    get(G, height, GH),
+    H is max(GH, HH)+8,
+    send(B, display, new(P, box(W, H)), point(0, HH)),
+    send(P, fill, colour(white)),
+    px(1, GX), GY is HH+4,
+    send(B, display, G, point(GX, GY)),
+    draw_header(B, Font, Kind, Title, Rank).
 
-:- pce_end_class(lc_box).
-
+:- pce_end_class(lc_view_box).
 
 :- pce_begin_class(lc_box_drag, lc_drag_gesture, "Drag a box by its header").
 
@@ -859,6 +914,25 @@ warn_path(P, Ids:prolog) :->
 
 :- pce_end_class(lc_canvas).
 
+render_context(context(Project, Bib)) :-
+    (   session_file(Project) -> true ; Project = none ),
+    (   session_bib(Bib) -> true ; Bib = none ).
+
+render_in_background(P, Doc, Context, W, Key) :-
+    catch(( render_doc(Doc, Context, W, Dir, Files), Result = done(Dir, Files) ),
+          E, Result = exception(E)),
+    in_pce_thread(finish_render(P, Key, Result)).
+
+finish_render(P, Key, Result) :-
+    (   object(P) -> send(P, rendered, Key, Result) ; true ).
+
+load_image(Id-image(File), Id-image(Image)) :-
+    !,
+    new(Image, image(File)),
+    get(Image, size, _),                    % read it now: the file goes away
+    send(Image, lock_object, @on).
+load_image(R, R).
+
 %   ->clear goes back to the top: return to Pos, but not past the contents
 
 keep_scroll(P, Pos) :-
@@ -878,10 +952,20 @@ node_size(P, Id, Id-size(W, H)) :-
 
 :- pce_begin_class(lc_text_panel, picture, "Observer: the boxes, in text order").
 
+variable(mode,   {edit,view} := edit, get, "view: as LaTeX renders them").
+variable(shown,  prolog := none, get, "Key of the images, see lc_render").
+variable(images, prolog := none, get, "images(List of Id-Result), see lc_render").
+variable(busy,   bool := @off,   get, "LaTeX is running").
+variable(font,   font,           get, "Font of the editors: gives the width").
+
 initialise(P) :->
     panel_size(680, 560, Size),
     send_super(P, initialise, size := Size),
     send(P, background, '#cccccc'),
+    new(E, editor),
+    get(E, font, Font),
+    send(P, slot, font, Font),
+    free(E),
     listen(P, lc(document(Doc)), send(P, draw, Doc)),
     listen(P, lc(text(Doc, Id)), send(P, retitle, Doc, Id)).
 
@@ -896,10 +980,71 @@ draw(P, Doc:prolog) :->
     doc_order(Doc, Ids),
     forall(nth1(Rank, Ids, Id),
            ( doc_node(Doc, Id, node(Id, K, T, S, _, _)),
-             new(B, lc_box(Id, K, T, S, Rank)),
-             send(P, display, B) )),
+             send(P, new_box, Id, K, T, S, Rank) )),
     send(P, stack),
-    keep_scroll(P, Pos).
+    keep_scroll(P, Pos),
+    send(P, render).
+
+new_box(P, Id:int, Kind:name, Title:string, Text:string, Rank:int) :->
+    (   get(P, mode, edit)
+    ->  new(B, lc_edit_box(Id, Kind, Title, Text, Rank))
+    ;   get(P, images, Images),
+        (   Images = images(List), memberchk(Id-What0, List) -> true ; What0 = waiting ),
+        (   What0 = failed(Msg)
+        ->  get(Text, value, Source),
+            What = failed(Msg, Source)
+        ;   What = What0
+        ),
+        get(P, font, Font),
+        new(B, lc_view_box(Id, Kind, Title, Rank, Font, What))
+    ),
+    send(P, display, B).
+
+mode(P, Mode:{edit,view}) :->
+    send(P, slot, mode, Mode),
+    session_doc(Doc),
+    send(P, draw, Doc).
+
+render(P) :->
+    "In view mode, start LaTeX if the images are out of date"::
+    (   get(P, mode, view),
+        get(P, busy, @off),
+        session_doc(Doc),
+        render_context(Context),
+        render_key(Doc, Context, Key),
+        \+ get(P, shown, Key)
+    ->  send(P, slot, busy, @on),
+        send(P?frame, report, progress, 'Rendering ...'),
+        get(P, font, Font),
+        box_columns(Font, _, W0),
+        W is W0-4,
+        thread_create(render_in_background(P, Doc, Context, W, Key), _, [detached(true)])
+    ;   true
+    ).
+
+rendered(P, Key:prolog, Result:prolog) :->
+    send(P, slot, busy, @off),
+    send(P, slot, shown, Key),
+    (   Result = done(Dir, Files)
+    ->  maplist(load_image, Files, Images),
+        catch(delete_directory_and_contents(Dir), _, true),
+        send(P, slot, images, images(Images)),
+        findall(I, member(I-failed(_), Images), Bad),
+        length(Bad, N),
+        (   N =:= 0
+        ->  send(P?frame, report, status, 'Rendered by LaTeX. F7: back to editing')
+        ;   send(P?frame, report, warning, '%d ideas not rendered: see the red text', N)
+        )
+    ;   Result = exception(E),
+        send(P?frame, report_error, 'Not rendered', E)
+    ),
+    (   get(P, mode, view)
+    ->  session_doc(Doc),
+        send(P, draw, Doc),                 % starts again if something changed
+        get(P?frame?canvas, selection, Sel),
+        send(P, mark, Sel)
+    ;   true
+    ).
 
 boxes(P, Boxes:prolog) :<-
     "Boxes in text order"::
@@ -936,7 +1081,8 @@ stack(P) :->
 retitle(P, Doc:prolog, Id:int) :->
     doc_node(Doc, Id, node(_, _, T, _, _, _)),
     get(P, box, Id, B),
-    send(B, title, T).
+    send(B, title, T),
+    send(P, render).
 
 flush(P) :->
     "Collect text entered without the keyboard, such as a mouse paste"::
@@ -1266,6 +1412,19 @@ report_cycle(F, What:name, Path:prolog) :->
     atomic_list_concat(Ts, ' -> ', Chain),
     send(F, report, warning, '%s: it would close a cycle with %s', What, Chain).
 
+toggle_view(F) :->
+    "Text boxes: editable, or as LaTeX renders them"::
+    send(F, commit),
+    get(F, texts, Texts),
+    (   get(Texts, mode, edit) -> Mode = view ; Mode = edit ),
+    send(Texts, mode, Mode),
+    send(F, show_selection),
+    get(F, member, tools, D),
+    get(D, member, toggle_view, B),
+    atom_concat('Text: ', Mode, Label),
+    send(B, label, Label),
+    (   Mode == edit -> send(F, report, status, '') ; true ).
+
 toggle_style(F) :->
     "Style of the selected arrow or, if none is selected, of the next ones"::
     get(F, canvas, P),
@@ -1351,6 +1510,7 @@ TEXT (LaTeX)
   \cite{               suggests references: first choose the .bib file with
                        File > Bibliography...
   In both lists: arrow keys and Return, or a click; Escape closes
+  See it rendered      the "Text: ..." button switches between edit and view
 
 Commands, arrow labels, colours and other settings are in
 logicalcompose.ini, next to the program.

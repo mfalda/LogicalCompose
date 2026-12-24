@@ -37,6 +37,7 @@ command(edit,   edit_selected_label, 'Arrow label...',            'F2').
 command(edit,   toggle_style,        'Solid / dotted arrow',      'Ctrl+D').
 command(insert, new_node,            'New idea',                  'Ctrl+I').
 command(view,   auto_layout,         'Auto layout',               'Ctrl+L').
+command(view,   toggle_view,         'Edit / rendered text',      'F7').
 command(view,   show_latex,          'LaTeX source',              'F6').
 command(help,   show_help,           'Quick guide',               'F1').
 
@@ -69,7 +70,10 @@ fill_commands(F, D) :-
                     tool_button(message(F, Method), image(Image), string(Text)))
            )),
     send(D, append, new(B, button(toggle_style, message(F, toggle_style))), right),
-    send(B, help_message, tag, 'Style of the selected arrow, or of the next ones (Ctrl+D)').
+    send(B, help_message, tag, 'Style of the selected arrow, or of the next ones (Ctrl+D)'),
+    send(D, append, new(V, button(toggle_view, message(F, toggle_view))), right),
+    send(V, label, 'Text: edit'),
+    send(V, help_message, tag, 'Edit the text, or see it as LaTeX renders it (F7)').
 
 fill_menu(F, Menu, P) :-
     forall(command(Menu, Method, Label, Key),
