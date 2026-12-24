@@ -1,0 +1,54 @@
+% LogicalCompose 3
+% node(Id, Kind, Title), position(Id, X, Y), text(Id, LaTeX)
+% arrow(From, To, Style, Label): a solid arrow means "From comes before To"
+
+node(1, section, "Introduction").
+position(1, 40, 20).
+node(2, text, "Two separate steps").
+position(2, 300, 90).
+text(2, "Organising ideas and writing the text are often two separate steps, done with two separate tools. VISAR \\cite{zhang2023} joins them: a visual outline and the text are kept in step. This article describes LogicalCompose, which does the same with a different aim: whatever the author moves, the text always respects the logical order of the ideas.").
+node(3, section, "Method").
+position(3, 40, 170).
+node(4, text, "Definition of precedence").
+position(4, 300, 240).
+text(4, "Each idea is a node of a graph. We write $A \\prec B$ if $B$ uses what $A$ introduces, and draw a solid arrow from $A$ to $B$. The order of the text is a list of all the ideas such that\n\\begin{equation}\\label{eq:order}\nA \\prec B \\;\\Rightarrow\\; \\mathrm{pos}(A) < \\mathrm{pos}(B).\n\\end{equation}").
+node(5, text, "Two kinds of arrow").
+position(5, 540, 325).
+text(5, "Not every relation limits the order. In Figure~\\ref{fig:arrows}, $A$ must come before $B$, while $C$ can stand anywhere.\n\\begin{figure}[ht]\n\\centering\n\\setlength{\\unitlength}{1mm}\n\\begin{picture}(96,14)\n\\put(0,2){\\framebox(20,9){$A$}}\n\\put(38,2){\\framebox(20,9){$B$}}\n\\put(76,2){\\framebox(20,9){$C$}}\n\\put(20,6.5){\\vector(1,0){18}}\n\\put(29,8){\\makebox(0,0)[b]{\\scriptsize defines}}\n\\multiput(76,6.5)(-2,0){8}{\\line(-1,0){1}}\n\\put(60,6.5){\\vector(-1,0){2}}\n\\put(67,8){\\makebox(0,0)[b]{\\scriptsize supports}}\n\\end{picture}\n\\caption{A solid arrow limits the order, a dotted one does not. Drawn in \\LaTeX.}\n\\label{fig:arrows}\n\\end{figure}").
+node(6, text, "When an order exists").
+position(6, 300, 410).
+text(6, "An order that satisfies (\\ref{eq:order}) exists if and only if the solid arrows form no cycle. Kahn \\cite{kahn1962} described a procedure that finds one. For this reason LogicalCompose refuses a solid arrow that would close a cycle.").
+node(7, section, "The program").
+position(7, 40, 490).
+node(8, text, "Implementation").
+position(8, 300, 560).
+text(8, "LogicalCompose is written in SWI-Prolog \\cite{wielemaker2012}, with its graphical library XPCE. The automatic layout comes from Graphviz, whose program \\texttt{dot} draws directed graphs in layers \\cite{gansner1993}.").
+node(9, text, "The window").
+position(9, 540, 640).
+text(9, "Figure~\\ref{fig:window} shows the graph of this article.\n\\begin{figure}[ht]\n\\centering\n\\includegraphics[width=0.6\\linewidth]{example-article-graph.png}\n\\caption{The graph of this article in LogicalCompose. From an image file.}\n\\label{fig:window}\n\\end{figure}").
+node(10, section, "Comparison").
+position(10, 40, 720).
+node(11, text, "Table of the differences").
+position(11, 540, 790).
+text(11, "Table~\\ref{tab:tools} compares LogicalCompose with VISAR, as described in \\cite{zhang2023}.\n\\begin{table}[ht]\n\\centering\n\\begin{tabular}{lll}\n\\hline\n & VISAR & LogicalCompose \\\\\n\\hline\nShape of the graph & tree & no cycles of solid arrows \\\\\nRelations & four types & free labels, two styles \\\\\nText drafted by AI & yes & no \\\\\n\\hline\n\\end{tabular}\n\\caption{Main differences between the two programs.}\n\\label{tab:tools}\n\\end{table}").
+node(12, section, "Limits").
+position(12, 40, 870).
+node(13, text, "What the order does not guarantee").
+position(13, 300, 940).
+text(13, "A valid order is not always a text that reads well: after a move, the transitions between paragraphs must be read again. Unlike VISAR (Table~\\ref{tab:tools}), LogicalCompose leaves this work to the author.").
+arrow(1, 2, solid, "").
+arrow(1, 3, solid, "").
+arrow(3, 4, solid, "").
+arrow(3, 7, solid, "").
+arrow(4, 5, solid, "introduces").
+arrow(4, 6, solid, "leads to").
+arrow(6, 8, solid, "is required by").
+arrow(7, 8, solid, "").
+arrow(7, 10, solid, "").
+arrow(8, 9, solid, "").
+arrow(9, 5, dotted, "is an example of").
+arrow(10, 11, solid, "").
+arrow(10, 12, solid, "").
+arrow(11, 9, dotted, "extends").
+arrow(12, 13, solid, "").
+bibliography('example-article.bib').
