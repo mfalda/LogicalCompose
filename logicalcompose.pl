@@ -2416,6 +2416,26 @@ new_node(F) :->
     max_list([20|Ys], Y1),
     send(F, create_node, 40, Y1).
 
+new_abstract(F) :->
+    "Go to the abstract; if there is none, add it above all the others"::
+    send(F, commit),
+    session_doc(Doc),
+    Doc = doc(Ns, _, _),
+    doc_order(Doc, Ids),
+    (   member(Id, Ids),
+        doc_node(Doc, Id, node(_, abstract, _, _, _, _))
+    ->  true
+    ;   findall(Yn, ( member(node(_,_,_,_,_,Y0), Ns), Yn is Y0-70 ), Ys),
+        min_list([20|Ys], Y1),
+        session_do(add(abstract, "Abstract", 30-Y1), ok(Id))
+    ),
+    send(F, go_to_box, Id),
+    get(F, canvas, P),
+    get(P?bounding_box, y, Top),            % it may be above the part shown
+    Y is min(0, Top-8),
+    send(P, scroll_to, point(P?visible?x, Y)),
+    send(F, report_kind, Id).
+
 new_node_at(F, Pos:point) :->
     get(Pos, x, PX), get(Pos, y, PY),
     from_px(PX, X), from_px(PY, Y),

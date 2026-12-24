@@ -44,6 +44,7 @@ command(edit,   -,                   -,                           -).
 command(edit,   reread_selected,     'Transition read again',     'Ctrl+R').
 command(edit,   reread_all,          'All transitions read again', -).
 command(insert, new_node,            'New idea',                  'Ctrl+I').
+command(insert, new_abstract,        'Abstract',                  -).
 command(insert, -,                   -,                           -).
 command(insert, bold,                'Bold',                      'Ctrl+B').
 command(insert, emphasis,            'Emphasis',                  'Ctrl+E').
@@ -53,7 +54,7 @@ command(view,   actual_size,         'Zoom 100%',                 'Ctrl+0').
 command(view,   -,                   -,                           -).
 command(view,   toggle_refs,         'Show / hide ref arrows',    'F9').
 command(view,   toggle_view,         'Edit / rendered text',      'F7').
-command(view,   toggle_problems,     'Show / hide problems',      'F4').
+command(view,   toggle_problems,     'Show / hide errors and warnings', 'F4').
 command(view,   show_latex,          'LaTeX source',              'F6').
 command(help,   show_help,           'Quick guide',               'F1').
 
@@ -62,15 +63,18 @@ command(help,   show_help,           'Quick guide',               'F1').
 
 tool(open_project,     'tool/open.svg',       'Open (Ctrl+O)').
 tool(save,             'tool/save.svg',       'Save (Ctrl+S)').
+tool(edit_article,     'tool/user.svg',       'Title, authors and journal template (Ctrl+T)').
 tool(pdf,              'tool/print.svg',      'Create PDF (F5)').
 tool(undo,             'tool/undo.svg',       'Undo (Ctrl+Z)').
 tool(delete_selection, 'tool/trashcan.svg',   'Delete the selected idea or arrow (Canc)').
+tool(find,             ['Find'],             'Find and replace (Ctrl+F)').
 tool(toggle_style,     ['Arrow: solid', 'Arrow: dotted'],
      'Style of the selected arrow, or of the next ones (Ctrl+D)').
 tool(new_node,         'tool/pencil.svg',     'New idea (Ctrl+I)').
 tool(auto_layout,      'tool/distribute.svg', 'Auto layout (Ctrl+L)').
 tool(toggle_view,      ['Text: edit', 'Text: view'],
      'Edit the text, or see it as LaTeX renders it (F7)').
+tool(toggle_problems,  'sign_alert.svg',      'Show or hide the errors and warnings (F4)').
 
 %!  fill_commands(+Frame, +Dialog)
 
