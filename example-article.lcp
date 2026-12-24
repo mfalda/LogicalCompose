@@ -1,15 +1,17 @@
 % LogicalCompose 4
 % node(Id, Kind, Title), position(Id, X, Y), text(Id, LaTeX)
-% label(Id, Label): the \label of a figure or a table
+% label(Id, Label): the \label of a figure, a table or a section
 % arrow(From, To, Style, Label): a solid arrow means "From comes before To"
 
 node(1, section, "Introduction").
 position(1, 30, 20).
+label(1, "sec:introduction").
 node(2, text, "Two separate steps").
 position(2, 230, 90).
 text(2, "Organising ideas and writing the text are often two separate steps, done with two separate tools. VISAR \\cite{zhang2023} joins them: a visual outline and the text are kept in step. This article describes LogicalCompose, which does the same with a different aim: whatever the author moves, the text always respects the logical order of the ideas.").
 node(3, section, "Method").
 position(3, 30, 170).
+label(3, "sec:method").
 node(4, text, "Definition of precedence").
 position(4, 230, 240).
 text(4, "Each idea is a node of a graph. We write $A \\prec B$ if $B$ uses what $A$ introduces, and draw a solid arrow from $A$ to $B$. The order of the text is a list of all the ideas such that\n\\begin{equation}\\label{eq:order}\nA \\prec B \\;\\Rightarrow\\; \\mathrm{pos}(A) < \\mathrm{pos}(B).\n\\end{equation}").
@@ -25,6 +27,7 @@ position(6, 230, 470).
 text(6, "An order that satisfies (\\ref{eq:order}) exists if and only if the solid arrows form no cycle. Kahn \\cite{kahn1962} described a procedure that finds one. For this reason LogicalCompose refuses a solid arrow that would close a cycle.").
 node(7, section, "The program").
 position(7, 30, 550).
+label(7, "sec:the-program").
 node(8, text, "Implementation").
 position(8, 230, 620).
 text(8, "LogicalCompose is written in SWI-Prolog \\cite{wielemaker2012}, with its graphical library XPCE. The automatic layout comes from Graphviz, whose program \\texttt{dot} draws directed graphs in layers \\cite{gansner1993}.").
@@ -37,6 +40,7 @@ text(15, "\\includegraphics[width=0.6\\linewidth]{example-article-graph.png}").
 label(15, "fig:window").
 node(10, section, "Comparison").
 position(10, 30, 845).
+label(10, "sec:comparison").
 node(11, text, "What changes").
 position(11, 430, 915).
 text(11, "Table~\\ref{tab:tools} compares LogicalCompose with VISAR, as described in \\cite{zhang2023}.").
@@ -46,6 +50,7 @@ text(16, "\\begin{tabular}{lll}\n\\hline\n & VISAR & LogicalCompose \\\\\n\\hlin
 label(16, "tab:tools").
 node(12, section, "Limits").
 position(12, 30, 1060).
+label(12, "sec:limits").
 node(13, text, "What the order does not guarantee").
 position(13, 230, 1130).
 text(13, "A valid order is not always a text that reads well: after a move, the transitions between paragraphs must be read again. Unlike VISAR (Table~\\ref{tab:tools}), LogicalCompose leaves this work to the author.").
