@@ -1,0 +1,930 @@
+/*  LogicalCompose: XPCE window.
+
+    No document state is kept here: commands go through lc_session, and the
+    graph, boxes, preview and window title update by listening to its events.
+
+    Start:  swipl-win start.pl [project.lcp]
+            or, from Prolog:  ?- [logicalcompose], logicalcompose.
+*/
+:- module(logicalcompose, [logicalcompose/0, logicalcompose/1]).
+:- encoding(utf8).
+:- use_module(library(pce)).
+:- use_module(library(lists)).
+:- use_module(library(apply)).
+:- use_module(library(broadcast)).
+:- use_module(lc_model).
+:- use_module(lc_session).
+:- use_module(lc_latex).
+
+
+%   The window must be created in the graphics thread: with swipl-win the
+%   console runs in another thread.
+
+logicalcompose :-
+    in_pce_thread_sync(open_window(_)).
+
+logicalcompose(File) :-
+    in_pce_thread_sync(( open_window(F), send(F, load, File) )).
+
+open_window(F) :-
+    session_reset,
+    new(F, lc_frame),
+    send(F, open).
+
+
+                /*******************************
+                *       NODES AND ARROWS       *
+                *******************************/
+
+%   Create objects of these classes with new/2 first, then pass them to
+%   send/3. Written directly as an argument, for example
+%   send(P, display, lc_node(...)), they are rejected when the swipl-win
+%   console is open, and the graph stays empty.
+
+:- pce_global(@lc_link, new(link(link, link, line(0,0,0,0,second)))).
+:- pce_global(@lc_move, new(lc_move_gesture)).
+:- pce_global(@lc_connect, new(lc_connect_gesture)).
+:- pce_global(@lc_arrow_click,
+              new(click_gesture(left, '', single,
+                                message(@receiver?frame, select_edge,
+                                        @receiver?from?ident,
+                                        @receiver?to?ident)))).
+
+node_colour(section,      '#ffd98a').
+node_colour(subsection, '#fff0c9').
+node_colour(text,        white).
+
+%   The sizes below are meant for a font 21 pixels high. On a scaled display
+%   (for example at 200%) fonts grow but pixels do not: px/2 converts a size
+%   to the display scale and from_px/2 converts it back. Positions in the
+%   document stay in the original, unscaled units.
+:- dynamic scale_cache/1.
+
+scale(S) :-
+    scale_cache(S),
+    !.
+scale(S) :-
+    new(T, text('X')),
+    get(T?font, height, H),
+    free(T),
+    S is max(1.0, H/21),
+    asserta(scale_cache(S)).
+
+px(N, P) :-
+    scale(S),
+    P is round(N*S).
+
+from_px(P, N) :-
+    scale(S),
+    N is round(P/S).
+
+%   Panel of the given width and height, but no larger than the screen
+panel_size(W0, H0, size(W, H)) :-
+    get(@display, size, size(DW, DH)),
+    px(W0, W1), px(H0, H1),
+    W is min(W1, DW*9*W0//(10*1300)),       % 1300: both panels together
+    H is min(H1, DH*7//10).
+
+:- pce_begin_class(lc_node(ident), device, "An idea in the graph").
+
+variable(ident, int, get, "Identifier in the document").
+
+handle(w/2, 0,   link, top).
+handle(w/2, h,   link, bottom).
+handle(0,   h/2, link, left).
+handle(w,   h/2, link, right).
+
+initialise(N, Id:int, Kind:name, Title:string, Rank:int) :->
+    send_super(N, initialise),
+    send(N, slot, ident, Id),
+    node_colour(Kind, Colour),
+    px(170, BW), px(40, BH), px(6, X1), px(28, X2), px(4, Y), px(136, TW),
+    send(N, display, new(B, box(BW, BH))),
+    send(B, name, frame),
+    send(B, radius, 6),
+    send(B, fill, colour(Colour)),
+    send(N, display, new(R, text(Rank)), point(X1, Y)),
+    send(R, name, rank),
+    send(R, font, bold),
+    send(R, colour, '#1f5fa8'),
+    send(N, display, new(T, text('')), point(X2, Y)),
+    send(T, name, title),
+    send(T, colour, black),
+    (   Kind == text -> true ; send(T, font, bold) ),
+    send(T, margin, TW, wrap),
+    send(N, title, Title).
+
+title(N, Title:string) :->
+    "Update the title and adjust the height"::
+    get(N, member, title, T),
+    send(T, string, Title),
+    get(T, height, H0),
+    px(40, Min), px(10, Pad),
+    H is max(Min, H0+Pad),
+    get(N, member, frame, B),
+    send(B, height, H).
+
+selected(N, Val:bool) :->
+    get(N, member, frame, B),
+    (   Val == @on
+    ->  send(B, pen, 3), send(B, colour, '#1f5fa8')
+    ;   send(B, pen, 1), send(B, colour, black)
+    ).
+
+event(N, Ev:event) :->
+    (   send(@lc_move, event, Ev)
+    ->  true
+    ;   send(@lc_connect, event, Ev)
+    ->  true
+    ;   send_super(N, event, Ev)
+    ).
+
+:- pce_end_class(lc_node).
+
+
+:- pce_begin_class(lc_move_gesture, move_gesture, "Drag, then check").
+
+initialise(G) :->
+    send_super(G, initialise, left).
+
+terminate(G, Ev:event) :->
+    send_super(G, terminate, Ev),
+    get(Ev, receiver, N),
+    send(N?frame, node_dropped, N).
+
+:- pce_end_class(lc_move_gesture).
+
+
+:- pce_begin_class(lc_connect_gesture, connect_gesture, "Right button: new arrow").
+
+initialise(G) :->
+    send_super(G, initialise, right, '', @lc_link).
+
+connect(_G, From:graphical, To:graphical, _L:link, _FH:[name], _TH:[name]) :->
+    get(From, ident, A),
+    get(To, ident, B),
+    send(From?frame, connect_nodes, A, B).
+
+:- pce_end_class(lc_connect_gesture).
+
+
+:- pce_begin_class(lc_arrow, connection, "Precedence between two ideas").
+
+initialise(C, From:lc_node, To:lc_node) :->
+    send_super(C, initialise, From, To, @lc_link),
+    send(C, arrows, second).
+
+highlight(C, Colour:name) :->
+    send(C, colour, Colour),
+    send(C, pen, 3).
+
+event(C, Ev:event) :->
+    (   send(@lc_arrow_click, event, Ev)
+    ->  true
+    ;   send_super(C, event, Ev)
+    ).
+
+:- pce_end_class(lc_arrow).
+
+
+                /*******************************
+                *       EDITABLE FIELDS        *
+                *******************************/
+
+:- pce_begin_class(lc_title_item, text_item, "Title: notifies on every key").
+
+typed(I, Id:event_id) :->
+    send_super(I, typed, Id),
+    send(I?frame, commit).
+
+:- pce_end_class(lc_title_item).
+
+:- pce_begin_class(lc_editor, editor, "Node text: notifies on every key").
+
+typed(E, Id:'event|event_id') :->
+    send_super(E, typed, Id),
+    send(E?device, edited).
+
+:- pce_end_class(lc_editor).
+
+
+                /*******************************
+                *          TEXT BOXES          *
+                *******************************/
+
+:- pce_global(@lc_box_drag, new(lc_box_drag)).
+
+:- pce_begin_class(lc_box(ident), device, "An idea as a text box").
+
+variable(ident, int,      get, "Identifier in the document").
+variable(rows,  int := 0, get, "Rows shown").
+
+header_height(H) :- px(26, H).
+box_width(W) :- px(635, W).             % rounded to whole columns
+
+initialise(B, Id:int, Kind:name, Title:string, Text:string, Rank:int) :->
+    send_super(B, initialise),
+    send(B, slot, ident, Id),
+    node_colour(Kind, Colour0),
+    (   Kind == text -> Colour = '#e6ebf2' ; Colour = Colour0 ),
+    header_height(HH),
+    send(B, display, new(E, lc_editor(@default, 40, 2)), point(0, HH)),
+    get(E, font, Font),
+    get(Font, avg_char_width, CW),
+    box_width(W0),
+    Cols is integer(W0/CW),
+    W is integer(Cols*CW),
+    send(E, name, body),
+    send(E, wrap, word),
+    send(E, contents, Text),
+    send(B, display, new(H, box(W, HH))),
+    send(H, name, header),
+    send(H, fill, colour(Colour)),
+    px(6, X1), px(34, X2), px(4, Y), px(44, Rest),
+    send(B, display, new(R, text(Rank)), point(X1, Y)),
+    send(R, font, bold),
+    send(R, colour, '#1f5fa8'),
+    send(B, display, new(T, text(Title)), point(X2, Y)),
+    send(T, name, title),
+    send(T, colour, black),
+    (   Kind == text -> true ; send(T, font, bold) ),
+    TW is W-Rest,
+    send(T, margin, TW, clip),
+    ignore(send(B, fit)).
+
+title(B, Title:string) :->
+    get(B, member, title, T),
+    send(T, string, Title).
+
+text(B, Text:prolog) :<-
+    get(B, member, body, E),
+    get(E?contents, value, V),
+    text_to_string(V, Text).
+
+fit(B) :->
+    "Fit the height to the number of rows; fail if unchanged"::
+    get(B, text, Text),
+    get(B, member, body, E),
+    get(E, font, Font),
+    get(Font, avg_char_width, CW),
+    box_width(W),
+    Cols is integer(W/CW),                  % the editor is sized in characters
+    Free is Cols-4,                         % borders and scroll bar
+    split_string(Text, "\n", "", Lines),
+    maplist(line_rows(Free), Lines, Rs),
+    sum_list(Rs, Rows0),
+    Rows is max(2, Rows0+1),                % margins: otherwise the last one is hidden
+    \+ get(B, rows, Rows),
+    send(B, slot, rows, Rows),
+    header_height(HH),
+    send(E, set, 0, HH, Cols, Rows).
+
+%   Rows taken by a paragraph wrapped between words
+line_rows(Cols, Line, Rows) :-
+    split_string(Line, " ", "", Words),
+    foldl(word_rows(Cols), Words, 1-0, Rows-_).
+
+stack_box(B, Y0, Y) :-
+    send(B, position, point(8, Y0)),
+    get(B, height, H),
+    Y is Y0+H+10.
+
+word_rows(Cols, Word, R0-C0, R-C) :-
+    string_length(Word, L),
+    C1 is C0+L+1,
+    (   C1 =< Cols+1                        % the trailing space may stick out
+    ->  R = R0, C = C1
+    ;   R is R0+1+L//(Cols+1), C is L mod (Cols+1)+1
+    ).
+
+edited(B) :->
+    "Pass the text to the session"::
+    get(B, ident, Id),
+    get(B, text, S),
+    session_doc(Doc),
+    (   doc_node(Doc, Id, node(_, K, T, _, _, _))
+    ->  session_edit(Id, K, T, S)
+    ;   true
+    ),
+    (   send(B, fit)
+    ->  send(B?device, stack)
+    ;   true
+    ).
+
+selected(B, Val:bool) :->
+    get(B, member, header, H),
+    (   Val == @on
+    ->  send(H, pen, 3), send(H, colour, '#1f5fa8')
+    ;   send(H, pen, 1), send(H, colour, black)
+    ).
+
+event(B, Ev:event) :->
+    (   send(@lc_box_drag, event, Ev)
+    ->  true
+    ;   (   send(Ev, is_a, ms_left_down)
+        ->  get(B, ident, Id),
+            send(B?frame, box_clicked, Id)
+        ;   true
+        ),
+        send_super(B, event, Ev)
+    ).
+
+:- pce_end_class(lc_box).
+
+
+:- pce_begin_class(lc_box_drag, move_gesture, "Drag a box by its header").
+
+initialise(G) :->
+    send_super(G, initialise, left).
+
+verify(G, Ev:event) :->
+    send_super(G, verify, Ev),
+    get(Ev?receiver, member, header, H),
+    get(Ev, position, Ev?receiver, P),
+    get(P, y, Y),
+    get(H, height, HH),
+    Y < HH,
+    send(Ev?receiver, expose).
+
+terminate(G, Ev:event) :->
+    send_super(G, terminate, Ev),
+    get(Ev, receiver, B),
+    send(B?frame, box_dropped, B).
+
+:- pce_end_class(lc_box_drag).
+
+
+                /*******************************
+                *          OBSERVERS           *
+                *******************************/
+
+:- pce_begin_class(lc_canvas, picture, "Observer: the graph").
+
+variable(selection, prolog, get, "none, node(Id) or edge(A-B)").
+
+initialise(P) :->
+    panel_size(620, 560, Size),
+    send_super(P, initialise, size := Size),
+    send(P, slot, selection, none),
+    listen(P, lc(document(Doc)), send(P, draw, Doc)),
+    listen(P, lc(text(Doc, Id)), send(P, retitle, Doc, Id)).
+
+unlink(P) :->
+    unlisten(P),
+    send_super(P, unlink).
+
+draw(P, Doc:prolog) :->
+    "Redraw everything from the document"::
+    Doc = doc(_, Es),
+    send(P, clear),
+    doc_order(Doc, Ids),
+    forall(nth1(Rank, Ids, Id),
+           ( doc_node(Doc, Id, node(Id, K, T, _, X0, Y0)),
+             px(X0, X), px(Y0, Y),
+             new(N, lc_node(Id, K, T, Rank)),
+             send(P, display, N, point(X, Y)) )),
+    forall(member(A-B, Es),
+           ( get(P, node, A, NA),
+             get(P, node, B, NB),
+             send(P, display, new(C, lc_arrow(NA, NB))),
+             send(C, hide) )),              % behind the nodes
+    send(P, mark_selection).
+
+retitle(P, Doc:prolog, Id:int) :->
+    doc_node(Doc, Id, node(_, _, T, _, _, _)),
+    get(P, node, Id, N),
+    send(N, title, T).
+
+node(P, Id:int, N:lc_node) :<-
+    get(P?graphicals, find,
+        and(message(@arg1, instance_of, lc_node), @arg1?ident == Id), N).
+
+arrow(P, A:int, B:int, C:lc_arrow) :<-
+    get(P?graphicals, find,
+        and(message(@arg1, instance_of, lc_arrow),
+            @arg1?from?ident == A, @arg1?to?ident == B), C).
+
+select(P, Sel:prolog) :->
+    send(P, slot, selection, Sel),
+    session_doc(Doc),
+    send(P, draw, Doc).
+
+mark_selection(P) :->
+    get(P, selection, Sel),
+    (   Sel = node(Id), get(P, node, Id, N)
+    ->  send(N, selected, @on)
+    ;   Sel = edge(A-B), get(P, arrow, A, B, C)
+    ->  send(C, highlight, '#1f5fa8')
+    ;   true
+    ).
+
+warn_path(P, Ids:prolog) :->
+    "Mark the arrows along a path in red"::
+    session_doc(Doc),
+    send(P, draw, Doc),
+    forall(append(_, [A,B|_], Ids),
+           ( get(P, arrow, A, B, C), send(C, highlight, red) )).
+
+:- pce_end_class(lc_canvas).
+
+
+:- pce_begin_class(lc_text_panel, picture, "Observer: the boxes, in text order").
+
+initialise(P) :->
+    panel_size(680, 560, Size),
+    send_super(P, initialise, size := Size),
+    send(P, background, '#cccccc'),
+    listen(P, lc(document(Doc)), send(P, draw, Doc)),
+    listen(P, lc(text(Doc, Id)), send(P, retitle, Doc, Id)).
+
+unlink(P) :->
+    unlisten(P),
+    send_super(P, unlink).
+
+draw(P, Doc:prolog) :->
+    "Recreate the boxes from the document"::
+    send(P, clear),
+    doc_order(Doc, Ids),
+    forall(nth1(Rank, Ids, Id),
+           ( doc_node(Doc, Id, node(Id, K, T, S, _, _)),
+             new(B, lc_box(Id, K, T, S, Rank)),
+             send(P, display, B) )),
+    send(P, stack).
+
+boxes(P, Boxes:prolog) :<-
+    "Boxes in text order"::
+    session_doc(Doc),
+    doc_order(Doc, Ids),
+    findall(B, ( member(Id, Ids), get(P, box, Id, B) ), Boxes).
+
+box(P, Id:int, B:lc_box) :<-
+    get(P?graphicals, find, @arg1?ident == Id, B).
+
+stack(P) :->
+    "One box below the other"::
+    get(P, boxes, Boxes),
+    foldl(stack_box, Boxes, 8, _).
+
+retitle(P, Doc:prolog, Id:int) :->
+    doc_node(Doc, Id, node(_, _, T, _, _, _)),
+    get(P, box, Id, B),
+    send(B, title, T).
+
+flush(P) :->
+    "Collect text entered without the keyboard, such as a mouse paste"::
+    get(P, boxes, Boxes),
+    forall(member(B, Boxes), send(B, edited)).
+
+mark(P, Sel:prolog) :->
+    "Highlight without recreating the boxes, so the caret stays"::
+    get(P, boxes, Boxes),
+    forall(member(B, Boxes),
+           (   Sel = node(Id), get(B, ident, Id)
+           ->  send(B, selected, @on)
+           ;   send(B, selected, @off)
+           )).
+
+drop_before(P, B:lc_box, Before:prolog) :<-
+    "Id of the box before which B is dropped, or end"::
+    get(B, ident, Id),
+    get(B, y, Y),
+    session_doc(Doc),
+    block(Doc, Id, Block),
+    get(P, boxes, Boxes),
+    (   member(O, Boxes),
+        get(O, ident, OId),
+        \+ memberchk(OId, Block),
+        get(O, y, OY), get(O, height, OH),
+        OY+OH//2 > Y
+    ->  Before = OId
+    ;   Before = end
+    ).
+
+:- pce_end_class(lc_text_panel).
+
+
+:- pce_begin_class(lc_preview, view, "Observer: the generated LaTeX").
+
+initialise(V) :->
+    send_super(V, initialise, size := size(80, 30)),
+    send(V, editable, @off),
+    listen(V, lc(document(Doc)), send(V, show_doc, Doc)),
+    listen(V, lc(text(Doc, _)), send(V, show_doc, Doc)),
+    session_doc(Now),
+    send(V, show_doc, Now).
+
+unlink(V) :->
+    unlisten(V),
+    send_super(V, unlink).
+
+show_doc(V, Doc:prolog) :->
+    doc_body(Doc, Body),
+    send(V, contents, Body),
+    send(V, editable, @off).
+
+:- pce_end_class(lc_preview).
+
+
+                /*******************************
+                *            WINDOW            *
+                *******************************/
+
+:- pce_begin_class(lc_frame, frame, "Graph editor for articles").
+
+initialise(F) :->
+    send_super(F, initialise, 'LogicalCompose'),
+    new(Tools, dialog),
+    send(Tools, name, tools),
+    fill_tools(F, Tools),
+    new(P, lc_canvas),
+    send(P, name, canvas),
+    send(P, recogniser,
+         click_gesture(left, '', double,
+                       message(F, new_node_at,
+                               ?(@event, position, @receiver)))),
+    send(P, recogniser,
+         click_gesture(left, '', single, message(F, select_none))),
+    new(D, dialog),
+    send(D, name, props),
+    send(D, append, new(TI, lc_title_item(title, ''))),
+    send(TI, label, 'Title:'),
+    send(TI, length, 45),
+    send(D, append, new(K, menu(kind, cycle, message(F, commit)))),
+    send(K, label, 'Kind:'),
+    send_list(K, append, [section, subsection, text]),
+    send(new(V, lc_text_panel), below, D),
+    send(V, name, texts),
+    new(S, dialog),
+    send(S, name, status),
+    send(S, append, label(reporter)),
+    send(D, right, P),                  % column D-V next to the graph
+    send(Tools, above, P),
+    send(S, below, P),
+    send(F, append, P),
+    send(F, done_message, message(F, quit)),
+    listen(F, lc(file), send(F, update_label)),
+    send(F, show_selection),
+    send(F, report, status,
+         'Double-click the graph: new idea. Right-drag from one node to another: arrow. \
+Drag a box by its header to move it.').
+
+unlink(F) :->
+    unlisten(F),
+    send_super(F, unlink),
+    broadcast(lc(closed)).
+
+fill_tools(F, D) :-
+    forall(member(Name-Sel,
+                  [ 'New idea'-new_node, 'Delete'-delete_selection,
+                    'Undo'-undo, 'Open...'-open_project, 'Save'-save,
+                    'Save as...'-save_as, 'View LaTeX'-show_latex,
+                    'Create .tex'-export,
+                    'Create PDF'-pdf ]),
+           ( send(D, append, new(B, button(Sel, message(F, Sel))), right),
+             send(B, label, Name) )).
+
+canvas(F, P:lc_canvas)     :<- get(F, member, canvas, P).
+texts(F, P:lc_text_panel)  :<- get(F, member, texts, P).
+title_item(F, I:text_item) :<- get(F, member, props, D), get(D, member, title, I).
+kind_menu(F, M:menu)       :<- get(F, member, props, D), get(D, member, kind, M).
+
+update_label(F) :->
+    (   session_file(File)
+    ->  file_base_name(File, Name)
+    ;   Name = untitled
+    ),
+    (   session_dirty -> Mark = ' *' ; Mark = '' ),
+    format(atom(L), 'LogicalCompose - ~w~w', [Name, Mark]),
+    send(F, label, L).
+
+%   --- fields of the selected node ---
+
+commit(F) :->
+    "Pass the contents of the fields to the session"::
+    get(F, texts, Texts),
+    send(Texts, flush),
+    get(F, canvas, P),
+    (   get(P, selection, node(Id)),
+        session_doc(Doc),
+        doc_node(Doc, Id, node(_, _, _, S, _, _))
+    ->  get(F, title_item, TI), get(TI, selection, TV), text_to_string(TV, T),
+        get(F, kind_menu, KM),  get(KM, selection, K),
+        session_edit(Id, K, T, S),
+        get(P, selection, Sel),
+        send(Texts, mark, Sel)
+    ;   true
+    ).
+
+show_selection(F) :->
+    "Fill the fields from the selected node"::
+    get(F, title_item, TI), get(F, kind_menu, KM),
+    get(F, canvas, P),
+    get(P, selection, Sel),
+    (   Sel = node(Id),
+        session_doc(Doc),
+        doc_node(Doc, Id, node(Id, K, T, _, _, _))
+    ->  Active = @on
+    ;   Active = @off, K = text, T = ""
+    ),
+    send(TI, selection, T),
+    send(KM, selection, K),
+    send(TI, active, Active),
+    send(KM, active, Active),
+    get(F, texts, Texts),
+    send(Texts, mark, Sel).
+
+select(F, Sel:prolog) :->
+    send(F, commit),
+    session_end_edit,
+    send(F, show_only, Sel),
+    send(F, report, status, '').
+
+show_only(F, Sel:prolog) :->
+    "Change the selection without reading the fields, which may be stale"::
+    get(F, canvas, P),
+    send(P, select, Sel),
+    send(F, show_selection).
+
+box_clicked(F, Id:int) :->
+    "Click in a box: select the node and leave the caret where it is"::
+    get(F, canvas, P),
+    (   get(P, selection, node(Id))
+    ->  true
+    ;   send(F, select, node(Id))
+    ).
+
+select_none(F) :->
+    send(F, select, none).
+
+select_edge(F, A:int, B:int) :->
+    send(F, select, edge(A-B)),
+    send(F, report, status, 'Arrow selected: "Delete" removes it').
+
+%   --- actions ---
+
+undo(F) :->
+    send(F, commit),
+    (   session_undo
+    ->  send(F, show_only, none),
+        send(F, report, status, 'Last change undone')
+    ;   send(F, report, status, 'Nothing to undo')
+    ).
+
+new_node(F) :->
+    "New idea below all the others"::
+    session_doc(doc(Ns, _)),
+    findall(Y, ( member(node(_,_,_,_,_,Y0), Ns), Y is Y0+70 ), Ys),
+    max_list([20|Ys], Y1),
+    send(F, create_node, 40, Y1).
+
+new_node_at(F, Pos:point) :->
+    get(Pos, x, PX), get(Pos, y, PY),
+    from_px(PX, X), from_px(PY, Y),
+    send(F, create_node, X, Y).
+
+create_node(F, X:int, Y:int) :->
+    send(F, commit),
+    session_do(add(text, "New idea", X-Y), ok(Id)),
+    send(F, show_only, node(Id)),
+    get(F, title_item, TI),
+    send(F, keyboard_focus, TI?window),
+    send(TI?window, keyboard_focus, TI),
+    send(TI, select_all).                  % ready to type the title
+
+node_dropped(F, N:lc_node) :->
+    get(N, ident, Id),
+    get(N?position, x, PX), get(N?position, y, PY),
+    from_px(PX, X), from_px(PY, Y),
+    send(F, commit),
+    session_doc(Doc),
+    doc_node(Doc, Id, node(Id, _, _, _, X0, Y0)),
+    !,
+    (   X-Y == X0-Y0
+    ->  send(F, select, node(Id))
+    ;   doc_order(Doc, Before),
+        session_do(move(Id, X-Y), Result),
+        send(F, show_only, node(Id)),          % if refused, it goes back
+        (   Result == ok
+        ->  session_doc(New),
+            (   doc_order(New, Before)
+            ->  send(F, report, status, 'Moved: the text order does not change')
+            ;   send(F, report, status, 'Text reordered')
+            )
+        ;   send(F, refused, Result)
+        )
+    ).
+
+box_dropped(F, B:lc_box) :->
+    get(B, ident, Id),
+    get(F, texts, Texts),
+    get(Texts, drop_before, B, Before),
+    send(F, commit),
+    session_doc(Doc),
+    session_do(reorder(Id, Before), Result),
+    session_doc(New),
+    (   New == Doc                             % refused or not moved: put it back
+    ->  send(Texts, stack)
+    ;   true
+    ),
+    send(F, show_only, node(Id)),
+    (   Result = constraint(_)
+    ->  send(F, refused, Result)
+    ;   New == Doc
+    ->  send(F, report, status, '')
+    ;   send(F, report, status, 'Text and graph reordered')
+    ).
+
+refused(F, Result:prolog) :->
+    "Explain which arrow prevents the move"::
+    Result = constraint(A-B),
+    get(F, canvas, P),
+    send(P, warn_path, [A,B]),
+    session_doc(Doc),
+    title(Doc, A, TA), title(Doc, B, TB),
+    send(F, report, warning,
+         'Move cancelled: "%s" must come before "%s"', TA, TB).
+
+show_latex(F) :->
+    "The generated LaTeX, in a window that updates by itself"::
+    send(F, commit),
+    new(L, frame('LogicalCompose - LaTeX')),
+    send(L, append, new(_, lc_preview)),
+    send(L, transient_for, F),
+    send(L, open).
+
+connect_nodes(F, A:int, B:int) :->
+    send(F, commit),
+    session_doc(Doc),
+    (   A == B
+    ->  true
+    ;   session_do(connect(A-B), Result),
+        (   Result == ok
+        ->  send(F, report, status, 'Arrow added')
+        ;   Result == exists
+        ->  send(F, report, status, 'The arrow already exists')
+        ;   Result = cycle(Path),
+            get(F, canvas, P),
+            send(P, warn_path, Path),
+            maplist(title(Doc), Path, Ts),
+            atomic_list_concat(Ts, ' -> ', Chain),
+            send(F, report, warning,
+                 'Arrow refused: it would close a cycle with %s', Chain)
+        )
+    ).
+
+title(Doc, Id, T) :-
+    doc_node(Doc, Id, node(_, _, T, _, _, _)),
+    !.
+
+delete_selection(F) :->
+    send(F, commit),
+    get(F, canvas, P),
+    get(P, selection, Sel),
+    session_doc(doc(_, E0)),
+    (   Sel = node(Id), session_do(delete(Id), ok)
+    ->  session_doc(doc(_, E1)),
+        length(E0, N0), length(E1, N1), N is N0-N1,
+        send(F, show_only, none),
+        send(F, report, status, 'Idea deleted, with %d arrows', N)
+    ;   Sel = edge(E), session_do(disconnect(E), ok)
+    ->  send(F, show_only, none),
+        send(F, report, status, 'Arrow deleted')
+    ;   send(F, report, status, 'Select a node or an arrow first')
+    ).
+
+%   --- files ---
+
+ok_to_discard(F) :->
+    send(F, commit),
+    (   \+ session_dirty
+    ->  true
+    ;   send(@display, confirm, F, 'LogicalCompose',
+             'There are unsaved changes. Discard them?')
+    ).
+
+quit(F) :->
+    (   send(F, ok_to_discard)
+    ->  send(F, destroy)
+    ;   true
+    ).
+
+open_project(F) :->
+    (   send(F, ok_to_discard),
+        ask_file(F, open_file, File)
+    ->  send(F, load, File)
+    ;   true
+    ).
+
+%   On Windows the answer comes from another thread, which needs the XPCE
+%   lock to deliver it; but this thread holds the lock while it waits, and
+%   the program hangs (seen with SWI-Prolog 11.0.4). XPCE releases the lock
+%   only during a call to Prolog: the timer makes a short one every quarter
+%   of a second while the dialog is open.
+ask_file(F, Which, File) :-
+    setup_call_cleanup(
+        ( new(T, timer(0.25, message(@prolog, sleep, 0.01))), send(T, start) ),
+        get(F, Which, chain(tuple('LogicalCompose', lcp)), File),
+        ( send(T, stop), free(T) )).
+
+load(F, File:name) :->
+    catch(session_load(File), Error, true),
+    (   var(Error)
+    ->  send(F, show_only, none)
+    ;   send(F, report_error, 'File not opened', Error)
+    ).
+
+report_error(F, What:name, Error:prolog) :->
+    message_to_string(Error, S),
+    send(F, report, error, '%s: %s', What, S).
+
+message_to_string(Error, S) :-
+    message_to_codes(Error, S0),
+    split_string(S0, "\n", " ", Ls),
+    atomic_list_concat(Ls, ' ', S).
+
+message_to_codes(Error, S) :-
+    phrase(prolog:translate_message(Error), Lines),
+    with_output_to(string(S),
+                   print_message_lines(current_output, '', Lines)).
+
+save(F) :->
+    (   session_file(File)
+    ->  send(F, save_to, File)
+    ;   send(F, save_as)
+    ).
+
+save_as(F) :->
+    ask_file(F, save_file, File0),
+    (   file_name_extension(_, lcp, File0)
+    ->  File = File0
+    ;   atom_concat(File0, '.lcp', File)
+    ),
+    send(F, save_to, File).
+
+save_to(F, File:name) :->
+    send(F, commit),
+    catch(session_save(File), Error, true),
+    (   var(Error)
+    ->  send(F, report, status, 'Saved to %s', File)
+    ;   send(F, report_error, 'Not saved', Error),
+        fail
+    ).
+
+export(F) :->
+    "Save and write the .tex next to the project"::
+    send(F, save),
+    get(F, tex_file, Tex),
+    session_doc(Doc),
+    catch(export_tex(Doc, Tex), Error, true),
+    (   var(Error)
+    ->  send(F, report, status, 'Created %s', Tex)
+    ;   send(F, report_error, '.tex not created', Error),
+        fail
+    ).
+
+tex_file(_F, Tex:name) :<-
+    session_file(File),
+    file_name_extension(Base, _, File),
+    file_name_extension(Base, tex, Tex).
+
+pdf(F) :->
+    "Compile in a thread, so the window does not freeze"::
+    send(F, export),
+    get(F, tex_file, Tex),
+    send(F, report, progress, 'Compiling %s ...', Tex),
+    thread_create(compile_in_background(F, Tex), _, [detached(true)]).
+
+compile_in_background(F, Tex) :-
+    catch(compile_tex(Tex, Result), E, Result = exception(E)),
+    in_pce_thread(finish_compile(F, Result)).
+
+finish_compile(F, Result) :-
+    (   object(F)
+    ->  send(F, compiled, Result)
+    ;   true
+    ).
+
+compiled(F, Result:prolog) :->
+    (   Result = ok(Pdf)
+    ->  send(F, report, status, 'PDF created: %s', Pdf),
+        open_pdf(Pdf)
+    ;   Result = failed(Id, Msg)
+    ->  (   session_doc(Doc), doc_node(Doc, Id, _)
+        ->  send(F, select, node(Id)),
+            title(Doc, Id, T),
+            send(F, report, error, 'LaTeX, in node "%s": %s', T, Msg)
+        ;   send(F, report, error, 'LaTeX: %s', Msg)
+        )
+    ;   Result = missing(Prog)
+    ->  send(F, report, error, 'Cannot find %s in the PATH', Prog)
+    ;   Result = exception(E),
+        send(F, report_error, 'PDF not created', E)
+    ).
+
+:- if(current_prolog_flag(windows, true)).
+open_pdf(Pdf) :- catch(win_shell(open, Pdf), _, true).
+:- else.
+open_pdf(_).
+:- endif.
+
+:- pce_end_class(lc_frame).

@@ -1,0 +1,2 @@
+% LogicalCompose 2
+doc([node(6,text,"The order exists if there are no cycles","A topological order exists if and only if the graph is acyclic.",300,400),node(5,section,"Results","",40,330),node(4,text,"Definition of precedence","We say that $A$ precedes $B$ if $B$ uses what $A$ introduces.",300,250),node(3,section,"Methods","",40,200),node(2,text,"Open problem","Organising ideas and writing the text are usually two separate steps.",300,110),node(1,section,"Introduction","",40,20)],[1-2,1-3,3-4,3-5,4-6,5-6]).

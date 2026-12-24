@@ -1,0 +1,221 @@
+/*  Tests of the core and of the export.  swipl -g run_tests -t halt test_lc.pl  */
+:- encoding(utf8).
+:- use_module(library(plunit)).
+:- use_module(library(yall)).
+:- use_module(library(random)).
+:- use_module(library(filesex)).
+:- use_module(lc_model).
+:- use_module(lc_latex).
+:- use_module(lc_session).
+:- use_module(library(broadcast)).
+
+% A(1) above B(2) above C(3), no edges
+base(D) :-
+    empty_doc(D0),
+    add_node(D0, section, "A", 10-10, D1, 1),
+    add_node(D1, text, "B", 10-100, D2, 2),
+    add_node(D2, text, "C", 10-200, D, 3).
+
+linked(D) :-
+    base(D0),
+    add_edge(D0, 1-2, ok(D1)),
+    add_edge(D1, 2-3, ok(D)).
+
+% check independent of the module: every A appears before B
+respects(Order, Es) :-
+    forall(member(A-B, Es),
+           ( nth1(I, Order, A), nth1(J, Order, B), I < J )).
+
+random_doc(N, M, D) :-
+    empty_doc(D0),
+    numlist(1, N, Is),
+    foldl([_, A0, A]>>( random_between(0, 300, X), random_between(0, 300, Y),
+                        add_node(A0, text, "t", X-Y, A, _) ), Is, D0, D1),
+    numlist(1, M, Ks),
+    foldl({N}/[_, A0, A]>>( random_between(1, N, P), random_between(1, N, Q),
+                        ( P =\= Q, add_edge(A0, P-Q, ok(A1)) -> A = A1 ; A = A0 ) ),
+          Ks, D1, D).
+
+:- begin_tests(model).
+
+test(visual_order, O == [1,2,3]) :- base(D), doc_order(D, O).
+test(free_move, O == [3,1,2]) :-
+    base(D), move_node(D, 3, 10-0, ok(D1)), doc_order(D1, O).
+test(order_is_determined, fail) :-      % [2,1,3] is valid, but not the one chosen
+    base(D), doc_order(D, [2,1,3]).
+test(forbidden_move, R == constraint(2-3)) :-
+    linked(D), move_node(D, 3, 10-0, R).
+test(cycle, R == cycle([1,2,3])) :-
+    linked(D), add_edge(D, 3-1, R).
+test(self_loop, R == cycle([1])) :-
+    base(D), add_edge(D, 1-1, R).
+test(duplicate, R == exists) :-
+    linked(D), add_edge(D, 1-2, R).
+test(upward_arrow, O == [2,3,1]) :-
+    base(D), add_edge(D, 3-1, ok(D1)), doc_order(D1, O),
+    assertion(valid_doc(D1)).
+test(delete_node, Es == []) :-
+    linked(D), delete_node(D, 2, doc(_, Es)).
+test(invalid_document, fail) :-
+    valid_doc(doc([node(1,text,"",  "", 0, 50), node(2,text,"","",0,10)], [1-2])).
+test(save_and_reload, D1 == D) :-
+    linked(D0), update_node(D0, 2, text, "Naïve 'café'", "line 1\n\\emph{déjà} \"x\"", D),
+    tmp_file(lc, F), save_doc(F, D), load_doc(F, D1), delete_file(F).
+
+% section 1 with texts 2 and 3, section 4 with text 5
+sections(D) :-
+    empty_doc(D0),
+    foldl([K-Y, A0, A]>>add_node(A0, K, "t", 10-Y, A, _),
+          [section-0, text-90, text-180, section-200, text-210], D0, D).
+
+test(box_up, O == [1,3,2,4,5]) :-
+    sections(D), move_in_order(D, 3, 2, ok(D1)), valid_doc(D1), doc_order(D1, O).
+test(box_to_end, O == [1,3,4,5,2]) :-
+    sections(D), move_in_order(D, 2, end, ok(D1)), doc_order(D1, O).
+test(section_with_contents, O == [4,5,1,2,3]) :-
+    sections(D), move_in_order(D, 4, 1, ok(D1)), doc_order(D1, O).
+test(box_unmoved, D1 == D) :-
+    sections(D), move_in_order(D, 1, 3, ok(D1)).
+test(box_forbidden, R == constraint(2-3)) :-
+    sections(D0), add_edge(D0, 2-3, ok(D)), move_in_order(D, 3, 2, R).
+test(contents_forbidden, R == constraint(2-5)) :-   % the constraint is on a text of the section
+    sections(D0), add_edge(D0, 2-5, ok(D)), move_in_order(D, 4, 1, R).
+test(random_boxes) :-
+    set_random(seed(20261224)),
+    findall(R, ( between(1, 300, _), random_doc(12, 12, D), D = doc(_, Es),
+                 random_between(1, 12, Id), random_between(0, 12, B0),
+                 ( B0 =:= 0 -> B = end ; B = B0 ),
+                 move_in_order(D, Id, B, R0),
+                 (   R0 = ok(D1)
+                 ->  R = yes, assertion(valid_doc(D1)),
+                     doc_order(D1, O), assertion(respects(O, Es)),
+                     doc_order(D, O0),
+                     (   B == end -> assertion(last(O, Id))
+                     ;   B =\= Id, O \== O0 -> assertion(nextto(Id, B, O))
+                     ;   true
+                     )
+                 ;   R = no, R0 = constraint(E), assertion(memberchk(E, Es))
+                 ) ), Rs),
+    length(Rs, L), assertion(L == 300),           % no silent failure
+    assertion(memberchk(yes, Rs)), assertion(memberchk(no, Rs)).
+
+test(random_moves) :-
+    set_random(seed(20261224)),
+    forall(between(1, 300, _),
+           ( random_doc(12, 25, D), D = doc(Ns, Es),
+             assertion(valid_doc(D)),
+             doc_order(D, O),
+             assertion(respects(O, Es)),
+             random_between(1, 12, Id), random_between(0, 300, X),
+             random_between(0, 300, Y),
+             move_node(D, Id, X-Y, R),
+             (   R = ok(D1)
+             ->  doc_order(D1, O1), assertion(respects(O1, Es)),
+                 assertion(valid_doc(D1))
+             ;   R = constraint(E), assertion(memberchk(E, Es))
+             ),
+             length(Ns, L), assertion(L == 12) )).
+% null control: a random order almost always violates the edges. If it passed,
+% the "random_moves" test would prove nothing.
+test(null_control) :-
+    set_random(seed(20261224)),
+    findall(x, ( between(1, 300, _), random_doc(12, 25, doc(_, Es)),
+                 numlist(1, 12, L), random_permutation(L, P),
+                 respects(P, Es) ), Xs),
+    length(Xs, Lucky),
+    assertion(Lucky < 15).
+
+% files written before the program was translated into English
+test(version_1_file, Ks == [text, subsection, section]) :-
+    tmp_file(lc, F),
+    setup_call_cleanup(
+        open(F, write, O, [encoding(utf8)]),
+        format(O, '% LogicalCompose 1~ndoc([node(3,testo,"t","",0,90),\
+node(2,sottosezione,"u","",0,50),node(1,sezione,"s","",0,0)],[1-3]).~n', []),
+        close(O)),
+    load_doc(F, D), delete_file(F),
+    assertion(valid_doc(D)),
+    D = doc(Ns, _), findall(K, member(node(_,K,_,_,_,_), Ns), Ks).
+
+:- end_tests(model).
+
+:- begin_tests(session).
+
+% any observer, without graphics
+:- dynamic seen/1.
+note(lc(document(_))) :- !, assertz(seen(document)).
+note(lc(text(_, Id))) :- !, assertz(seen(text(Id))).
+note(_).
+
+watch :- retractall(seen(_)), listen(test, lc(E), note(lc(E))).
+
+test(events_and_undo, [setup(watch), cleanup(unlisten(test)),
+                        L == [document,                    % reset
+                              document, document, document, % 2 nodes, 1 edge
+                              text(1), text(1),
+                              document]]) :-               % undo
+    session_reset,
+    session_do(add(text, "A", 0-0), ok(1)),
+    session_do(add(text, "B", 0-90), ok(2)),
+    session_do(connect(1-2), ok),
+    session_doc(D0),
+    session_do(connect(2-1), cycle([1,2])),       % refusals: no event
+    session_do(move(2, 0-(-10)), constraint(1-2)),
+    session_doc(D1), assertion(D1 == D0),
+    session_edit(1, text, "Aa", ""),
+    session_edit(1, text, "Aab", ""),            % a single Undo step
+    session_undo,
+    session_doc(D2), assertion(D2 == D0),
+    findall(E, seen(E), L).
+
+:- end_tests(session).
+
+:- begin_tests(latex).
+
+test(body) :-
+    linked(D0), update_node(D0, 1, section, "Methods", "Text.", D),
+    doc_body(D, S),
+    sub_string(S, I, _, _, "\\section{Methods}\nText."),
+    sub_string(S, J, _, _, "% [node 2] B"), !,
+    assertion(I < J).
+test(keeps_foreign_file, error(permission_error(_,_,_))) :-
+    tmp_file(lc, B), atom_concat(B, '.tex', F),
+    setup_call_cleanup(open(F, write, O), write(O, "mine"), close(O)),
+    base(D), export_tex(D, F).
+
+% .tex and preamble exported before the program was translated into English
+test(updates_old_export) :- in_dir(old_export).
+old_export(Dir, F) :-
+    directory_file_path(Dir, 'paper-preambolo.tex', Pre),
+    put(Pre, "% mine"),
+    put(F, "% Generato da LogicalCompose: le modifiche fatte qui vengono sovrascritte.\n"),
+    base(D), export_tex(D, F),
+    read_file_to_string(F, S, []),
+    assertion(sub_string(S, _, _, _, "\\input{paper-preambolo.tex}")),
+    read_file_to_string(Pre, P, []), assertion(P == "% mine"),
+    directory_files(Dir, Fs), length(Fs, N), assertion(N == 4).   % incl. . and ..
+
+put(File, S) :-
+    setup_call_cleanup(open(File, write, O), write(O, S), close(O)).
+
+in_dir(Goal) :-
+    tmp_file(lc, Dir0), atom_concat(Dir0, ' with spaces è', Dir),
+    make_directory(Dir),
+    directory_file_path(Dir, 'paper.tex', F),
+    call_cleanup(call(Goal, Dir, F), delete_directory_and_contents(Dir)).
+
+test(pdf) :- in_dir(pdf_ok).
+pdf_ok(Dir, F) :-
+    linked(D0), update_node(D0, 2, text, "B", "Naïve $x^2$.", D),
+    export_tex(D, F), compile_tex(F, R),
+    assertion(R = ok(_)),
+    directory_files(Dir, Fs0), msort(Fs0, Fs),
+    assertion(Fs == ['.', '..', 'paper-preamble.tex', 'paper.pdf', 'paper.tex']).
+
+test(error_in_node) :- in_dir(pdf_bad).
+pdf_bad(_, F) :-
+    linked(D0), update_node(D0, 3, text, "C", "One line.\n\\nosuchcommand", D),
+    export_tex(D, F), compile_tex(F, R),
+    assertion(R = failed(3, _)).
+
+:- end_tests(latex).
