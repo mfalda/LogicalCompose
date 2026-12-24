@@ -15,6 +15,7 @@
             add_ref/6,              % +Doc, +From, +To, +Target, -Texts, -Label
             node_float/4,           % +Doc, +Id, -Kind, -Label
             has_float/1,            % +LaTeX
+            node_name/3,            % +Doc, +Id, -Name
             relabel/3,              % +Doc0, +Id, -Doc
             complete_labels/2,      % +Doc0, -Doc
             label_users/3,          % +Doc, +Label, -Ids
@@ -28,6 +29,7 @@
 :- use_module(library(porter_stem)).        % unaccent_atom/2
 :- use_module(lc_model).
 :- use_module(lc_bib).
+:- use_module(lc_config).
 
 %!  doc_refs(+Doc, -Refs, -Problems)
 %
@@ -135,9 +137,32 @@ own_label(Doc, Id, Label) :-
     ),
     !.
 
-label_prefix(Kind, Prefix) :- float_kind(Kind), float(Kind, Prefix), !.
-label_prefix(section,    sec).
-label_prefix(subsection, sec).
+%   Used for new labels only: the program never looks at the prefix of a label
+
+label_prefix(subsection, Prefix) :-
+    !,
+    label_prefix(section, Prefix).
+label_prefix(Kind, Prefix) :-
+    ( Kind == section ; float_kind(Kind) ),
+    !,
+    config(labels, Kind, Prefix).
+
+%!  node_name(+Doc, +Id, -Name)
+%   What the graph shows: the label of a figure or a table, whose title is a
+%   caption and may be long, and the title of any other idea. A figure with
+%   an environment of its own has the first label written there, if any.
+
+node_name(Doc, Id, Name) :-
+    doc_node(Doc, Id, node(_, Kind, Title, _, _, _)),
+    (   float_kind(Kind),
+        (   own_label(Doc, Id, Label)
+        ->  true
+        ;   once(text_use(Doc, Id, label(Label)))
+        )
+    ->  Name = Label
+    ;   Name = Title
+    ),
+    !.
 
 %!  ref_targets(+Doc, -Targets)
 %   What a \ref can name, in text order: target(Label, What, Title). What is
@@ -202,9 +227,9 @@ complete_label(Id, Doc0, Doc) :-
 %   Arrow A-B links an idea with figures or tables, To, and another one, From,
 %   whose text refers to none of them. If both have some, the arrow starts
 %   from the one that refers. Nothing is written in an idea of kind figure or
-%   table: its text is the picture or the rows, not a sentence. Targets is a list of label(Label) and
-%   unlabelled(Prefix, Position, Caption): a \label can be written at
-%   Position, and Caption tells whether it follows a \caption.
+%   table: its text is the picture or the rows, not a sentence. Targets is a
+%   list of label(Label) and unlabelled(Kind, Position, Caption): a \label can
+%   be written at Position, and Caption tells whether it follows a \caption.
 
 missing_ref(Doc, A-B, From, To, Targets) :-
     (   From = A, To = B
@@ -230,7 +255,7 @@ node_targets(Doc, Id, Targets) :-
 
 float_target(Text, Target) :-
     mask_comments(Text, Code),
-    float(Env, Prefix),
+    float(Env, Kind),
     format(string(Begin), "\\begin{~w}", [Env]),
     format(string(End), "\\end{~w}", [Env]),
     sub_string(Code, B, _, _, Begin),
@@ -243,15 +268,17 @@ float_target(Text, Target) :-
         Target = label(L)
     ;   after_caption(Float, N)
     ->  Pos is B+N,
-        Target = unlabelled(Prefix, Pos, true)
+        Target = unlabelled(Kind, Pos, true)
     ;   Pos is B+Len,
-        Target = unlabelled(Prefix, Pos, false)
+        Target = unlabelled(Kind, Pos, false)
     ).
 
-float(figure,    fig).
-float('figure*', fig).
-float(table,     tab).
-float('table*',  tab).
+%   Environment and kind
+
+float(figure,    figure).
+float('figure*', figure).
+float(table,     table).
+float('table*',  table).
 
 %   Same length as the text, so that positions are the same in both
 
@@ -302,7 +329,8 @@ add_ref(Doc, From, To, Target, Texts, Label) :-
     doc_node(Doc, From, node(_, _, _, S0, _, _)),
     (   Target = label(Label)
     ->  Texts = [From-S]
-    ;   Target = unlabelled(Prefix, Pos, _),
+    ;   Target = unlabelled(Kind, Pos, _),
+        label_prefix(Kind, Prefix),
         doc_node(Doc, To, node(_, _, Title, T0, _, _)),
         new_label(Doc, Prefix, Title, Label),
         sub_string(T0, 0, Pos, _, Before),

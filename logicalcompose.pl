@@ -1226,7 +1226,8 @@ draw(P, Doc:prolog) :->
     send(P, display, G),
     doc_order(Doc, Ids),
     forall(nth1(Rank, Ids, Id),
-           ( doc_node(Doc, Id, node(Id, K, T, _, X0, Y0)),
+           ( doc_node(Doc, Id, node(Id, K, _, _, X0, Y0)),
+             node_name(Doc, Id, T),
              px(X0, X), px(Y0, Y),
              new(N, lc_node(Id, K, T, Rank)),
              send(G, display, N, point(X, Y)) )),
@@ -1244,7 +1245,7 @@ draw(P, Doc:prolog) :->
     send(P, mark_selection).
 
 retitle(P, Doc:prolog, Id:int) :->
-    doc_node(Doc, Id, node(_, _, T, _, _, _)),
+    node_name(Doc, Id, T),
     get(P, node, Id, N),
     send(N, title, T),
     send(P, show_tints),
@@ -2760,8 +2761,9 @@ IDEAS
                        the next heading, belong to it
   Figure, Table        the title is the caption, the text only the content, for
                        example \includegraphics or a tabular. The label to use
-                       in \ref is on the right of the header. It follows the
-                       title until a text refers to it, then it stays
+                       in \ref is on the right of the header, and in the node.
+                       It follows the title until a text refers to it, then it
+                       stays
   Delete               select it in the graph, then Canc
   Move the view        drag an empty area of the graph
   Zoom                 Ctrl and the mouse wheel. The wheel alone scrolls, and
@@ -2815,8 +2817,8 @@ logicalcompose.ini, next to the program.
 |}).
 
 target_label(label(L), L).
-target_label(unlabelled(fig, _, _), "a figure without a label").
-target_label(unlabelled(tab, _, _), "a table without a label").
+target_label(unlabelled(figure, _, _), "a figure without a label").
+target_label(unlabelled(table, _, _), "a table without a label").
 
 kind_name(abstract,   'Abstract').
 kind_name(section,    'Section').
