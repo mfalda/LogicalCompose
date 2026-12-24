@@ -17,6 +17,7 @@
             ai_question/6,          % +Command, +Doc, +ArticleTitle, +Id, +About, -Question
             ai_article_command/2,   % ?Command, ?MenuText
             ai_article_question/4,  % +Command, +Doc, +ArticleTitle, -Question
+            ai_why_question/4,      % +Doc, +ArticleTitle, +Arrow, -Question
             ai_ask/4,               % +Model, +Question, :Continue, -Answer
             ai_error/2              % +Error, -Message; fails if unknown
           ]).
@@ -136,6 +137,43 @@ ai_article_question(Command, Doc0, Title, question(Command, article(Body), [Prom
     format(string(Prompt), "Title of the article: ~w~n~nThe article, in LaTeX:~n<<<~n~w~n>>>~n~n~w",
            [Title, Body, Task]).
 
+%!  ai_why_question(+Doc, +ArticleTitle, +Arrow, -Question)
+%
+%   Why an arrow is there, one arrow at a time. A model finds a reason for
+%   anything if it is only asked for one: here it may also say that there is
+%   none, or that the arrow should go the other way.
+
+ai_why_question(Doc, Title, arrow(A, B, Style, Label),
+                question(why, none, [Prompt], Schema)) :-
+    whole_idea(Doc, A, TA),
+    whole_idea(Doc, B, TB),
+    (   Style == solid
+    ->  Means = "it claims that the reader needs the first idea before the second one"
+    ;   Means = "it claims that the two ideas are related, but not that one comes first"
+    ),
+    ( Label == "" -> L = "It has no label" ; format(string(L), "Its label is \"~w\", read from the first idea to the second", [Label]) ),
+    config(ai, why, Task),
+    format(string(Prompt), "Title of the article: ~w~n~nFirst idea, ~w~n~nSecond idea, ~w~n~n\c
+                            An arrow goes from the first idea to the second: ~w. ~w.~n~n~w",
+           [Title, TA, TB, Means, L, Task]),
+    String = _{type:string},
+    Schema = _{ type:object, required:[reason, verdict],
+                properties:_{ reason:String,
+                              verdict:_{type:string, enum:["clear", "none", "reverse"]} } }.
+
+%   A heading has little text: the names of what is under it say more
+
+whole_idea(Doc, Id, S) :-
+    doc_node(Doc, Id, node(_, Kind, Title, Text0, _, _)),
+    block(Doc, Id, [_|Under]),
+    findall(T, ( member(I, Under), doc_node(Doc, I, node(_, _, T, _, _, _)) ), Ts),
+    (   Ts == []
+    ->  Text = Text0
+    ;   atomic_list_concat(Ts, '; ', Names),
+        format(string(Text), "~w~nUnder this heading: ~w", [Text0, Names])
+    ),
+    format(string(S), "a ~w called \"~w\":~n<<<~n~w~n>>>", [Kind, Title, Text]).
+
 same_part(abstract, abstract, _).
 same_part(conclusions, Kind, Title) :-
     memberchk(Kind, [section, subsection]),
@@ -224,7 +262,7 @@ outline(Doc, Id, I, Line) :-
 %
 %   Answer is proposal(Title, Text), or proposal(Title, Text, Note), with Text in
 %   LaTeX, passage(New, Warning), article(Items, Note), where each of Items is
-%   item(Kind, Title, Text), or nothing(Message). The words arrive one
+%   item(Kind, Title, Text), why(Text, By), see lc_model, or nothing(Message). The words arrive one
 %   at a time: when Continue fails, the connection is closed, which also stops
 %   the model.
 
@@ -330,6 +368,17 @@ words(In, Continue, Words) :-
         )
     ).
 
+answer(why, Dict, why(Text, By)) :-
+    get_dict(reason, Dict, Reason0),
+    get_dict(verdict, Dict, Verdict),
+    normalize(Reason0, Reason),
+    Reason \== "",
+    (   Verdict == "clear"
+    ->  Text = Reason, By = ai
+    ;   memberchk(Verdict-Start, ["none"-"No clear reason", "reverse"-"The reverse seems right"]),
+        format(string(Text), "~w: ~w", [Start, Reason]),
+        By = doubt
+    ).
 answer(points, Dict, proposal("Points to discuss", Text)) :-
     get_dict(points, Dict, Points),
     item_list(Points, Text).

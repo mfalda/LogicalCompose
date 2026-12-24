@@ -101,6 +101,10 @@ live(Doc, problem(warning, Id, Msg)) :-
     unknown_citations(Doc, Refs, Pairs),
     member(Id-Key, Pairs),
     format(string(Msg), "~w ~w", [Key, Where]).
+live(Doc, problem(warning, A, Msg)) :-      % the author's reason, or none, clears it
+    arrow_why(Doc, A-B, _, why(Text, doubt)),
+    doc_node(Doc, B, node(_, _, Title, _, _, _)),
+    format(string(Msg), "Arrow to \"~w\". AI: ~w", [Title, Text]).
 live(Doc, problem(warning, Id, "Another abstract: they are printed together")) :-
     doc_order(Doc, Ids),
     findall(I, ( member(I, Ids), doc_node(Doc, I, node(_, abstract, _, _, _, _)) ), [_|More]),

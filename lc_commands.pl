@@ -42,7 +42,7 @@ command(edit,   -,                   -,                           -).
 command(edit,   find,                'Find and replace...',       'Ctrl+F').
 command(edit,   find_next,           'Find next',                 'F3').
 command(edit,   -,                   -,                           -).
-command(edit,   edit_selected_label, 'Arrow label...',            'F2').
+command(edit,   edit_selected_arrow, 'Label and reason of the arrow...', 'F2').
 command(edit,   toggle_style,        'Solid / dotted arrow',      'Ctrl+D').
 command(edit,   -,                   -,                           -).
 command(edit,   reread_selected,     'Transition read again',     'Ctrl+R').
@@ -62,11 +62,14 @@ command(view,   -,                   -,                           -).
 command(view,   toggle_refs,         'Show / hide ref arrows',    'F9').
 command(view,   toggle_view,         'Edit / rendered text',      'F7').
 command(view,   toggle_problems,     'Show / hide errors and warnings', 'F4').
+command(view,   toggle_arrows,       'Arrows and their reasons',  'Shift+F4').
 command(view,   show_in_pdf,         'Show in the PDF',           'Ctrl+J').
 command(view,   show_latex,          'LaTeX source',              'F6').
 command(ai,     ask_ai,              'Ask about the selected idea...', 'Ctrl+G').
 command(ai,     create_abstract,     'Create an abstract',        -).
 command(ai,     create_conclusions,  'Create the conclusions',    -).
+command(ai,     explain_arrows,      'Explain the arrow, or all of them', -).
+command(ai,     accept_whys,         'Accept all the reasons',    -).
 command(ai,     accept_selected,     'Clear the grey: accept the proposal', -).
 command(ai,     stop_ai,             'Stop the answer',           -).
 command(ai,     -,                   -,                           -).
@@ -183,6 +186,10 @@ shortcut_command(Ev, Method) :-
 key(Key, Id, 0, 0) :-
     atom(Id),
     upcase_atom(Id, Key).                   % f5 and F5
+key(Key, Id, 0, 2) :-
+    atom(Id),
+    upcase_atom(Id, Up),
+    atom_concat('Shift+', Up, Key).
 key(Key, Id, 1, Shift) :-
     integer(Id),
     (   Shift =:= 0 -> Prefix = 'Ctrl+' ; Prefix = 'Ctrl+Shift+' ),

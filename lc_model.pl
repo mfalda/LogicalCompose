@@ -9,7 +9,9 @@
               solid: "A comes before B"; dotted: a relation, no constraint
       Labels = ordered set of Id-Label, at most one for each node: the \label
               of a figure, a table, an equation or a section, a string. A node that was one before
-              may keep its own, in case it becomes one again
+              may keep its own, in case it becomes one again.
+              Also (A-B)/Style-Why, the reason of an arrow: why(Text, By), where By
+              is author, ai (a proposal) or doubt (the AI found no good reason)
       The solid arrows, as pairs A-B, are called edges below.
 
     Invariant: read from top to bottom (left to right at equal height), the
@@ -40,6 +42,8 @@
             doc_node/3,             % +Doc, ?Id, -Node
             doc_label/3,            % +Doc, ?Id, -Label
             set_label/4,            % +Doc0, +Id, +Label, -Doc
+            arrow_why/4,            % +Doc, ?A-B, ?Style, -Why
+            set_why/5,              % +Doc0, +A-B, +Style, +Why, -Doc
             float_kind/1,           % ?Kind
             valid_doc/1,            % @Doc
             save_doc/2,             % +File, +Doc
@@ -63,7 +67,19 @@ doc_node(doc(Ns, _, _), Id, node(Id, K, T, X, Px, Py)) :-
 %   A node without a label fails. Label "" removes it.
 
 doc_label(doc(_, _, Ls), Id, Label) :-
-    member(Id-Label, Ls).
+    member(Id-Label, Ls),
+    integer(Id).
+
+arrow_why(doc(_, _, Ls), E, Style, Why) :-
+    member(E/Style-Why, Ls).
+
+%   Fails if there is no such arrow. An empty text removes the reason.
+
+set_why(Doc0, A-B, Style, Why, doc(Ns, As, Ls)) :-
+    Doc0 = doc(Ns, As, _),
+    memberchk(arrow(A, B, Style, _), As),
+    set_label(Doc0, (A-B)/Style, "", doc(_, _, Ls0)),
+    (   Why = why("", _) -> Ls = Ls0 ; ord_add_element(Ls0, (A-B)/Style-Why, Ls) ).
 
 set_label(doc(Ns, As, Ls0), Id, Label, doc(Ns, As, Ls)) :-
     exclude(label_of(Id), Ls0, Ls1),
@@ -88,7 +104,11 @@ update_node(doc(Ns0, Es, Ls), Id, Kind, Title, Text, doc(Ns, Es, Ls)) :-
 delete_node(doc(Ns0, Es0, Ls0), Id, doc(Ns, Es, Ls)) :-
     selectchk(node(Id,_,_,_,_,_), Ns0, Ns),
     exclude(touches(Id), Es0, Es),
-    exclude(label_of(Id), Ls0, Ls).
+    exclude(about(Id), Ls0, Ls).
+
+about(Id, Id-_).
+about(Id, (Id-_)/_-_).
+about(Id, (_-Id)/_-_).
 
 touches(Id, arrow(Id,_,_,_)) :- !.
 touches(Id, arrow(_,Id,_,_)).
@@ -101,8 +121,9 @@ solid_arrow(A-B, arrow(A, B, solid, "")).
 delete_edge(Doc0, E, Doc) :-
     delete_arrow(Doc0, E, solid, Doc).
 
-delete_arrow(doc(Ns, As0, Ls), A-B, Style, doc(Ns, As, Ls)) :-
-    exclude(is_arrow(A, B, Style), As0, As).
+delete_arrow(doc(Ns, As0, Ls0), A-B, Style, doc(Ns, As, Ls)) :-
+    exclude(is_arrow(A, B, Style), As0, As),
+    exclude(label_of((A-B)/Style), Ls0, Ls).
 
 is_arrow(A, B, Style, arrow(A, B, Style, _)).
 
@@ -304,7 +325,13 @@ add_arrow(doc(Ns, As, Ls), Arrow, Result) :-
 
 change_arrow(Doc0, A-B, Style0, Style, Label, Result) :-
     delete_arrow(Doc0, A-B, Style0, Doc1),
-    add_arrow(Doc1, arrow(A, B, Style, Label), Result).
+    add_arrow(Doc1, arrow(A, B, Style, Label), Result0),
+    (   Result0 = ok(Doc2),
+        arrow_why(Doc0, A-B, Style0, Why)   % the reason stays with the arrow
+    ->  set_why(Doc2, A-B, Style, Why, Doc),
+        Result = ok(Doc)
+    ;   Result = Result0
+    ).
 
 acyclic(Doc) :-
     graph(Doc, G),
@@ -400,7 +427,11 @@ valid_doc(Doc) :-
     is_set(Keys),
     sort(1, @<, Ls, Ls),                    % ordered, one for each node
     forall(member(L, Ls),
-           ( L = Id-Label, memberchk(Id, Is), string(Label), Label \== "" )),
+           (   L = (A-B)/Style-why(Text, By)
+           ->  memberchk(arrow(A, B, Style, _), As),
+               string(Text), Text \== "", memberchk(By, [author, ai, doubt])
+           ;   L = Id-Label, memberchk(Id, Is), string(Label), Label \== ""
+           )),
     acyclic(Doc),
     \+ violated(Doc, _).
 
@@ -425,10 +456,11 @@ save_doc(File, Doc, Settings) :-
     atom_concat(File, '.tmp', Tmp),
     setup_call_cleanup(
         open(Tmp, write, Out, [encoding(utf8)]),
-        ( format(Out, '% LogicalCompose 6~n', []),
+        ( format(Out, '% LogicalCompose 7~n', []),
           format(Out, '% node(Id, Kind, Title), position(Id, X, Y), text(Id, LaTeX)~n', []),
           format(Out, '% label(Id, Label): the \\label of a figure, a table, an equation or a section~n', []),
-          format(Out, '% arrow(From, To, Style, Label): a solid arrow means "From comes before To"~n~n', []),
+          format(Out, '% arrow(From, To, Style, Label): a solid arrow means "From comes before To"~n', []),
+          format(Out, '% why(From, To, Style, Text, By): the reason of an arrow, by author, ai or doubt~n~n', []),
           forall(member(Fact, Facts),
                  write_term(Out, Fact, [quoted(true), spacing(next_argument),
                                         fullstop(true), nl(true)]))
@@ -443,7 +475,8 @@ doc_facts(Doc, Facts) :-
                  (   doc_node(Doc, Id, N), node_fact(N, F)
                  ;   doc_label(Doc, Id, L), F = label(Id, L)
                  ) ), Fs),
-    append(Fs, Arrows, Facts).
+    findall(why(A, B, Style, Text, By), arrow_why(Doc, A-B, Style, why(Text, By)), Whys),
+    append([Fs, Arrows, Whys], Facts).
 
 node_fact(node(Id, Kind, Title, _, _, _), node(Id, Kind, Title)).
 node_fact(node(Id, _, _, _, X, Y), position(Id, X, Y)).
@@ -504,7 +537,8 @@ facts_doc(Facts, Doc) :-
     sort(1, @>=, Ns0, Ns),                  % as add_node/6 leaves them
     findall(arrow(A, B, S, L), member(arrow(A, B, S, L), Facts), As0),
     sort(As0, As),
-    findall(I-L, member(label(I, L), Facts), Ls0),
+    findall(I-L, ( member(label(I, L), Facts)
+                 ; member(why(A, B, S, T, By), Facts), I = (A-B)/S, L = why(T, By) ), Ls0),
     sort(Ls0, Ls),
     Doc0 = doc(Ns, As, Ls),
     acyclic(Doc0),
@@ -515,6 +549,7 @@ known_fact(position(_, _, _)).
 known_fact(text(_, _)).
 known_fact(label(_, _)).
 known_fact(arrow(_, _, _, _)).
+known_fact(why(_, _, _, _, _)).
 
 upgrade_node(node(I,K0,T,S,X,Y), node(I,K,T,S,X,Y)) :-
     (   version_1_kind(K0, K1) -> K = K1 ; K = K0 ).

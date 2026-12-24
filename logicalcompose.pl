@@ -89,7 +89,7 @@ open_window(F) :-
                                         @receiver?style)))).
 :- pce_global(@lc_arrow_double_click,
               new(click_gesture(left, '', double,
-                                message(@receiver?frame, edit_label,
+                                message(@receiver?frame, edit_arrow,
                                         @receiver?from?ident,
                                         @receiver?to?ident,
                                         @receiver?style)))).
@@ -391,10 +391,11 @@ initialise(C, From:lc_node, To:lc_node, Style:{solid,dotted}) :->
     (   Style == dotted -> send(C, pen, 2) ; true ),     % too faint otherwise
     send(C, arrows, second).
 
-show_label(C, Label:string) :->
+show_label(C, Label:string, Why:[string]) :->
     "A text that stays at the middle of the arrow"::
     get(C, device, P),
     new(T, lc_arrow_label(C, Label)),
+    ( Why == @default -> true ; send(T, help_message, tag, Why) ),
     send(T, background, C?window?background),
     send(P, display, T),
     new(_, constraint(C, T, identity(center))).
@@ -527,69 +528,10 @@ finish(E, Line:[char_array]) :->
 :- pce_end_class(lc_line_editor).
 
 line_written(F, Subject, Text) :-
-    (   object(F)
-    ->  (   Subject = title(_, _)
-        ->  send(F, title_written, Text)
-        ;   send(F, label_written, Subject, Text)
-        )
+    (   object(F), Subject = title(_, _)
+    ->  send(F, title_written, Text)
     ;   true
     ).
-
-
-%   The label of an arrow. The list only helps: Return takes what was typed,
-%   unless a line was chosen with the arrows.
-
-:- pce_begin_class(lc_label_editor, lc_line_editor, "Write the label of an arrow").
-
-typed(E, Id:'event|event_id') :->
-    (   popup_key(Id, Action)
-    ->  (   Action == choose,
-            get(E, suggestions, L), get(L, current, I), I > 0
-        ->  send(L, choose)
-        ;   popup_step(Action, Step),
-            get(E, suggestions, L)
-        ->  send(L, go, Step)
-        ;   send_super(E, typed, Id)
-        )
-    ;   send_super(E, typed, Id),
-        send(E, suggest)
-    ).
-
-suggestions(E, L:lc_popup) :<-
-    get(E?window, member, suggestions, L).
-
-close_suggestions(E) :->
-    (   get(E, suggestions, L) -> send(L, destroy) ; true ).
-
-suggest(E) :->
-    "Labels from logicalcompose.ini that contain what was typed"::
-    send(E, close_suggestions),
-    get(E?contents, value, V),
-    text_to_string(V, Typed),
-    string_lower(Typed, Lower),
-    arrow_labels(Pairs),
-    findall(choice(Shown, L, 0),
-            ( member(L-Style, Pairs),
-              string_lower(L, LL),
-              once(sub_string(LL, _, _, _, Lower)),
-              format(string(Shown), "~w   (~w)", [L, Style]) ),
-            Choices),
-    (   Choices == []
-    ->  true
-    ;   new(P, lc_popup(E, Choices, 28)),
-        send(P, name, suggestions),
-        send(P, unmark),
-        get(E, area, A),
-        get(A, x, X), get(A, y, Y), get(A, height, H),
-        Y1 is Y+H,
-        send(E?window, display, P, point(X, Y1))
-    ).
-
-insert_choice(E, Choice:prolog) :->
-    Choice = choice(_, Label, _),
-    send(E, finish, Label).
-
-:- pce_end_class(lc_label_editor).
 
 
                 /*******************************
@@ -1306,13 +1248,6 @@ event(P, Ev:event) :->
     (   send(Ev, is_a, button),
         send(Ev, is_down)
     ->  send(P?frame?texts, close_fields),
-        (   get(P, member, label_editor, E),    % a click elsewhere takes the label
-            \+ send(Ev, inside, E),
-            \+ ( get(E, suggestions, L), send(Ev, inside, L) ),
-            get(E, contents, Label)
-        ->  send(E, finish, Label)
-        ;   true
-        ),
         (   get(P, target_list, L0),
             \+ send(Ev, inside, L0)
         ->  send(P, target_key, L0, close)
@@ -1321,8 +1256,7 @@ event(P, Ev:event) :->
     ;   true
     ),
     (   send(Ev, is_a, keyboard),
-        get(Ev, id, 'DEL'),
-        \+ get(P, member, label_editor, _)
+        get(Ev, id, 'DEL')
     ->  send(P?frame, delete_selection)
     ;   zoom_event(Ev, Factor)
     ->  get(Ev, area_position, P, At),
@@ -1364,7 +1298,12 @@ draw(P, Doc:prolog) :->
            ( get(P, node, A, NA),
              get(P, node, B, NB),
              send(G, display, new(C, lc_arrow(NA, NB, Style))),
-             (   Label == "" -> true ; send(C, show_label, Label) ),
+             (   arrow_why(Doc, A-B, Style, Why)
+             ->  why_lines(Why, Tag),
+                 send(C, help_message, tag, Tag)
+             ;   Tag = @default
+             ),
+             (   Label == "" -> true ; send(C, show_label, Label, Tag) ),
              send(C, hide) )),              % behind the nodes
     send(P, slot, refs, none),
     send(P, draw_refs, Doc),
@@ -1471,23 +1410,6 @@ arrow(P, A:int, B:int, Style:name, C:lc_arrow) :<-
             @arg1?from?ident == A, @arg1?to?ident == B,
             @arg1?style == Style), C).
 
-edit_label(P, A:int, B:int, Style:name) :->
-    "Open a field on the arrow, with its label"::
-    session_doc(doc(_, As, _)),
-    memberchk(arrow(A, B, Style, Label), As),
-    get(P, arrow, A, B, Style, C),
-    new(E, lc_label_editor(a(A, B, Style), Label, 28)),
-    send(E, name, label_editor),
-    send(P, display, E),
-    get(P, window_point, C?center, At),     % the field is not scaled
-    send(E, center, At),
-    get(E, x, X),
-    get(P?visible, x, Left),
-    (   X < Left+4 -> X1 is Left+4, send(E, x, X1) ; true ),
-    send(P?frame, keyboard_focus, P),
-    send(P, keyboard_focus, E),
-    send(E, suggest).
-
 %   Pan and zoom. library(pan_zoom) is not used because it keeps the pan in the
 %   figure: the scroll bars, and the scrolling while a node is dragged, would
 %   not know about it. Here the pan is the scroll position, and the figure is
@@ -1511,9 +1433,7 @@ zoom_by(P, Factor:num, At:point) :->
     "Zoom; the point At, relative to the visible part, does not move"::
     get(P, zoom, Z0),
     clamp(Z0*Factor, 0.25, 3, Z),
-    (   get(P, member, label_editor, _)     % it would no longer be in place
-    ->  true
-    ;   Z =:= Z0
+    (   Z =:= Z0
     ->  true
     ;   get(P?visible, x, VX), get(P?visible, y, VY),
         get(At, x, AX), get(At, y, AY),
@@ -1544,7 +1464,7 @@ fit(P) :->
     send(P, compute),
     get(P?graph, area, area(X0, Y0, W0, H0)),
     get(P?visible, width, VW), get(P?visible, height, VH),
-    (   ( W0 =:= 0 ; get(P, member, label_editor, _) )
+    (   W0 =:= 0
     ->  true
     ;   px(12, M),
         W is W0/Z0, H is H0/Z0,             % size at 100%
@@ -2140,6 +2060,8 @@ show_doc(V) :->
 :- pce_begin_class(lc_problem_list, browser, "All the errors and warnings").
 
 variable(shown_height, int*, get, "Height to go back to, if hidden").
+variable(mode,         {problems,arrows} := problems, get, "What the list shows").
+variable(arrows,       prolog, get, "The arrows, as listed").
 
 initialise(B) :->
     config(problems, lines, Lines),
@@ -2148,7 +2070,10 @@ initialise(B) :->
     forall(member(Why, [error, warning]),
            ( config(colours, Why, Name),
              send(B, style, Why, style(background := colour(Name))) )),
+    config(colours, proposal, Grey),
+    send(B, style, proposal, style(background := colour(Grey))),
     send(B, select_message, message(B, go, @arg1)),
+    send(B, open_message, message(B, open_item, @arg1)),
     listen(B, lc(problems), send(B, fill)),
     listen(B, lc(document(_)), send(B, fill)),      % other titles or numbers
     send(B, fill).
@@ -2158,7 +2083,42 @@ unlink(B) :->
     send(B, clear),                         % see lc_popup
     send_super(B, unlink).
 
+mode(B, Mode:{problems,arrows}) :->
+    send(B, slot, mode, Mode),
+    send(B, fill).
+
 fill(B) :->
+    (   get(B, mode, arrows)
+    ->  send(B, fill_arrows)
+    ;   send(B, fill_problems)
+    ).
+
+fill_arrows(B) :->
+    "The doubtful ones first, then those to be checked, those without a reason, the others"::
+    (   get(B, selection, DI), DI \== @nil,
+        get(B, arrows, Old), get(DI, key, K), nth1(K, Old, Selected)
+    ->  true
+    ;   Selected = none
+    ),
+    session_doc(Doc),
+    reasons(Doc, Rows),
+    findall(E, member(row(_, E, _), Rows), Es),
+    send(B, slot, arrows, Es),
+    send(B, clear),
+    (   Rows == []
+    ->  send(B, append, dict_item(0, 'No arrows'))
+    ;   forall(nth1(I, Rows, row(By, _, Line)),
+               ( row_style(By, Style),
+                 send(B, append, dict_item(I, Line, @nil, Style)) ))
+    ),
+    (   nth1(N, Es, Selected)
+    ->  get(B, member, N, Item),
+        send(B, selection, Item),
+        send(B, normalise, Item)
+    ;   true
+    ).
+
+fill_problems(B) :->
     problems(Problems),
     session_doc(Doc),
     doc_order(Doc, Ids),
@@ -2173,8 +2133,14 @@ fill(B) :->
     ).
 
 go(B, Item:dict_item) :->
-    "Click: go to the idea"::
-    (   get(Item, attribute, ident, Id)
+    "Click: go to the idea, or select the arrow"::
+    (   get(B, mode, arrows)
+    ->  (   get(B, arrows, Es), get(Item, key, I), nth1(I, Es, e(A, S, Style))
+        ->  send(B?frame, select_edge, A, S, Style),
+            send(B?frame?canvas, reveal, A)
+        ;   true
+        )
+    ;   get(Item, attribute, ident, Id)
     ->  (   Id =:= 0
         ->  send(B?frame, report, status,
                  'This is not in an idea, but in the preamble, the title or the references')
@@ -2183,7 +2149,43 @@ go(B, Item:dict_item) :->
     ;   true
     ).
 
+open_item(B, Item:dict_item) :->
+    "Double-click on an arrow: its label and reason"::
+    (   get(B, mode, arrows),
+        get(B, arrows, Es), get(Item, key, I), nth1(I, Es, e(A, S, Style))
+    ->  send(B?frame, edit_arrow, A, S, Style)
+    ;   true
+    ).
+
 :- pce_end_class(lc_problem_list).
+
+row_style(doubt,  warning).
+row_style(ai,     proposal).
+row_style(none,   @default).
+row_style(author, @default).
+
+%   row(By, e(From, To, Style), Line) for each arrow, in text order in each group
+
+reasons(Doc, Rows) :-
+    Doc = doc(_, As, _),
+    doc_order(Doc, Ids),
+    findall(k(R, NA, NB)-row(By, e(A, B, Style), Line),
+            ( member(arrow(A, B, Style, Label), As),
+              ( arrow_why(Doc, A-B, Style, why(Text, By)) -> true ; Text = "", By = none ),
+              nth1(R, [doubt, ai, none, author], By),
+              nth1(NA, Ids, A), nth1(NB, Ids, B),
+              title(Doc, A, TA), title(Doc, B, TB),
+              state_name(By, State),
+              ( Label == "" -> L = "to" ; L = Label ),
+              format(string(Line), "~w   ~w ~w  [~w]  ~w ~w:  ~w", [State, NA, TA, L, NB, TB, Text]) ),
+            Pairs0),
+    keysort(Pairs0, Pairs),
+    pairs_values(Pairs, Rows).
+
+state_name(doubt,  'Doubtful').
+state_name(ai,     'To check').
+state_name(none,   'No reason').
+state_name(author, 'Reason').
 
 problem_text(Doc, Ids, Why, Id, Msg, Label) :-
     ( Why == error -> Name = 'Error' ; Name = 'Warning' ),
@@ -2500,6 +2502,58 @@ ask_in_background(F, N, Id, Command, Model, Question) :-
     (   var(E) -> true ; Result = error(E) ),
     in_pce_thread(finish_question(F, N, Id, Command, Result)).
 
+%   One arrow after the other: what has arrived is not lost if the next one fails
+
+whys_in_background(F, N, Model, Questions) :-
+    catch(ask_whys(Questions, F, N, Model), E, true),
+    ( var(E) -> Error = none ; Error = E ),
+    in_pce_thread(finish_whys(F, N, Error)).
+
+ask_whys([], _, _, _).
+ask_whys([Arrow-Question|Qs], F, N, Model) :-
+    catch(ai_ask(Model, Question, ai_going(N), Answer), ai(invalid), Answer = none),
+    in_pce_thread(add_why(F, N, Arrow, Answer)),
+    ask_whys(Qs, F, N, Model).
+
+add_why(F, N, Arrow, Answer) :-
+    (   ai_job(N), object(F) -> send(F, why_found, Arrow, Answer) ; true ).
+
+finish_whys(F, N, Error) :-
+    (   ai_job(N), object(F) -> send(F, whys_done, Error) ; true ).
+
+why_progress(Done, Total, What) :-
+    (   Total =:= 1
+    ->  What = "explain the arrow"
+    ;   format(string(What), "explain the arrows, ~d of ~d done", [Done, Total])
+    ).
+
+is_arrow(A-B, Style, arrow(A, B, Style, _)).
+
+is_doubt(why(_, _, _, doubt)).
+
+written_meanwhile(Doc, why(E, Style, _, _)) :-
+    arrow_why(Doc, E, Style, why(_, author)).
+
+%   The reason of an arrow, for the small window that opens over it
+
+why_lines(why(Text, By), Lines) :-
+    ( By == author -> S = Text ; string_concat("AI, to be checked: ", Text, S) ),
+    split_string(S, " \n", " ", Words),
+    lines(Words, 60, Ls),
+    atomic_list_concat(Ls, '\n', Lines).
+
+lines([W|Ws], Width, Lines) :-
+    line(Ws, W, Width, Lines).
+
+line([], L, _, [L]).
+line([W|Ws], L0, Width, Lines) :-
+    format(string(L1), "~w ~w", [L0, W]),
+    (   string_length(L1, N), N =< Width
+    ->  line(Ws, L1, Width, Lines)
+    ;   Lines = [L0|Ls],
+        line(Ws, W, Width, Ls)
+    ).
+
 finish_question(F, N, Id, Command, Result) :-
     (   retract(ai_job(N)), object(F)
     ->  send(F, answered, Id, Command, Result)
@@ -2520,6 +2574,69 @@ article_places(doc(Ns, _, _), Items0, Items) :-
         Y1 is Max+90, Y2 is Max+160,
         Items = [item(K1, T1, S1, 30-Y1), item(K2, T2, S2, 265-Y2)]
     ).
+
+:- pce_begin_class(lc_arrow_dialog, dialog, "Label and reason of an arrow").
+
+variable(arrow, prolog, get, "a(From, To, Style)").
+
+initialise(D, Arrow:prolog) :->
+    send_super(D, initialise, 'Arrow'),
+    send(D, slot, arrow, Arrow),
+    Arrow = a(A, B, Style),
+    session_doc(Doc),
+    Doc = doc(_, As, _),
+    memberchk(arrow(A, B, Style, Label), As),
+    ( arrow_why(Doc, A-B, Style, why(Text, By)) -> true ; Text = "", By = none ),
+    title(Doc, A, TA), title(Doc, B, TB),
+    format(string(Names), "From \"~w\" to \"~w\"", [TA, TB]),
+    send(D, append, label(names, Names)),
+    send(D, append, new(TI, text_item(label, Label))),
+    send(TI, label, 'Label:'),
+    send(TI, length, 40),
+    arrow_labels(Pairs),
+    findall(L, member(L-_, Pairs), Labels),
+    Chain =.. [chain|Labels],
+    send(TI, value_set, Chain),
+    written_by(By, Hint),
+    send(D, append, label(hint, Hint)),
+    send(D, append, new(E, editor(@default, 70, 6))),
+    send(E, name, why),
+    send(E, wrap, word),
+    send(E, contents, Text),
+    send(D, append, button(ok, message(D, accept, @off))),
+    (   By == ai
+    ->  send(D, append, button(accept_reason, message(D, accept, @on)))
+    ;   true
+    ),
+    send(D, append, button(cancel, message(D, destroy))),
+    send(D, resize_message, @nil).
+
+written_by(none,   'Reason, not printed in the article:').
+written_by(author, 'Reason, not printed in the article:').
+written_by(ai,     'Reason written by the AI, to be checked:').
+written_by(doubt,  'The AI has a doubt: write your reason, or empty this text if the arrow is right as it is:').
+
+accept(D, Mine:bool) :->
+    "A reason of the AI stays to be checked, unless it is accepted or changed"::
+    get(D, arrow, Arrow),
+    Arrow = a(A, B, Style),
+    get(D, member, label, TI),
+    get(TI, selection, V1), plain_text(V1, L0),
+    normalize_space(string(Label), L0),
+    get(D, member, why, E),
+    get(E, contents, V2), plain_text(V2, T0),
+    normalize_space(string(Text), T0),
+    session_doc(Doc),
+    (   arrow_why(Doc, A-B, Style, why(Old, _)) -> true ; Old = "" ),
+    (   Mine == @off, Text == Old
+    ->  Why = same
+    ;   Why = why(Text, author)
+    ),
+    get(D?frame, transient_for, F),
+    send(D, destroy),
+    send(F, arrow_written, Arrow, Label, Why).
+
+:- pce_end_class(lc_arrow_dialog).
 
 :- pce_begin_class(lc_ai_bar, dialog, "What the AI is doing, above the status line").
 
@@ -2625,6 +2742,7 @@ plain_text(V0, Text) :-
 
 variable(arrow_style, {solid,dotted} := solid, get, "Style of the next arrows").
 variable(ai_question, prolog := none, get, "Model-What-When of the question to the AI").
+variable(whys,        prolog := none, get, "Done/Total-Whys, while the arrows are explained").
 variable(ai_timer,    timer*,         get, "Counts the seconds until it answers").
 
 initialise(F) :->
@@ -2802,8 +2920,22 @@ focused_editor(F, E:lc_editor) :<-
     send(E, instance_of, lc_editor).
 
 toggle_problems(F) :->
-    "Show or hide the list along the bottom"::
+    send(F, toggle_list, problems).
+
+toggle_arrows(F) :->
+    "All the arrows with their reasons, in place of the errors"::
+    send(F, toggle_list, arrows).
+
+toggle_list(F, Mode:{problems,arrows}) :->
+    "Show or hide the list along the bottom; if it shows something else, change that"::
     get(F, member, problems, B),
+    (   get(B, mode, Mode)
+    ->  send(F, toggle_height, B)
+    ;   send(B, mode, Mode),
+        ( get(B, shown_height, @nil) -> true ; send(F, toggle_height, B) )
+    ).
+
+toggle_height(_F, B:lc_problem_list) :->
     get(B, tile, T),
     (   get(B, shown_height, @nil)
     ->  send(B, slot, shown_height, T?ideal_height),
@@ -2943,6 +3075,8 @@ ask_ai(F) :->
         get(P, target_list, L),
         send(L, go, 1),
         send(F, report, status, 'Choose a question; Escape cancels')
+    ;   get(P, selection, edge(_, _))
+    ->  send(F, explain_arrows)
     ;   send(F, report, status, 'Select an idea first')
     ).
 
@@ -2952,9 +3086,116 @@ create_abstract(F) :->
 create_conclusions(F) :->
     send(F, ask, 0, conclusions).
 
+explain_arrows(F) :->
+    "The selected arrow or, with none selected, all those without a reason"::
+    send(F, commit),
+    session_end_edit,
+    session_doc(Doc),
+    Doc = doc(_, As, _),
+    config(ai, model, Model),
+    (   get(F?canvas, selection, edge(A-B, Style))
+    ->  include(is_arrow(A-B, Style), As, Arrows),
+        ( arrow_why(Doc, A-B, Style, why(_, author)) -> Mine = true ; Mine = false )
+    ;   findall(arrow(A, B, S, L), ( member(arrow(A, B, S, L), As),
+                                     \+ arrow_why(Doc, A-B, S, _) ), Arrows),
+        Mine = false
+    ),
+    (   ai_job(_)
+    ->  send(F, report, warning, 'AI: one question at a time. AI > Stop the answer ends the last one')
+    ;   Mine == true
+    ->  send(F, report, warning, 'This reason is yours, or accepted by you: the AI does not replace it')
+    ;   Arrows == []
+    ->  send(F, report, status, 'Every arrow has a reason already')
+    ;   Model == none
+    ->  send(F, report, progress, 'Asking Ollama for its models ...'),
+        thread_create(models_in_background(F, arrows), _, [detached(true)])
+    ;   session_article(article(Title, _, _)),
+        findall(Arrow-Q, ( member(Arrow, Arrows), ai_why_question(Doc, Title, Arrow, Q) ), Questions),
+        length(Questions, Total),
+        flag(lc_ai_job, N, N+1),
+        assertz(ai_job(N)),
+        send(F, slot, whys, 0/Total-[]),
+        why_progress(0, Total, What),
+        send(F, question_sent, Model, What),
+        thread_create(whys_in_background(F, N, Model, Questions), _, [detached(true)])
+    ).
+
+why_found(F, Arrow:prolog, Answer:prolog) :->
+    get(F, whys, Done0/Total-Whys),
+    Done is Done0+1,
+    arrow(A, B, Style, _) = Arrow,
+    (   Answer = why(Text, By)
+    ->  Whys1 = [why(A-B, Style, Text, By)|Whys]
+    ;   Whys1 = Whys                        % not in the form asked for
+    ),
+    send(F, slot, whys, Done/Total-Whys1),
+    get(F, ai_question, Model-_-Start),
+    why_progress(Done, Total, What),
+    send(F, slot, ai_question, Model-What-Start).
+
+whys_done(F, Error:prolog) :->
+    "Add what has arrived, as one Undo step, also after Stop or an error"::
+    get(F, whys, _/Total-Whys0),
+    send(F, slot, whys, none),
+    send(F, forget_question),
+    get(F, find_position, Position),
+    send(F, commit),
+    session_end_edit,
+    session_doc(Doc),
+    exclude(written_meanwhile(Doc), Whys0, Whys),
+    (   Whys == []
+    ->  (   Error == none
+        ->  send(F?ai_bar, tell, failed, 'AI: no reason found')
+        ;   Error == stopped
+        ->  send(F?ai_bar, close), send(F, report, status, 'AI: stopped')
+        ;   report_ai_error(F, Error)
+        )
+    ;   session_do(whys(Whys), _),
+        ( Position = At-text-C -> send(F, show_hit, hit(At, text, C, C)) ; true ),
+        include(is_doubt, Whys, Doubts),
+        length(Whys, NW), length(Doubts, ND), NC is NW-ND, Missing is Total-NW,
+        ( Missing > 0 -> format(string(Left), ", ~d not answered", [Missing]) ; Left = "" ),
+        (   ( Error == none ; Error == stopped )
+        ->  End = ""
+        ;   ( ai_error(Error, E) -> true ; message_to_string(Error, E) ),
+            format(string(End), ". ~w", [E])
+        ),
+        format(string(Msg), "AI answer ready: ~d arrows explained, ~d doubtful~w. See the list with Shift+F4~w",
+               [NC, ND, Left, End]),
+        ( Error == none -> State = ready ; Error == stopped -> State = ready ; State = failed ),
+        Whys = [why(A-_, _, _, _)|_],
+        send(F?ai_bar, tell, State, Msg, A-none)
+    ).
+
+accept_whys(F) :->
+    "The reasons of the AI, without the doubts, become the author's"::
+    session_doc(Doc),
+    findall(why(E, S, T, author), arrow_why(Doc, E, S, why(T, ai)), Whys),
+    (   Whys == []
+    ->  send(F, report, status, 'There are no reasons of the AI to accept')
+    ;   send(F, commit),
+        session_end_edit,
+        session_do(whys(Whys), _),
+        length(Whys, N),
+        send(F, report, status, 'Reasons accepted: %d', N)
+    ).
+
+accept_why(F, A:int, B:int, Style:name) :->
+    session_doc(Doc),
+    (   arrow_why(Doc, A-B, Style, why(T, ai))
+    ->  send(F, commit),
+        session_end_edit,
+        session_do(whys([why(A-B, Style, T, author)]), _),
+        send(F, show_only, edge(A-B, Style)),
+        send(F, report, status, 'Reason accepted')
+    ;   send(F, report, status, 'This arrow has no reason of the AI to accept')
+    ).
+
 accept_selected(F) :->
     (   get(F?canvas, selection, node(Id))
     ->  send(F, accept, Id)
+    ;   get(F?canvas, selection, edge(A-B, Style))
+    ->  send(F, accept_why, A, B, Style)
     ;   send(F, report, status, 'Select a proposal first')
     ).
 
@@ -3000,7 +3241,10 @@ model_chosen(F, Model:name, Next:prolog) :->
         (   var(E) -> true ; send(F, report_error, 'logicalcompose.ini not changed', E) )
     ),
     send(F, report, status, 'Model for the AI: %s', Model),
-    (   Next = ask(Id, Command) -> send(F, ask, Id, Command) ; true ).
+    (   Next = ask(Id, Command) -> send(F, ask, Id, Command)
+    ;   Next == arrows          -> send(F, explain_arrows)
+    ;   true
+    ).
 
 ask(F, Id:int, Command:name) :->
     "Ask in a thread; the answer becomes a proposal. Id is 0 for the whole article"::
@@ -3077,6 +3321,7 @@ tell_waiting(F) :->
 forget_question(F) :->
     "Answered, stopped, or about a project that is no longer open"::
     retractall(ai_job(_)),
+    send(F, slot, whys, none),
     (   get(F, ai_timer, T), T \== @nil
     ->  send(T, stop),
         send(F, slot, ai_timer, @nil),
@@ -3102,7 +3347,9 @@ show_answer(F) :->
     ).
 
 stop_ai(F) :->
-    (   ai_job(_)
+    (   ai_job(_), get(F, whys, _/_-_)
+    ->  send(F, whys_done, stopped)
+    ;   ai_job(_)
     ->  send(F, forget_question),
         send(F?ai_bar, close),
         send(F, report, status, 'AI: stopped')
@@ -3325,7 +3572,7 @@ select_none(F) :->
 select_edge(F, A:int, B:int, Style:name) :->
     send(F, select, edge(A-B, Style)),
     send(F, report, status,
-         'Arrow selected. Double-click: label. "Arrow: ..." changes its style').
+         'Arrow selected. Double-click: label and reason. "Arrow: ..." changes its style').
 
 %   --- actions ---
 
@@ -3743,7 +3990,7 @@ toggle_style(F) :->
     ->  other_style(Style0, Style),
         session_doc(doc(_, As, _)),
         memberchk(arrow(A, B, Style0, Label), As),
-        send(F, change_arrow, a(A, B, Style0), Style, Label)
+        send(F, change_arrow, a(A, B, Style0), Style, Label, same)
     ;   get(F, arrow_style, Style0),
         other_style(Style0, Style),
         send(F, slot, arrow_style, Style),
@@ -3751,48 +3998,48 @@ toggle_style(F) :->
         send(F, report, status, 'New arrows will be %s', Style)
     ).
 
-edit_selected_label(F) :->
-    get(F, canvas, P),
-    get(P, selection, Sel),
-    (   Sel = edge(A-B, Style)
-    ->  send(F, edit_label, A, B, Style)
+edit_selected_arrow(F) :->
+    (   get(F?canvas, selection, edge(A-B, Style))
+    ->  send(F, edit_arrow, A, B, Style)
     ;   send(F, report, status, 'Select an arrow first')
     ).
 
-edit_label(F, A:int, B:int, Style:name) :->
+edit_arrow(F, A:int, B:int, Style:name) :->
+    "Its label and its reason, in a window"::
     send(F, select_edge, A, B, Style),
-    send(F?canvas, edit_label, A, B, Style),
-    send(F, report, status, 'Write the label; Return accepts, Escape cancels').
+    new(D, lc_arrow_dialog(a(A, B, Style))),
+    send(D, transient_for, F),
+    send(D, open_centered, F?area?center).
 
-label_written(F, Arrow:prolog, Text:prolog) :->
+arrow_written(F, Arrow:prolog, Text:prolog, Why:prolog) :->
     "A label from logicalcompose.ini also sets the style"::
     Arrow = a(A, B, Style0),
     session_doc(doc(_, As, _)),
-    get(F, canvas, P),
-    get(P, selection, Sel),
-    (   Text \== cancelled,
-        memberchk(arrow(A, B, Style0, Old), As),
-        Text \== Old
-    ->  (   arrow_labels(Pairs),
+    (   memberchk(arrow(A, B, Style0, Old), As)
+    ->  (   Text \== Old,
+            arrow_labels(Pairs),
             member(L-Style1, Pairs),
             string_lower(L, Lower), string_lower(Text, Lower)
         ->  Style = Style1
         ;   Style = Style0
         ),
-        send(F, change_arrow, Arrow, Style, Text)
-    ;   send(F, show_only, Sel)             % closes the field
+        send(F, change_arrow, Arrow, Style, Text, Why)
+    ;   send(F, report, warning, 'This arrow is no longer there')
     ).
 
-change_arrow(F, Arrow:prolog, Style:name, Label:prolog) :->
-    "If the new style is refused, change only the label and say why"::
+change_arrow(F, Arrow:prolog, Style:name, Label:prolog, Why:prolog) :->
+    "If the new style is refused, change only the rest and say why. Why is why(Text, By) or same"::
     Arrow = a(A, B, Style0),
     send(F, commit),
     session_end_edit,
-    session_do(change_arrow(A-B, Style0, Style, Label), Result),
+    session_do(change_arrow(A-B, Style0, Style, Label, Why), Result),
     (   Result == ok
     ->  send(F, show_only, edge(A-B, Style)),
-        send(F, report, status, 'The arrow is %s', Style)
-    ;   session_do(change_arrow(A-B, Style0, Style0, Label), _),
+        (   Style == Style0
+        ->  send(F, report, status, 'Arrow changed')
+        ;   send(F, report, status, 'The arrow is %s', Style)
+        )
+    ;   session_do(change_arrow(A-B, Style0, Style0, Label, Why), _),
         send(F, show_only, edge(A-B, Style0)),
         (   Result = cycle(Path)
         ->  send(F, report_cycle, 'The arrow stays dotted', Path)

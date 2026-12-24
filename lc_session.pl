@@ -226,7 +226,10 @@ change(Old, New) :-
 %   connect(A-B, Style, Texts)   ok | cycle(Ids); also changes the texts, a
 %                                list of Id-Text. A dotted arrow is not added:
 %                                the reference in the text takes its place
-%   change_arrow(A-B, Style0, Style, Label)  the same as connect(A-B)
+%   change_arrow(A-B, Style0, Style, Label, Why)  the same as connect(A-B);
+%                                Why is why(Text, By), or same
+%   whys(List)                   ok; a list of why(A-B, Style, Text, By), the
+%                                reasons of arrows; those gone are left out
 %   replace(Changes)             ok; a list of Id-(Title-Text)
 %   arrange(Positions)           ok; fails if the text order would change
 
@@ -286,12 +289,22 @@ act(connect(A-B, Style, Texts), D0, R) :-
         (   R0 == exists -> R = ok(D) ; R = R0 )
     ).
 act(disconnect(E, Style), D, ok(New)) :- delete_arrow(D, E, Style, New).
-act(change_arrow(E, S0, S, L), D, R) :- change_arrow(D, E, S0, S, L, R).
+act(change_arrow(E, S0, S, L, Why), D, R) :-
+    change_arrow(D, E, S0, S, L, R0),
+    (   R0 = ok(D1), Why \== same
+    ->  set_why(D1, E, S, Why, D2),
+        R = ok(D2)
+    ;   R = R0
+    ).
+act(whys(Whys), D0, ok(D))          :- foldl(add_why, Whys, D0, D).
 act(replace(Changes), D0, ok(D))    :- foldl(replace_node, Changes, D0, D).
 act(arrange(Ps), D, ok(New))        :- arrange(D, Ps, New).
 
 add_item(item(K, T, S, Pos), Id, D0, D) :-
     act(add(K, T, S, Pos), D0, ok(D, Id)).
+
+add_why(why(E, Style, Text, By), D0, D) :-
+    (   set_why(D0, E, Style, why(Text, By), D) -> true ; D = D0 ).
 
 replace_node(Id-(Title-Text), D0, D) :-
     doc_node(D0, Id, node(_, Kind, Title0, _, _, _)),

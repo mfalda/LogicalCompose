@@ -595,6 +595,21 @@ test(proposals_together) :-                 % one Undo step; the heading takes i
     session_article_doc(A1), assertion(A1 == A0), session_proposals(Ps), assertion(length(Ps, 2)),
     session_accept(Id), session_proposals(Left), assertion(Left == []),
     session_undo, session_doc(D1), assertion(D1 == D0).
+test(why_of_an_arrow) :-                    % kept with the arrow, lost with it, saved
+    D0 = doc([node(2,text,"B","b",0,50), node(1,text,"A","a",0,0)], [arrow(1,2,solid,"")], []),
+    set_why(D0, 1-2, solid, why("Because.", author), D1), assertion(valid_doc(D1)),
+    assertion(\+ set_why(D0, 2-1, solid, why("x", ai), _)),
+    assertion(\+ doc_label(D1, _, _)),
+    change_arrow(D1, 1-2, solid, dotted, "supports", ok(D2)),
+    assertion(arrow_why(D2, 1-2, dotted, why("Because.", author))),
+    tmp_file_stream(File, O, [encoding(utf8), extension(lcp)]), close(O),
+    call_cleanup(( save_doc(File, D2), load_doc(File, D3) ), delete_file(File)), assertion(D3 == D2),
+    delete_node(D2, 1, D4), assertion(D4 == doc([node(2,text,"B","b",0,50)], [], [])),
+    set_why(D1, 1-2, solid, why("", author), D5), assertion(D5 == D0).
+test(why_answers) :-
+    lc_ai:answer(why, _{verdict:"clear", reason:"R."}, W1), assertion(W1 == why("R.", ai)),
+    lc_ai:answer(why, _{verdict:"none", reason:"R."}, W2), assertion(W2 == why("No clear reason: R.", doubt)),
+    assertion(\+ lc_ai:answer(why, _{verdict:"maybe", reason:"R."}, _)).
 test(json_backslash, S == "$\\text{a} \\neq \\frac{1}{2}$ b") :-
     lc_ai:normalize("$\text{a} \neq \frac{1}{2}$\nb", S).
 test(evidence_checked) :-

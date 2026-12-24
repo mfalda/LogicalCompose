@@ -16,6 +16,7 @@ arrow in the way is shown in red.
 
 - Sections, sub-sections, texts, figures, tables, equations and an abstract
 - Solid arrows for precedence, dotted ones for any other relation, with labels
+  and, if you want, the reason why each arrow is there
 - References from a `.bib` file, `\ref` and LaTeX commands from lists while
   typing; figures from an image file, tables from the cells of a spreadsheet
 - The paragraphs whose neighbour changed are marked, to be read again
@@ -62,11 +63,13 @@ From a command line:
 | Ctrl+Z, Ctrl+Y | Undo, redo |
 | Ctrl+Space | Suggestions for a command, a citation or a `\ref` |
 | Ctrl+F, F3 | Find and replace, find next |
+| F2 | Label and reason of the selected arrow |
 | Ctrl+D | Arrow solid or dotted |
 | F7 | Edit the texts, or see them rendered |
 | F5 | Create the PDF |
 | Ctrl+J | Show the selected idea in the PDF |
 | F4 | Show or hide the errors and warnings |
+| Shift+F4 | Show or hide the list of the arrows, with their reasons |
 | F8 | Fit the graph in its panel |
 
 The menus and the Quick guide show all of them.
@@ -92,6 +95,9 @@ Choose a model with AI > Choose the model..., then right-click an idea:
   the AI menu
 - **Supporting evidence**, among the entries of the `.bib` file that have an
   abstract, each with a quotation
+- **The reason of an arrow**, or of all those without one: AI > Explain the
+  arrow. It is a first draft to correct, not a check: the model finds a reason
+  for most wrong arrows too
 
 The answers are proposals, in grey: they are saved in the project, but they are
 not in the `.tex`, the PDF or the `.ttl` until you clear the grey. The program

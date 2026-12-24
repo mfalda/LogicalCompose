@@ -64,8 +64,12 @@ button.</td></tr>
 order.</td></tr>
 <tr><th>Change the style</th><td>The <i>Arrow: ...</i> button. With no arrow
 selected, it sets the style of the next ones.</td></tr>
-<tr><th>Label</th><td>Double-click the arrow, or select it and press F2. The
-labels suggested are in <tt>logicalcompose.ini</tt>.</td></tr>
+<tr><th>Label, reason</th><td>Double-click the arrow, or select it and press F2.
+The labels suggested are in <tt>logicalcompose.ini</tt>. The reason says why the
+arrow is there. It is only for you: it is saved in the project, not printed in the
+article. Keep the pointer on an arrow to read it.</td></tr>
+<tr><th>All the arrows</th><td>Shift+F4 lists them below, with their reasons.
+Click one to select it in the graph, double-click to change it.</td></tr>
 <tr><th>Delete</th><td>Click the arrow, then press Canc.</td></tr>
 <tr><th>"ref"</th><td>Drawn by itself when a text has <tt>\ref{x}</tt> and
 another one <tt>\label{x}</tt>. It does not affect the order. An arrow drawn to
@@ -165,6 +169,17 @@ by". Entries without an <tt>abstract</tt> are skipped, and the line below says
 how many. The quotations are checked; whether they really support the idea is
 for you to judge. The abstracts in <tt>example-article.bib</tt> are invented, to
 try this command.</td></tr>
+<tr><th>Reason of an arrow</th><td><i>AI &gt; Explain the arrow, or all of
+them</i>: the selected arrow or, with none selected, all those without a reason.
+There is one question for each arrow; <i>Stop</i> keeps the answers that have
+arrived. To accept a reason, double-click the arrow; <i>AI &gt; Accept all the
+reasons</i> accepts them together. Your own reasons are never replaced.</td></tr>
+<tr><th>It is not a check</th><td>The model can also say that it sees no clear
+reason, or that the reverse seems right: these arrows come first in the list
+(Shift+F4) and are among the warnings. But it finds a reason for most wrong arrows
+too. In a trial with <tt>gemma4:12b</tt> on an article of 54 ideas, it doubted 2 of
+12 arrows drawn the wrong way round, 3 of 12 between ideas that no arrow linked, and
+none of 24 right ones.</td></tr>
 <tr><th>Grey ideas</th><td>Proposals of the AI. They are saved, but they are not
 in the PDF, the <tt>.tex</tt> or the <tt>.ttl</tt>. To make one part of the
 article, right-click it and choose <i>Clear the grey</i>; on the heading of the
