@@ -536,6 +536,7 @@ typed(I, Id:event_id) :->
 :- pce_begin_class(lc_editor, editor, "Node text: notifies on every key").
 
 variable(quiet, bool := @off, get, "Suggestions closed with Escape").
+variable(wrapped, string*, get, "Text that was selected when \"\\\" was typed").
 
 typed(E, Id:'event|event_id') :->
     (   get(E, suggestions, L),
@@ -544,9 +545,12 @@ typed(E, Id:'event|event_id') :->
     ;   (   ctrl_space(Id)
         ;   popup_key(Id, choose), \+ return_key(Id),   % Tab, list closed
             get(E, before_caret, Before),
-            completion_context(Before, cite(_))
+            completion_context(Before, Context),
+            key_context(Context, _)
         )
     ->  send(E, suggest_now)
+    ;   backslash(Id), get(E, selected_range, S-N)
+    ->  send(E, start_wrapping, S, N)
     ;   get(E?text_buffer, size, Size0),
         send_super(E, typed, Id),
         send(E?device, edited),
@@ -581,7 +585,8 @@ popup_action(E, L:lc_popup, Action:name) :->
     ->  send(L, choose)
     ;   Action == close
     ->  send(E, slot, quiet, @on),
-        send(E, close_suggestions)
+        send(E, close_suggestions),
+        send(E, stop_wrapping)
     ;   popup_step(Action, Step),
         send(L, go, Step)
     ).
@@ -609,7 +614,8 @@ suggest(E) :->
         ->  send(E, show_suggestions, Choices)
         ;   true
         )
-    ;   send(E, slot, quiet, @off)
+    ;   send(E, slot, quiet, @off),
+        send(E, slot, wrapped, @nil)
     ).
 
 suggest_now(E) :->
@@ -619,10 +625,16 @@ suggest_now(E) :->
     (   get(E, suggestions, _)
     ->  true
     ;   get(E, before_caret, Before),
-        completion_context(Before, cite(Fragment)),
-        get(E?frame, references, cite(Fragment), Refs)
-    ->  choices(cite(""), Refs, All),       % nothing matches: show them all
-        (   All == []
+        completion_context(Before, Context),
+        key_context(Context, _),
+        get(E?frame, references, Context, Refs)
+    ->  functor(Context, Command, 1),
+        Any =.. [Command, ""],
+        choices(Any, Refs, All),            % nothing matches: show them all
+        (   All == [], Command == ref
+        ->  send(E?frame, report, warning,
+                 'Nothing to refer to yet: add a section, a figure, a table or a %slabel', '\\')
+        ;   All == []
         ->  send(E?frame, report, warning, 'There are no references in the .bib file')
         ;   send(E, show_suggestions, All)
         )
@@ -672,24 +684,99 @@ insert_text(E, Choice:prolog) :->
     get(E, caret, C),
     get(E, text_buffer, TB),
     Start is C-N,
-    (   Context = cite(_), get(E, key_rest, Rest) -> true ; Rest = 0 ),
+    (   key_context(Context, _), get(E, key_rest, Rest)
+    ->  true
+    ;   get(E, wrapped_rest, Rest)
+    ->  true
+    ;   Rest = 0
+    ),
+    (   Context = command(_), Rest > 0      % the selected text goes at the caret
+    ->  get(TB, contents, C, Rest, Text)
+    ;   new(Text, string(''))
+    ),
+    send(E, slot, wrapped, @nil),
     send(TB, delete, Start, N+Rest),
     send(TB, insert, Start, Insert),
     string_length(Insert, Len),
-    Caret is Start+Len-Back,
+    Caret0 is Start+Len-Back,
+    send(TB, insert, Caret0, Text),
+    get(Text, size, TextLen),
+    Caret is Caret0+TextLen,
     send(E, caret, Caret),
-    (   Context = cite(_)
+    (   key_context(Context, _)
     ->  send(E, close_brace)
     ;   true
     ),
     send(E?window, keyboard_focus, E),
     send(E?device, edited),
-    (   Context = command(_),               % \cite{} chosen: now the references
+    (   Context = command(_), TextLen =:= 0, % \cite{} chosen: now the references
         get(E, before_caret, Now),
-        completion_context(Now, cite(_))
+        completion_context(Now, Next),
+        key_context(Next, _)
     ->  send(E, suggest)
     ;   true
     ).
+
+%   With some text selected, "\" goes before it and the command chosen from the
+%   list goes around it. Escape leaves everything as it was.
+
+selected_range(E, Range:prolog) :<-
+    "Start-Length of the selected text; fails if there is none"::
+    \+ get(E, mark_status, inactive),       % <-selection answers anyway
+    get(E, selection, point(A, B)),
+    S is min(A, B),
+    N is abs(A-B),
+    N > 0,
+    Range = S-N.
+
+start_wrapping(E, S:int, N:int) :->
+    get(E, text_buffer, TB),
+    get(TB, contents, S, N, Text),
+    send(TB, insert, S, '\\'),
+    C is S+1,
+    send(E, selection, C, C, inactive),     % and the caret there
+    send(E, slot, wrapped, Text),
+    send(E, slot, quiet, @off),
+    send(E?device, edited),
+    send(E, suggest).
+
+wrapped_rest(E, N:int) :<-
+    "Length of the text to wrap, if it still follows the caret"::
+    get(E, wrapped, Text), Text \== @nil,
+    get(Text, size, N),
+    get(E, caret, C),
+    get(E?text_buffer, contents, C, N, Now),
+    send(Now, equal, Text).
+
+stop_wrapping(E) :->
+    "Delete the command being typed and select the text again"::
+    (   get(E, wrapped_rest, N),
+        get(E, before_caret, Before),
+        completion_context(Before, command(F))
+    ->  context_length(command(F), Len),
+        get(E, caret, C),
+        S is C-Len,
+        End is S+N,
+        send(E?text_buffer, delete, S, Len),
+        send(E, selection, S, End, active),
+        send(E, slot, quiet, @off),
+        send(E?device, edited)
+    ;   true
+    ),
+    send(E, slot, wrapped, @nil).
+
+enclose(E, Before:char_array, After:char_array) :->
+    "Write Before and After around the selected text, or around the caret"::
+    get(E, text_buffer, TB),
+    (   get(E, selected_range, S-N) -> true ; get(E, caret, S), N = 0 ),
+    End is S+N,
+    send(TB, insert, End, After),
+    send(TB, insert, S, Before),
+    get(Before, size, L1),
+    get(After, size, L2),
+    (   N =:= 0 -> C is S+L1 ; C is End+L1+L2 ),
+    send(E, selection, C, C, inactive),
+    send(E?device, edited).
 
 key_rest(E, N:int) :<-
     "Characters of the key after the caret; 0 if it is not a complete key"::
@@ -730,6 +817,10 @@ close_brace(E) :->
 popup_key(Ev, Action) :-
     (   object(Ev) -> get(Ev, id, Id) ; Id = Ev ),
     popup_id(Id, Action).
+
+backslash(Ev) :-
+    (   object(Ev) -> get(Ev, id, Id) ; Id = Ev ),
+    Id == 0'\\.
 
 return_key(Ev) :-
     (   object(Ev) -> get(Ev, id, Id) ; Id = Ev ),
@@ -1876,6 +1967,20 @@ update_label(F) :->
     ),
     send(F, label, L).
 
+bold(F) :->
+    send(F, enclose, '\\textbf{', '}').
+
+emphasis(F) :->
+    send(F, enclose, '\\emph{', '}').
+
+enclose(F, Before:char_array, After:char_array) :->
+    "Around the text selected in a box"::
+    (   get(F?texts, keyboard_focus, E), E \== @nil,
+        send(E, instance_of, lc_editor)
+    ->  send(E, enclose, Before, After)
+    ;   send(F, report, status, 'Click in a text box first')
+    ).
+
 edit_article(F) :->
     "Title, authors and template, in a window"::
     send(F, commit),
@@ -2052,7 +2157,7 @@ report_kind(F, Id:int) :->
         memberchk(undefined(_, Label), Problems)
     ->  length(Users, N),
         send(F, report, warning,
-             '"%s" is no longer a figure or a table: %d ideas still refer to %s', T, N, Label)
+             '"%s" no longer has a label: %d ideas still refer to %s', T, N, Label)
     ;   send(F, report, status, '"%s": %s', T, Name)
     ).
 
@@ -2443,8 +2548,12 @@ TEXT (LaTeX)
   \                    suggests commands
   \cite{               suggests references, from the .bib file chosen with
                        File > Bibliography...
-  In both lists: arrow keys, then Return, Tab or a click; Escape closes
+  \ref{                suggests sections, figures, tables and other labels
+  \ on selected text   the command chosen goes around it. Ctrl+B is bold,
+                       Ctrl+E is emphasis
+  In all lists: arrow keys, then Return, Tab or a click; Escape closes
   Ctrl+Space           opens the list again, also inside an existing \cite{}
+                       or \ref{}
   See it rendered      the "Text: ..." button switches between edit and view
 
 Commands, arrow labels, colours and other settings are in
@@ -2582,7 +2691,10 @@ check_references(F) :->
 
 references(F, Context:prolog, Refs:prolog) :<-
     "References to suggest; fails, and says why, if there are none"::
-    (   Context \= cite(_)
+    (   Context = ref(_)
+    ->  session_doc(Doc),
+        ref_targets(Doc, Refs)
+    ;   Context \= cite(_)
     ->  Refs = []
     ;   session_bib(Bib),
         catch(bib_refs(Bib, Refs, _), Error, true),

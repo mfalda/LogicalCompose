@@ -427,7 +427,7 @@ save_doc(File, Doc, Settings) :-
         open(Tmp, write, Out, [encoding(utf8)]),
         ( format(Out, '% LogicalCompose 4~n', []),
           format(Out, '% node(Id, Kind, Title), position(Id, X, Y), text(Id, LaTeX)~n', []),
-          format(Out, '% label(Id, Label): the \\label of a figure or a table~n', []),
+          format(Out, '% label(Id, Label): the \\label of a figure, a table or a section~n', []),
           format(Out, '% arrow(From, To, Style, Label): a solid arrow means "From comes before To"~n~n', []),
           forall(member(Fact, Facts),
                  write_term(Out, Fact, [quoted(true), spacing(next_argument),

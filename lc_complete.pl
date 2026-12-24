@@ -7,16 +7,19 @@
 :- module(lc_complete,
           [ completion_context/2,   % +TextBeforeCaret, -Context
             context_length/2,       % +Context, -Characters
-            choices/3               % +Context, +Refs, -Choices
+            choices/3,              % +Context, +Refs, -Choices
+            key_context/2           % +Context, -Fragment
           ]).
 :- use_module(library(lists)).
 :- use_module(library(apply)).
 :- use_module(lc_bib).
+:- use_module(lc_refs).
 :- use_module(lc_config).
 
 %!  completion_context(+Before, -Context) is semidet.
 %   Before is the paragraph up to the caret. Context is cite(Fragment), while
-%   typing a key in \cite{...}, \citep[...]{...} and similar commands, or
+%   typing a key in \cite{...}, \citep[...]{...} and similar commands,
+%   ref(Fragment), while typing a label in \ref{...}, \eqref{...} etc., or
 %   command(Fragment) while typing a command, without the backslash. Fragment
 %   may also be "begin{" and the start of a name.
 
@@ -44,10 +47,15 @@ context(command(Fragment)) -->
     !,
     { (   var(Env) -> Codes = Name ; append([`begin{`, Env], Codes) ),
       string_codes(Fragment, Codes) }.
-context(cite(Fragment)) -->
+context(Context) -->
     letters(Name),
-    { string_codes(NS, Name),
-      once(sub_string(NS, _, _, _, "cite")) },
+    { string_codes(NS0, Name),
+      string_lower(NS0, NS),
+      (   ref_command(NS)
+      ->  Context = ref(Fragment)
+      ;   once(sub_string(NS, _, _, _, "cite")),
+          Context = cite(Fragment)
+      ) },
     ( "*" -> [] ; [] ), options, "{",
     rest(Codes),
     { \+ memberchk(0'}, Codes),
@@ -76,14 +84,32 @@ trim_left(S0, S) :-
 %   Characters before the caret that the choice replaces
 
 context_length(cite(F), N) :- string_length(F, N).
+context_length(ref(F), N) :- string_length(F, N).
 context_length(command(F), N) :- string_length(F, N0), N is N0+1.
 
+%!  key_context(+Context, -Fragment) is semidet.
+%   The argument of a command, closed by a brace
+
+key_context(cite(F), F).
+key_context(ref(F), F).
+
 %!  choices(+Context, +Refs, -Choices)
+%   Refs come from the .bib file for cite(_), from ref_targets/2 for ref(_)
 
 choices(cite(Fragment), Refs, Choices) :-
     search_words(Fragment, Words),
     include(ref_matches(Words), Refs, Found),
     maplist(cite_choice, Found, Choices).
+
+choices(ref(Fragment), Targets, Choices) :-
+    search_words(Fragment, Words),
+    findall(choice(Label, Name, 0),
+            ( member(target(Name, What, Title), Targets),
+              format(string(Label), "~w   ~w: ~w", [Name, What, Title]),
+              search_words(Label, Found0),
+              atomic_list_concat(Found0, ' ', Found),
+              forall(member(W, Words), once(sub_atom(Found, _, _, _, W))) ),
+            Choices).
 
 %   Commands that start with the fragment, or environments whose name does.
 %   Those with the same capitals come first: \gamma and \Gamma both exist.

@@ -86,7 +86,10 @@ node_latex(Doc, Id, S) :-
         format(string(S), "\\begin{~w}[~w]~n\\centering~n~w~n\\end{~w}",
                [Kind, Where, Body, Kind])
     ;   heading(Kind, Title, Head),
-        string_concat(Head, Text, S)
+        (   Head \== "", own_label(Doc, Id, Label), label_users(Doc, Label, [_|_])
+        ->  format(string(S), "~w\\label{~w}~n~w", [Head, Label, Text])
+        ;   string_concat(Head, Text, S)
+        )
     ).
 
 heading(section, T, S)      :- format(string(S), "\\section{~w}~n", [T]).

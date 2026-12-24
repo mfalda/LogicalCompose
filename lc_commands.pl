@@ -41,6 +41,9 @@ command(edit,   -,                   -,                           -).
 command(edit,   reread_selected,     'Transition read again',     'Ctrl+R').
 command(edit,   reread_all,          'All transitions read again', -).
 command(insert, new_node,            'New idea',                  'Ctrl+I').
+command(insert, -,                   -,                           -).
+command(insert, bold,                'Bold',                      'Ctrl+B').
+command(insert, emphasis,            'Emphasis',                  'Ctrl+E').
 command(view,   auto_layout,         'Auto layout',               'Ctrl+L').
 command(view,   fit_graph,           'Fit graph',                 'F8').
 command(view,   actual_size,         'Zoom 100%',                 'Ctrl+0').

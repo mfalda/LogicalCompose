@@ -7,7 +7,7 @@
 
     An idea of kind figure or table has one \label, made from its title and
     kept in the document. The title may change it only while nothing refers to
-    it.
+    it. Sections and subsections have one as well, exported only when used.
 */
 :- module(lc_refs,
           [ doc_refs/3,             % +Doc, -Refs, -Problems
@@ -17,7 +17,10 @@
             has_float/1,            % +LaTeX
             relabel/3,              % +Doc0, +Id, -Doc
             complete_labels/2,      % +Doc0, -Doc
-            label_users/3           % +Doc, +Label, -Ids
+            label_users/3,          % +Doc, +Label, -Ids
+            own_label/3,            % +Doc, +Id, -Label
+            ref_command/1,          % +Name, in lower case
+            ref_targets/2           % +Doc, -Targets
           ]).
 :- use_module(library(lists)).
 :- use_module(library(apply)).
@@ -38,7 +41,7 @@ doc_refs(Doc, Refs, Problems) :-
     doc_order(Doc, Ids),
     findall(Id-Use,
             ( member(Id, Ids),
-              (   node_float(Doc, Id, _, Label), Use = label(Label)
+              (   own_label(Doc, Id, Label), Use = label(Label)
               ;   text_use(Doc, Id, Use)
               ) ),
             Uses),
@@ -78,13 +81,15 @@ problem(_, Defs, duplicate(Id, L)) :-
     memberchk(L-_, Before).
 
 ref_or_label("label").
-ref_or_label("ref").
-ref_or_label("eqref").
-ref_or_label("pageref").
-ref_or_label("autoref").
-ref_or_label("nameref").
-ref_or_label("vref").
-ref_or_label("cref").                       % also \Cref: names are in lower case
+ref_or_label(Name) :- ref_command(Name).
+
+ref_command("ref").
+ref_command("eqref").
+ref_command("pageref").
+ref_command("autoref").
+ref_command("nameref").
+ref_command("vref").
+ref_command("cref").                       % also \Cref: names are in lower case
 
 
                 /*******************************
@@ -118,6 +123,36 @@ float_environment(sidewaysfigure).
 float_environment(sidewaystable).
 float_environment(longtable).
 
+%!  own_label(+Doc, +Id, -Label) is semidet.
+%   The \label that the export writes for the title of Id
+
+own_label(Doc, Id, Label) :-
+    doc_node(Doc, Id, node(_, Kind, _, _, _, _)),
+    (   float_kind(Kind)
+    ->  node_float(Doc, Id, _, Label)
+    ;   label_prefix(Kind, _),
+        doc_label(Doc, Id, Label)
+    ),
+    !.
+
+label_prefix(Kind, Prefix) :- float_kind(Kind), float(Kind, Prefix), !.
+label_prefix(section,    sec).
+label_prefix(subsection, sec).
+
+%!  ref_targets(+Doc, -Targets)
+%   What a \ref can name, in text order: target(Label, What, Title). What is
+%   the kind of the idea, or label for a \label written in the text of one.
+
+ref_targets(Doc, Targets) :-
+    doc_order(Doc, Ids),
+    findall(target(Label, What, Title),
+            ( member(Id, Ids),
+              doc_node(Doc, Id, node(_, Kind, Title, _, _, _)),
+              (   own_label(Doc, Id, Label), What = Kind
+              ;   text_use(Doc, Id, label(Label)), What = label
+              ) ),
+            Targets).
+
 %!  label_users(+Doc, +Label, -Ids)
 %   The ideas that refer to Label, in text order
 
@@ -127,7 +162,7 @@ label_users(Doc, Label, Users) :-
 
 %!  relabel(+Doc0, +Id, -Doc)
 %   To be called when the kind or the title of Id has changed. A label that
-%   is in use stays, also while Id is not a figure or a table.
+%   is in use stays, also while Id has a kind without labels.
 
 relabel(Doc, Id, Doc) :-
     doc_label(Doc, Id, Label),
@@ -136,15 +171,14 @@ relabel(Doc, Id, Doc) :-
 relabel(Doc0, Id, Doc) :-
     set_label(Doc0, Id, "", Doc1),
     doc_node(Doc1, Id, node(_, Kind, Title, _, _, _)),
-    (   float_kind(Kind)
-    ->  once(float(Kind, Prefix)),
-        new_label(Doc1, Prefix, Title, Label),
+    (   label_prefix(Kind, Prefix)
+    ->  new_label(Doc1, Prefix, Title, Label),
         set_label(Doc1, Id, Label, Doc)
     ;   Doc = Doc1
     ).
 
 %!  complete_labels(+Doc0, -Doc)
-%   For a file edited by hand: a label for the figures and tables without one
+%   For a file edited by hand: a label for the ideas that should have one
 
 complete_labels(Doc0, Doc) :-
     doc_order(Doc0, Ids),
@@ -152,7 +186,7 @@ complete_labels(Doc0, Doc) :-
 
 complete_label(Id, Doc0, Doc) :-
     (   doc_node(Doc0, Id, node(_, Kind, _, _, _, _)),
-        float_kind(Kind),
+        label_prefix(Kind, _),
         \+ doc_label(Doc0, Id, _)
     ->  relabel(Doc0, Id, Doc)
     ;   Doc = Doc0
