@@ -7,6 +7,7 @@
 :- use_module(lc_model).
 :- use_module(lc_latex).
 :- use_module(lc_session).
+:- use_module(lc_layout).
 :- use_module(library(broadcast)).
 
 % A(1) above B(2) above C(3), no edges
@@ -169,6 +170,40 @@ test(events_and_undo, [setup(watch), cleanup(unlisten(test)),
     findall(E, seen(E), L).
 
 :- end_tests(session).
+
+:- begin_tests(layout).
+
+sizes(doc(Ns, _), Sizes) :-        % different heights, as with long titles
+    findall(I-size(170, H), ( member(node(I,_,_,_,_,_), Ns), H is 40+21*(I mod 3) ), Sizes).
+
+overlap(A-(XA-YA), B-(XB-YB), Sizes) :-
+    memberchk(A-size(WA,HA), Sizes), memberchk(B-size(WB,HB), Sizes),
+    XA < XB+WB, XB < XA+WA, YA < YB+HB, YB < YA+HA.
+
+test(empty, Ps == []) :- empty_doc(D), layout_positions(D, [], Ps).
+test(random_graphs) :-
+    set_random(seed(20261224)),
+    forall(between(1, 40, _),
+           ( random_doc(15, 25, D), sizes(D, Sizes),
+             layout_positions(D, Sizes, Ps),
+             assertion(arrange(D, Ps, _)),           % same text order
+             arrange(D, Ps, D1), assertion(valid_doc(D1)),
+             assertion(\+ ( append(_, [P|Rest], Ps), member(Q, Rest),
+                            overlap(P, Q, Sizes) )) )).
+% null control: positions given to the wrong nodes must be refused
+test(wrong_positions_refused, fail) :-
+    linked(D), arrange(D, [1-(0-200), 2-(0-100), 3-(0-0)], _).
+test(one_undo, D1 == D0) :-
+    session_reset,
+    session_do(add(text, "A", 0-0), ok(1)),
+    session_do(add(text, "B", 300-5), ok(2)),
+    session_do(connect(1-2), ok),
+    session_doc(D0), sizes(D0, Sizes), layout_positions(D0, Sizes, Ps),
+    session_do(arrange(Ps), ok),
+    session_doc(D), assertion(D \== D0),
+    session_undo, session_doc(D1).
+
+:- end_tests(layout).
 
 :- begin_tests(latex).
 

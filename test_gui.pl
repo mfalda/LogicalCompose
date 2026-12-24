@@ -178,3 +178,15 @@ gui_test(no_scroll_inside, F) :-          % null control for the two above
     longer, get(F, canvas, C), send(C, scroll_to, point(0, 0)), serve(0.2),
     at_node(F, 2, X-Y), Y1 is Y+30,
     drag(F, X-Y, X-Y1, left, 1.0), get(C?visible, y, 0).
+
+gui_test(auto_layout, F) :-
+    longer, order(O0), session_doc(D0),
+    send(F, auto_layout), serve(0.3),
+    order(O1), O1 == O0, session_doc(D1), D1 \== D0,
+    get(F, canvas, C),
+    findall(a(X,Y,R,B), ( member(I, O1), get(C, node, I, N), get(N, area, A),
+                          get(A, x, X), get(A, y, Y), get(A, width, W), get(A, height, H),
+                          R is X+W, B is Y+H ), As),
+    \+ ( append(_, [a(X1,Y1,R1,B1)|Rest], As), member(a(X2,Y2,R2,B2), Rest),
+         X1 < R2, X2 < R1, Y1 < B2, Y2 < B1 ),
+    session_undo, session_doc(D2), D2 == D0.

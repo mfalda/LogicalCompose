@@ -15,6 +15,7 @@
 :- use_module(lc_model).
 :- use_module(lc_session).
 :- use_module(lc_latex).
+:- use_module(lc_layout).
 
 
 %   The window must be created in the graphics thread: with swipl-win the
@@ -439,6 +440,12 @@ event(P, Ev:event) :->
     "A click in the graph takes the keyboard from the text fields"::
     true.
 
+node_sizes(P, Sizes:prolog) :<-
+    "List of Id-size(W,H), in document units"::
+    session_doc(Doc),
+    doc_order(Doc, Ids),
+    maplist(node_size(P), Ids, Sizes).
+
 draw(P, Doc:prolog) :->
     "Redraw everything from the document"::
     Doc = doc(_, Es),
@@ -506,6 +513,10 @@ keep_scroll(P, Pos) :-
     Y is max(min(0, BY), min(Y0, BY+BH-VH)),
     send(P, scroll_to, point(X, Y)).
 
+node_size(P, Id, Id-size(W, H)) :-
+    get(P, node, Id, N),
+    get(N, width, PW), get(N, height, PH),
+    from_px(PW, W), from_px(PH, H).
 
 
 :- pce_begin_class(lc_text_panel, picture, "Observer: the boxes, in text order").
@@ -658,7 +669,7 @@ unlink(F) :->
 fill_tools(F, D) :-
     forall(member(Name-Sel,
                   [ 'New idea'-new_node, 'Delete'-delete_selection,
-                    'Undo'-undo, 'Open...'-open_project, 'Save'-save,
+                    'Undo'-undo, 'Auto layout'-auto_layout, 'Open...'-open_project, 'Save'-save,
                     'Save as...'-save_as, 'View LaTeX'-show_latex,
                     'Create .tex'-export,
                     'Create PDF'-pdf ]),
@@ -872,6 +883,21 @@ delete_selection(F) :->
     ->  send(F, show_only, none),
         send(F, report, status, 'Arrow deleted')
     ;   send(F, report, status, 'Select a node or an arrow first')
+    ).
+
+auto_layout(F) :->
+    "Tidy the graph without changing the text order"::
+    send(F, commit),
+    get(F, canvas, P),
+    get(P, node_sizes, Sizes),
+    session_doc(Doc),
+    catch(layout_positions(Doc, Sizes, Positions), Error, true),
+    (   nonvar(Error)
+    ->  send(F, report_error, 'No layout', Error)
+    ;   session_do(arrange(Positions), ok)
+    ->  send(P, scroll_to, point(0, 0)),
+        send(F, report, status, 'Graph rearranged; the text order does not change')
+    ;   send(F, report, error, 'No layout: it would change the text order')
     ).
 
 %   --- files ---

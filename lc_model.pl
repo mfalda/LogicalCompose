@@ -21,6 +21,7 @@
             move_node/4,            % +Doc0, +Id, +X-Y, -Result
             move_in_order/4,        % +Doc0, +Id, +Before, -Result
             block/3,                % +Doc, +Id, -Ids
+            arrange/3,              % +Doc0, +Positions, -Doc
             add_edge/3,             % +Doc0, +A-B, -Result
             delete_edge/3,          % +Doc0, +A-B, -Doc
             doc_order/2,            % +Doc, -Ids
@@ -147,6 +148,21 @@ shift(Ids, Delta, Ns0, Ns) :-
 
 shift_node(Ids, Delta, node(I,K,T,S,X,Y0), node(I,K,T,S,X,Y)) :-
     (   memberchk(I, Ids) -> Y is Y0+Delta ; Y = Y0 ).
+
+%!  arrange(+Doc0, +Positions, -Doc) is semidet.
+%
+%   Give every node the position in Positions, a list of Id-(X-Y). Fails
+%   if the text order would change.
+
+arrange(doc(Ns0, Es), Positions, Doc) :-
+    maplist(place(Positions), Ns0, Ns),
+    Doc = doc(Ns, Es),
+    \+ violated(Doc, _),
+    doc_order(doc(Ns0, Es), Order),
+    doc_order(Doc, Order).
+
+place(Positions, node(I,K,T,S,_,_), node(I,K,T,S,X,Y)) :-
+    memberchk(I-(X-Y), Positions).
 
 %!  add_edge(+Doc0, +Edge, -Result)
 %

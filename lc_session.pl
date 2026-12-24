@@ -68,6 +68,7 @@ change(Old, New) :-
 %   move(Id, X-Y)                ok | constraint(A-B)
 %   reorder(Id, Before)          ok | constraint(A-B)
 %   connect(A-B)                 ok | exists | cycle(Ids)
+%   arrange(Positions)           ok; fails if the text order would change
 
 session_do(Action, Result) :-
     session_doc(Doc),
@@ -85,6 +86,7 @@ act(disconnect(E), D, ok(New))      :- delete_edge(D, E, New).
 act(move(Id, Pos), D, R)            :- move_node(D, Id, Pos, R).
 act(reorder(Id, Before), D, R)      :- move_in_order(D, Id, Before, R).
 act(connect(E), D, R)               :- add_edge(D, E, R).
+act(arrange(Ps), D, ok(New))        :- arrange(D, Ps, New).
 
 %!  session_edit(+Id, +Kind, +Title, +Text)
 %   A series of changes to the same node counts as a single "Undo" step,
