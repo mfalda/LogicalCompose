@@ -206,6 +206,14 @@ test(random_graphs) :-
              arrange(D, Ps, D1), assertion(valid_doc(D1)),
              assertion(\+ ( append(_, [P|Rest], Ps), member(Q, Rest),
                             overlap(P, Q, Sizes) )) )).
+test(columns) :-                            % 3 would hide the arrow from 2 to 4
+    empty_doc(D0),
+    foldl([K, A0, A]>>( add_node(A0, K, "t", 0-0, A1, I), Y is I*90,
+                        move_node(A1, I, 0-Y, ok(A)) ),
+          [section, text, text, text, figure], D0, D1),
+    add_edge(D1, 2-4, ok(D)), sizes(D, Sizes), layout_positions(D, Sizes, Ps0),
+    msort(Ps0, Ps), findall(X, member(_-(X-_), Ps), Xs),
+    assertion(Xs == [30, 230, 430, 230, 630]).
 % null control: positions given to the wrong nodes must be refused
 test(wrong_positions_refused, fail) :-
     linked(D), arrange(D, [1-(0-200), 2-(0-100), 3-(0-0)], _).
