@@ -15,6 +15,7 @@
 :- use_module(lc_config).
 :- use_module(lc_complete).
 :- use_module(lc_insert).
+:- use_module(lc_synctex).
 :- use_module(library(broadcast)).
 
 % A(1) above B(2) above C(3), no edges
@@ -146,6 +147,30 @@ node(2,sottosezione,"u","",0,50),node(1,sezione,"s","",0,0)],[1-3]).~n', []),
     D = doc(Ns, _, _), findall(K, member(node(_,K,_,_,_,_), Ns), Ks).
 
 :- end_tests(model).
+
+:- begin_tests(synctex).
+
+test(there_and_back, [ condition(absolute_file_name(path(synctex), _,
+                           [access(execute), extensions(['', exe]), file_errors(fail)])),
+                       setup(( tmp_file(lc, Dir), make_directory(Dir) )),
+                       cleanup(delete_directory_and_contents(Dir)) ]) :-
+    session_reset,
+    session_do(add(section, "One", 0-0), ok(A)),
+    session_do(add(text, "T", "First line.\n\nThird $x$.", 0-50), ok(B)),
+    session_do(add(text, "U", "Other.", 0-90), ok(C)),
+    session_doc(D),
+    directory_file_path(Dir, 'a b.tex', Tex),
+    export_tex(D, Tex),
+    compile_tex(Tex, Dir, R, _), assertion(R = ok(_)),
+    forall(member(Id-K, [A-0, B-1, B-3, C-1]),
+           ( doc_node(D, Id, node(_, _, _, Text, _, _)),
+             pdf_place(Dir, Id, Text, K, place(P, X, Y, W, H)),
+             X1 is X+W/20, Y1 is Y+H/2,
+             pdf_line(Dir, D, P, X1, Y1, Found),
+             assertion(Found == line(Id, K)) )),
+    assertion(\+ pdf_place(Dir, 99, "", 0, _)).       % null control
+
+:- end_tests(synctex).
 
 :- begin_tests(insert).
 

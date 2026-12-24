@@ -6,6 +6,7 @@
             export_tex/4,           % +Doc, +BibFile, +Article, +TexFile
             compile_tex/2,          % +TexFile, -Result
             compile_tex/3,          % +TexFile, -Result, -Logs
+            compile_tex/4,          % +TexFile, +Keep, -Result, -Logs
             error_line/4,           % +LogLine, -File, -Line, -Message
             tex_nodes/2,            % +TexFile, -Nodes
                                     % the rest is for lc_render
@@ -310,10 +311,17 @@ preamble({|string||
 %   Does not stop at the first error. Logs is logs(LaTeX, BibTeX), with "" for
 %   a program that was not run.
 
+%!  compile_tex(+File, +Keep, -Result, -Logs)
+%   Keep is none or an existing folder: article.tex, article.pdf and
+%   article.synctex.gz are left there, for lc_synctex.
+
 compile_tex(File, Result) :-
     compile_tex(File, Result, _).
 
-compile_tex(File0, Result, Logs) :-
+compile_tex(File, Result, Logs) :-
+    compile_tex(File, none, Result, Logs).
+
+compile_tex(File0, Keep, Result, Logs) :-
     absolute_file_name(File0, File, [access(read)]),
     (   program(latexmk, _)
     ->  file_directory_name(File, Dir),
@@ -321,7 +329,9 @@ compile_tex(File0, Result, Logs) :-
         file_name_extension(Base, _, TexName),
         setup_call_cleanup(
             ( tmp_file(logicalcompose, Tmp), make_directory(Tmp) ),
-            ( latexmk(Dir, TexName, Tmp, [], [], Status, Log),
+            ( ( Keep == none -> Options = [] ; Options = ['-synctex=1'] ),
+              latexmk(Dir, TexName, Tmp, Options, [], Status, Log),
+              ( Keep == none -> true ; keep_files(Status, File, Tmp, Base, Keep) ),
               compile_result(Status, Log, File, Dir, Tmp, Base, Result),
               read_log(Tmp, Base, log, LaTeX),
               read_log(Tmp, Base, blg, BibTeX),
@@ -330,6 +340,16 @@ compile_tex(File0, Result, Logs) :-
             delete_directory_and_contents(Tmp))
     ;   Result = missing(latexmk), Logs = logs("", "")
     ).
+
+keep_files(exit(0), Tex, Tmp, Base, Keep) :-
+    !,
+    directory_file_path(Keep, 'article.tex', TexCopy),
+    copy_file(Tex, TexCopy),
+    forall(member(Ext, ['.pdf', '.synctex.gz']),
+           ( atom_concat(Base, Ext, Name), directory_file_path(Tmp, Name, File),
+             atom_concat(article, Ext, Name1), directory_file_path(Keep, Name1, Copy),
+             copy_file(File, Copy) )).
+keep_files(_, _, _, _, _).
 
 read_log(Dir, Base, Ext, S) :-
     file_name_extension(Base, Ext, Name),

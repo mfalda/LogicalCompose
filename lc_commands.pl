@@ -60,6 +60,7 @@ command(view,   -,                   -,                           -).
 command(view,   toggle_refs,         'Show / hide ref arrows',    'F9').
 command(view,   toggle_view,         'Edit / rendered text',      'F7').
 command(view,   toggle_problems,     'Show / hide errors and warnings', 'F4').
+command(view,   show_in_pdf,         'Show in the PDF',           'Ctrl+J').
 command(view,   show_latex,          'LaTeX source',              'F6').
 command(help,   show_help,           'Quick guide',               'F1').
 
@@ -86,6 +87,7 @@ tool(new_table,        'table.svg',          'New table: its rows and columns, o
 tool(auto_layout,      'tool/distribute.svg', 'Auto layout (Ctrl+L)').
 tool(toggle_view,      ['Text: edit', 'Text: view'],
      'Edit the text, or see it as LaTeX renders it (F7)').
+tool(show_in_pdf,      'show-pdf.svg',       'Show the selected idea in the PDF (Ctrl+J)').
 tool(toggle_problems,  'sign_alert.svg',      'Show or hide the errors and warnings (F4)').
 
 %!  fill_commands(+Frame, +Dialog)
