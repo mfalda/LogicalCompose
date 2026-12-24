@@ -108,11 +108,11 @@ add_tool(F, TB, Menu-Method, Menu0-X0, Menu-X) :-
     ->  new(B, button(Method, message(F, Method))),
         foldl(wider(B), [Label|Labels], 0, W),      % no jumps when it changes
         send(B, label, Label),
-        send(B, help_message, tag, Text)
+        send(B, help_message, tag, Text)    % its own height, also after ->label
     ;   W = H,
-        new(B, tool_button(message(F, Method), image(Look), string(Text), @default, Method))
+        new(B, tool_button(message(F, Method), image(Look), string(Text), @default, Method)),
+        send(B, size, size(W, H))
     ),
-    send(B, size, size(W, H)),
     send(TB, display, B, point(X1, 0)),
     X is X1+W+2.
 
