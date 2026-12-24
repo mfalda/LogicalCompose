@@ -64,6 +64,8 @@ parameter(ai,        role,             line,
     'You help the author of a scientific article. Be concrete and brief.').
 parameter(ai,        points,           line,
     'Suggest from three to five points that the idea in question should discuss.').
+parameter(ai,        critique,         line,
+    'List the strongest counterarguments to the idea in question, and the weaknesses of its logic.').
 parameter(turtle,    namespace,        iri,         'http://example.org/article#').
 parameter(scrolling, speed,            integer(1, 20), 2).
 

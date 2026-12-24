@@ -32,7 +32,8 @@
 %   ai_command(Command, MenuText, ArrowLabel)
 %   The prompt of each command is in the [ai] section of the .ini.
 
-ai_command(points, "AI: suggest points to discuss", "suggests").
+ai_command(points,   "AI: suggest points to discuss",                "suggests").
+ai_command(critique, "AI: counterarguments and logical weaknesses",  "attacked by").
 
 %!  ai_models(-Models)
 %   List of model(Name, Where) that can write text, the ones of this computer
@@ -89,11 +90,15 @@ ai_question(Command, Doc, Title, Id, question(Command, Prompt, Schema)) :-
     article_part(Doc, Title, Id, Part),
     format(string(Prompt), "~w~n~n~w", [Part, Task]).
 
-schema(points, Schema) :- list_schema(points, Schema).
+schema(points, Schema)   :- list_schema([points], 2, Schema).
+schema(critique, Schema) :- list_schema([counterarguments, weaknesses], 0, Schema).
 
-list_schema(Name, _{type:object, required:[Name], properties:Ps}) :-
-    dict_create(Ps, _, [Name = _{type:array, minItems:2, maxItems:8,
-                                 items:_{type:string}}]).
+%   An object with these lists of strings, each with at least Min of them
+
+list_schema(Names, Min, _{type:object, required:Names, properties:Ps}) :-
+    findall(Name-_{type:array, minItems:Min, maxItems:8, items:_{type:string}},
+            member(Name, Names), Pairs),
+    dict_create(Ps, _, Pairs).
 
 %   What the model is told: the titles of all the ideas, and the text of the
 %   one in question. For a heading, the text is that of all its ideas.
@@ -120,7 +125,8 @@ outline(Doc, Id, I, Line) :-
 
 %!  ai_ask(+Model, +Question, :Continue, -Answer)
 %
-%   Answer is proposal(Title, Text), with Text in LaTeX. The words arrive one
+%   Answer is proposal(Title, Text), with Text in LaTeX, or nothing(Message).
+%   The words arrive one
 %   at a time: when Continue fails, the connection is closed, which also stops
 %   the model.
 
@@ -176,8 +182,22 @@ words(In, Continue, Words) :-
 answer(points, Dict, proposal("Points to discuss", Text)) :-
     get_dict(points, Dict, Points),
     item_list(Points, Text).
+answer(critique, Dict, Answer) :-
+    get_dict(counterarguments, Dict, Against),
+    get_dict(weaknesses, Dict, Weak),
+    findall(Part, ( member(Heading-Items, ["Counterarguments:"-Against,
+                                           "Logical weaknesses:"-Weak]),
+                    item_list(Items, List),
+                    format(string(Part), "~w~n~w", [Heading, List]) ), Parts),
+    (   Parts == []
+    ->  Answer = nothing("AI: the model finds nothing to object")
+    ;   atomic_list_concat(Parts, '\n\n', A),
+        atom_string(A, Text),
+        Answer = proposal("Counterarguments and weaknesses", Text)
+    ).
 
-%   The model is asked for plain text: here it becomes a LaTeX list
+%   The model is asked for plain text: here it becomes a LaTeX list. Fails if
+%   there are no items.
 
 item_list(Items0, Text) :-
     maplist(normalize, Items0, Items1),

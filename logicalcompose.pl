@@ -2794,6 +2794,8 @@ answered(F, Id:int, Command:name, Result:prolog) :->
     ->  report_ai_error(F, E)
     ;   \+ doc_node(Doc, Id, _)
     ->  send(F, report, warning, 'AI: answer discarded, the idea is no longer there')
+    ;   Result = nothing(Msg)
+    ->  send(F, report, status, '%s', Msg)
     ;   Result = proposal(Title, Text),
         ai_command(Command, _, Label),
         free_place(Doc, Id, Pos),
