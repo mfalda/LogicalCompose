@@ -1,11 +1,18 @@
 # LogicalCompose
 
-Arrange the ideas of an article in a graph, and get the linear text in LaTeX.
+An editor for people who write articles in LaTeX and want to settle the logic
+before the prose. You arrange the ideas in a graph and say which one must come
+before which; the program keeps the linear text in step, and never lets it break
+that order.
+
+![The window: the graph of the ideas on the left, their texts on the right](screenshot.png)
+
 The graph and the text are two views of the same document: move a node and the
 paragraph moves, drag a paragraph and the node follows. A solid arrow from A to
-B means that A comes before B, and the program never lets the text break it.
+B means that A comes before B. If a move would break that, it is undone, and the
+arrow in the way is shown in red.
 
-![The graph of the example article](example-article-graph.png)
+## What it does
 
 - Sections, sub-sections, texts, figures, tables, equations and an abstract
 - Solid arrows for precedence, dotted ones for any other relation, with labels
@@ -17,34 +24,63 @@ B means that A comes before B, and the program never lets the text break it.
 - The whole article in one ZIP, with its `.bib` file and its images
 - Optional: questions about an idea to a language model on your own computer
 
-## What it needs
+## Quick start
 
-- [SWI-Prolog](https://www.swi-prolog.org) with XPCE, its graphical library.
-  Developed with version 11.0.4 on Windows; not tried on other systems.
-- For the PDF and the rendered text, a LaTeX distribution with `latexmk`,
-  `pdflatex`, `bibtex`, `pdftocairo` and `synctex` in the PATH. Developed with
-  [MiKTeX](https://miktex.org) 24.1; its `latexmk` needs Perl.
+On Windows:
 
-- Optional, for the AI menu: [Ollama](https://ollama.com), running, with at least
-  one model. Tried with version 0.40.25 and `gemma4:12b`.
+1. Install [SWI-Prolog](https://www.swi-prolog.org), with XPCE, its graphical
+   library.
+2. For the PDF and the rendered text, install a LaTeX distribution, for example
+   [MiKTeX](https://miktex.org); its `latexmk` also needs Perl. You can do this
+   later: the graph, the texts and the `.tex` work without it.
+3. Download this repository, as a ZIP or with `git clone`.
+4. Drop `example-article.lcp` on `LogicalCompose.bat`. It looks for `swipl-win`
+   in the PATH, then where SWI-Prolog was installed.
 
-Without LaTeX, the graph, the texts and the `.tex` still work. Without Ollama,
-everything but the AI menu does.
+Then, in the window:
 
-## Start
+1. Click a node: its text box comes into view. Write there, in LaTeX.
+2. Drag a node up or down: the order of the article changes.
+3. Double-click an empty place in the graph for a new idea.
+4. Drag from one node to another with the right button: the first one now comes
+   before the second.
+5. Press F7 to see the texts as LaTeX renders them, and F5 for the PDF.
 
-On Windows, double-click `LogicalCompose.bat`, or drop an `.lcp` file on it. It
-looks for `swipl-win` in the PATH, then where SWI-Prolog was installed.
+The Quick guide (F1) explains the rest. The entries of `example-article.bib`
+whose key starts with `fake-` are invented, abstracts included: they are there to
+try the AI. Do not cite them.
 
 From a command line:
 
     swipl-win -Depilog=false start.pl example-article.lcp
 
-`example-article.lcp` shows most of what the program can do. The Quick guide is
-in the Help menu (F1).
+## Main shortcuts
 
-The entries of `example-article.bib` whose key starts with `fake-` are invented,
-abstracts included: they are there to try the AI. Do not cite them.
+| Keys | What they do |
+| --- | --- |
+| Ctrl+I | New idea |
+| Ctrl+Z, Ctrl+Y | Undo, redo |
+| Ctrl+Space | Suggestions for a command, a citation or a `\ref` |
+| Ctrl+F, F3 | Find and replace, find next |
+| Ctrl+D | Arrow solid or dotted |
+| F7 | Edit the texts, or see them rendered |
+| F5 | Create the PDF |
+| Ctrl+J | Show the selected idea in the PDF |
+| F4 | Show or hide the errors and warnings |
+| F8 | Fit the graph in its panel |
+
+The menus and the Quick guide show all of them.
+
+## What it needs
+
+- SWI-Prolog with XPCE. Developed with version 11.0.4.
+- For the PDF and the rendered text: `latexmk`, `pdflatex`, `bibtex`,
+  `pdftocairo` and `synctex` in the PATH. Developed with MiKTeX 24.1.
+- Optional, for the AI menu: [Ollama](https://ollama.com), running, with at least
+  one model. Tried with version 0.40.25 and `gemma4:12b`.
+
+This is a young project, tried on one Windows computer. The first versions also
+ran on Linux; this one has not been tried there, nor on macOS.
 
 ## AI
 
@@ -74,7 +110,14 @@ models in the cloud: the list marks them.
 | `logicalcompose.ini` | Settings: colours, LaTeX commands, arrow labels, templates, PDF window, AI and its prompts |
 | `recent-files.txt` | The list of File > Open recent; not in git |
 
-`ROADMAP.md` lists what is done, what is planned and the known limits.
+## Known limits
+
+- Changes made by hand in the generated `.tex` are overwritten. The preamble file
+  is not.
+- Deleting X from A -> X -> B also loses "A before B".
+- Citations use BibTeX; a preamble with `biblatex` is not supported.
+- Arrows are straight: a long one may pass behind a node.
+- There is no autosave.
 
 ## Tests
 
