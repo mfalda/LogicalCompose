@@ -33,6 +33,7 @@
 :- use_module(lc_insert).
 :- use_module(lc_synctex).
 :- use_module(lc_package).
+:- use_module(lc_recent).
 :- use_module(lc_render).
 :- use_module(lc_refs).
 :- use_module(lc_article).
@@ -46,7 +47,8 @@ logicalcompose :-
     in_pce_thread_sync(open_window(_)).
 
 logicalcompose(File) :-
-    in_pce_thread_sync(( open_window(F), send(F, load, File) )).
+    in_pce_thread_sync(( open_window(F), send(F, load, File),
+                         ( session_file(_) -> add_recent(File) ; true ) )).
 
 open_window(F) :-
     session_reset,
@@ -3264,7 +3266,36 @@ new_project(F) :->
 open_project(F) :->
     (   send(F, ok_to_discard),
         ask_file(F, open_file, File)
-    ->  send(F, load, File)
+    ->  send(F, load_recent, File)
+    ;   true
+    ).
+
+load_recent(F, File:name) :->
+    "Open a project and put it first in the list of the recent ones"::
+    send(F, load, File),
+    (   session_file(Now), absolute_file_name(File, Now)
+    ->  add_recent(File)
+    ;   true
+    ).
+
+fill_recent(_F, P:popup) :->
+    "When the submenu opens"::
+    send(P, clear),
+    recent_files(Files),
+    (   Files == []
+    ->  send(P, append, new(MI, menu_item(none, @default, 'No files yet'))),
+        send(MI, active, @off)
+    ;   forall(member(File, Files),
+               ( prolog_to_os_filename(File, Label),
+                 send(P, append, menu_item(File, @default, Label)) ))
+    ).
+
+open_recent(F, File:name) :->
+    (   \+ exists_file(File)
+    ->  forget_recent(File),
+        send(F, report, warning, '%s is no longer there: taken off the list', File)
+    ;   send(F, ok_to_discard)
+    ->  send(F, load_recent, File)
     ;   true
     ).
 
@@ -3387,7 +3418,8 @@ save_to(F, File:name) :->
     send(F, commit),
     catch(session_save(File), Error, true),
     (   var(Error)
-    ->  send(F, report, status, 'Saved to %s', File)
+    ->  add_recent(File),
+        send(F, report, status, 'Saved to %s', File)
     ;   send(F, report_error, 'Not saved', Error),
         fail
     ).

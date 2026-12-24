@@ -17,6 +17,7 @@
 :- use_module(lc_insert).
 :- use_module(lc_synctex).
 :- use_module(lc_package).
+:- use_module(lc_recent).
 :- use_module(library(zip)).
 :- use_module(library(readutil)).
 :- use_module(library(broadcast)).
@@ -174,6 +175,23 @@ test(there_and_back, [ condition(absolute_file_name(path(synctex), _,
     assertion(\+ pdf_place(Dir, 99, "", 0, _)).       % null control
 
 :- end_tests(synctex).
+
+:- begin_tests(recent).
+
+test(newest_first, [ setup(( retract(lc_recent:recent_list(Old)), tmp_file(lc, Tmp),
+                             assertz(lc_recent:recent_list(Tmp)) )),
+                     cleanup(( retractall(lc_recent:recent_list(_)),
+                               assertz(lc_recent:recent_list(Old)),
+                               catch(delete_file(Tmp), _, true) )) ]) :-
+    recent_files(None), assertion(None == []),
+    absolute_file_name('a è.lcp', A), absolute_file_name('b.lcp', B),
+    add_recent(A), add_recent(B), add_recent(A),
+    recent_files(L), assertion(L == [A, B]),
+    forget_recent(A), recent_files(L1), assertion(L1 == [B]),
+    forall(between(1, 12, I), ( atom_concat(f, I, F), add_recent(F) )),
+    recent_files(L2), length(L2, N), assertion(N == 10).
+
+:- end_tests(recent).
 
 :- begin_tests(package).
 

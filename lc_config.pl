@@ -47,6 +47,7 @@ parameter(labels,    section,          word,        sec).
 parameter(labels,    figure,           word,        fig).
 parameter(labels,    table,            word,        tbl).
 parameter(labels,    equation,         word,        eq).
+parameter(files,     recent,           integer(0, 30), 10).
 parameter(pdf,       viewer,           word,        window).
 parameter(pdf,       zoom,             integer(30, 300), 100).
 parameter(figures,   width,            integer(5, 100), 80).

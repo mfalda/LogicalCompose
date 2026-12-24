@@ -22,6 +22,7 @@
 
 command(file,   new_project,         'New',                       'Ctrl+N').
 command(file,   open_project,        'Open...',                   'Ctrl+O').
+command(file,   open_recent,         'Open recent',               -).
 command(file,   save,                'Save',                      'Ctrl+S').
 command(file,   save_as,             'Save as...',                'Ctrl+Shift+S').
 command(file,   save_package,        'Save as package...',        -).
@@ -140,6 +141,9 @@ fill_menu(F, Menu, P) :-
     forall(command(Menu, Method, Label, Key),
            (   Method == (-)
            ->  send(P, append, gap)
+           ;   Method == open_recent
+           ->  send(P, append, new(R, popup(Label, message(F, open_recent, @arg1)))),
+               send(R, update_message, message(F, fill_recent, R))
            ;   new(MI, menu_item(Method, message(F, Method), Label)),
                (   Key == (-) -> true ; send(MI, accelerator, Key) ),
                send(P, append, MI)
