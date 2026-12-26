@@ -693,6 +693,8 @@ suggest_now(E) :->
 
 show_suggestions(E, Choices:prolog) :->
     get(E, window, W),
+    send(E?frame?canvas, close_list),
+    ( get(W, target_list, Old) -> send(Old, destroy) ; true ),
     get(E?font, avg_char_width, CW),
     box_width(BW),
     Columns is integer(BW*0.9/CW),
@@ -1388,7 +1390,8 @@ draw_refs(P, Doc:prolog) :->
 
 open_list(P, Id:int, Choices:prolog) :->
     "Open a list under the idea; the choice goes to the frame"::
-    ( get(P, target_list, Old) -> send(Old, destroy) ; true ),
+    send(P?frame?texts, close_fields),
+    send(P, close_list),
     new(L, lc_popup(P, Choices, 40, 16)),
     send(L, name, targets),
     get(P, node, Id, N),
@@ -1398,6 +1401,9 @@ open_list(P, Id:int, Choices:prolog) :->
     send(P, display, L, At),
     send(P, normalise, L),
     send(P?frame, keyboard_focus, P).
+
+close_list(P) :->
+    ( get(P, target_list, Old) -> send(Old, destroy) ; true ).
 
 target_list(P, L:lc_popup) :<-
     get(P, member, targets, L).
@@ -1919,6 +1925,8 @@ close_title(P) :->
 
 open_list(P, Id:int, Choices:prolog) :->
     "Open a list under the header of a box; the choice goes to the frame"::
+    send(P?frame?canvas, close_list),
+    send(P, close_suggestions),
     ( get(P, target_list, Old) -> send(Old, destroy) ; true ),
     get(P, box, Id, B),
     get(B, member, title, T),
@@ -1970,13 +1978,16 @@ close_fields(P) :->
     (   get(P, title_editor, E), get(E, contents, S) -> send(E, finish, S) ; true ).
 
 event(P, Ev:event) :->
-    (   send(Ev, is_a, button),
-        send(Ev, is_down),
-        \+ ( member(Name, [suggestions, kinds, title_editor]),
-             get(P, member, Name, G),
-             send(Ev, inside, G) )
-    ->  send(P, close_fields)
-    ;   true
+    ( send(Ev, is_a, button),
+        send(Ev, is_down)
+    -> send(P?frame?canvas, close_list),
+        ( \+ ( member(Name, [suggestions, kinds, title_editor]),
+               get(P, member, Name, G),
+               send(Ev, inside, G) )
+        -> send(P, close_fields)
+        ; true
+        )
+    ; true
     ),
     (   get(P, target_list, L),
         send(Ev, is_a, keyboard)

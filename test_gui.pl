@@ -348,12 +348,16 @@ gui_test(zoom_keys, _) :-                 % US: Shift and "="; Italian: "+" alon
 
 %   What the AI writes, without asking it
 
-gui_test(questions_from_the_first, F) :-  % and one list at a time
-    get(F, canvas, P), send(F, select, node(3)),
+gui_test(questions_from_the_first, F) :- % and one list at a time, across both panels
+    get(F, canvas, P), get(F, texts, T), send(F, select, node(3)),
+    send(F, choose_kind, texts, 3), get(T, target_list, _),
     send(F, ask_ai), send(F, ask_ai), serve(0.1),
+    \+ get(T, target_list, _),
     get(P?graphicals, find_all, message(@arg1, instance_of, lc_popup), Ls), get(Ls, size, 1),
     get(P, target_list, L), get(L, current, 1),
-    send(P, target_key, L, close), \+ get(P, target_list, _).
+    send(F, choose_kind, texts, 3), serve(0.1),
+    \+ get(P, target_list, _), get(T, target_list, L2),
+    send(L2, destroy), \+ get(T, target_list, _).
 
 gui_test(new_passage_is_grey, F) :-       % in its place, with its label
     write_in(3, "One. \\label{l}"),
