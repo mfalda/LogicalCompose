@@ -99,7 +99,7 @@ command(help,   about,               'About LogicalCompose',      -).
 
 tool(new_project,      'new.svg',            'New project (Ctrl+N)').
 tool(open_project,     'tool/open.svg',       'Open (Ctrl+O)').
-tool(save,             'tool/save.svg',       'Save (Ctrl+S)').
+tool(save,             'save.svg',            'Save (Ctrl+S)').
 tool(edit_article,     'tool/user.svg',       'Title, authors and journal template (Ctrl+T)').
 tool(pdf,              'tool/print.svg',      'Create PDF (F5)').
 tool(undo,             'tool/undo.svg',       'Undo (Ctrl+Z)').
