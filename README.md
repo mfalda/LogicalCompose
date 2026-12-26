@@ -7,6 +7,9 @@ that order.
 
 ![The window: the graph of the ideas on the left, their texts on the right](screenshot.png)
 
+This is `example-article.lcp`: its abstract has three parts, and the sign "x=" is
+on the ideas whose text uses variables, such as `\program{}`.
+
 The graph and the text are two views of the same document: move a node and the
 paragraph moves, drag a paragraph and the node follows. A solid arrow from A to
 B means that A comes before B. If a move would break that, it is undone, and the
@@ -50,7 +53,10 @@ Then, in the window:
 3. Double-click an empty place in the graph for a new idea.
 4. Drag from one node to another with the right button: the first one now comes
    before the second.
-5. Press F7 to see the texts as LaTeX renders them, and F5 for the PDF.
+5. Double-click a node: its text box goes to the top, and the ideas and arrows
+   linked to it stand out. Click an empty area to end.
+6. Click a sign "x=", or press F10, for the variables. In a text, `\` suggests them.
+7. Press F7 to see the texts as LaTeX renders them, and F5 for the PDF.
 
 The Quick guide (F1) explains the rest. The entries of `example-article.bib`
 whose key starts with `fake-` are invented, abstracts included: they are there to
