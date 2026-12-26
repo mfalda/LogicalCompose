@@ -11,6 +11,7 @@
           [ config/3,               % +Section, +Name, -Value
             latex_commands/1,       % -Commands
             arrow_labels/1,         % -Pairs
+            arrow_inverses/1,       % -Pairs
             templates/1,            % -Pairs
             config_problems/1,      % -Strings
             config_read/1,          % +File
@@ -44,6 +45,7 @@ parameter(syntax,    command,          colour,      '#0b5cad').
 parameter(syntax,    brace,            colour,      '#a0440a').
 parameter(syntax,    formula,          colour,      '#1f7a33').
 parameter(syntax,    comment,          colour,      '#7d7d7d').
+parameter(syntax,    link,             colour,      '#0a8f6a').
 parameter(labels,    section,          word,        sec).
 parameter(labels,    figure,           word,        fig).
 parameter(labels,    table,            word,        tbl).
@@ -90,7 +92,7 @@ default_command("\\ref{<>}",    "reference to a label").
 :- dynamic
     value/3,                        % Section, Name, Value
     command/2,                      % Template, Description
-    label/2,                        % Label, Style of an arrow
+    label/3,                        % Label of an arrow, Inverse or "", Style
     template/2,                     % Name, \documentclass line
     problem/1,
     loaded/0,
@@ -133,7 +135,15 @@ latex_commands(Commands) :-
 
 arrow_labels(Pairs) :-
     ensure_loaded_config,
-    findall(L-S, label(L, S), Pairs).
+    findall(L-S, label(L, _, S), Pairs).
+
+%!  arrow_inverses(-Pairs)
+%   Pairs Label-Inverse of the labels that have one: how the arrow reads from
+%   the idea it goes to
+
+arrow_inverses(Pairs) :-
+    ensure_loaded_config,
+    findall(L-I, ( label(L, I, _), I \== "" ), Pairs).
 
 %!  templates(-Pairs)
 %   Pairs Name-ClassLine, both strings, in the order of the file
@@ -151,7 +161,7 @@ config_problems(Problems) :-
 config_read(File) :-
     retractall(value(_, _, _)),
     retractall(command(_, _)),
-    retractall(label(_, _)),
+    retractall(label(_, _, _)),
     retractall(template(_, _)),
     retractall(problem(_)),
     (   loaded -> true ; assertz(loaded) ),
@@ -214,12 +224,19 @@ store(commands, Template, Description, N) :-
     ->  assertz(command(Template, Description))
     ;   wrong(N, "a command must start with \\", [])
     ).
-store(arrows, Label, Style0, N) :-
+store(arrows, Labels, Style0, N) :-
     !,
+    (   once(sub_string(Labels, B, 3, A, " / "))
+    ->  sub_string(Labels, 0, B, _, Label0),
+        sub_string(Labels, _, A, 0, Inverse0),
+        split_string(Label0, "", " \t", [Label]),
+        split_string(Inverse0, "", " \t", [Inverse])
+    ;   Label = Labels, Inverse = ""
+    ),
     (   string_lower(Style0, Style1), atom_string(Style, Style1),
         memberchk(Style, [solid, dotted]),
         Label \== ""
-    ->  assertz(label(Label, Style))
+    ->  assertz(label(Label, Inverse, Style))
     ;   wrong(N, "after an arrow label, write solid or dotted", [])
     ).
 store(templates, Name, Line, N) :-

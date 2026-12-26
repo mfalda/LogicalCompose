@@ -21,6 +21,7 @@
 :- use_module(lc_ai).
 :- use_module(lc_article).
 :- use_module(lc_variables).
+:- use_module(lc_links).
 :- use_module(lc_render).
 :- use_module(lc_problems).
 :- use_module(lc_turtle).
@@ -1078,3 +1079,153 @@ test(no_context) :-                 % null control
            assertion(\+ completion_context(T, _))).
 
 :- end_tests(config).
+
+%   The arrows written in the texts: @{label}{number}
+
+:- begin_tests(links, [setup(shipped_labels), cleanup(session_reset)]).
+
+shipped_labels :- plunit_config:shipped(Ini), config_read(Ini).
+
+%   A(1), B(2), C(3), D(4) from top to bottom, all texts
+
+four :-
+    session_reset,
+    session_set_link_style(solid),
+    forall(nth1(I, ["A", "B", "C", "D"], T),
+           ( Y is I*100, string_lower(T, S), session_do(add(text, T, S, 10-Y), ok(I)) )).
+
+type_in(Id, Text) :-
+    session_doc(D), doc_node(D, Id, node(_, K, T, _, _, _)), !,
+    session_edit(Id, K, T, Text).
+says(Id, Text) :- session_doc(D), once(doc_node(D, Id, node(_, _, _, Text, _, _))).
+arrows(As) :- session_doc(doc(_, As, _)).
+
+test(read, L == [link("supported by", 4), link("", 12), link("a {b} c", 1)]) :-
+    text_links("x @{supported by}{4}, y@{}{12}\n@{a {b} c}{1}", L).
+test(not_links) :-                  % null control
+    forall(member(T, ["me@site.org", "\\begin{tabular}{@{}ll@{}}", "{@{\\hspace{1em}}l}", "@{x}", "@{x}{}",
+                      "@{x}{a}", "@{x} {4}", "@{x\ny}{4}", "@ {x}{4}", "\\makeatletter\\@foo{x}{4}"]),
+           ( text_links(T, L), assertion(L == []), without_links(T, S), assertion(S == T) )).
+test(without) :-
+    forall(member(T-S, ["a @{x}{1}."-"a.", "a @{x}{1} b"-"a b", "a @{x}{1}b"-"a b", "a@{x}{1}"-"a",
+                        "@{x}{1} a"-"a", "@{x}{1}"-"", "a\n@{x}{1}"-"a", "a\n\n@{x}{1} @{y}{2}\n"-"a\n\n%\n",
+                        "a\n@{x}{1}\nb"-"a\n%\nb", "a % c\n@{x}{1}"-"a % c", "a\n\nb @{x}{1}"-"a\n\nb"]),
+           ( without_links(T, S0), assertion(S0 == S) )).
+
+test(inverse, As == [arrow(1, 3, dotted, "supports")]) :-
+    four, type_in(3, "c @{supported by}{1}"), session_settle_links, arrows(As).
+test(direct, As == [arrow(3, 1, dotted, "supports")]) :-
+    four, type_in(3, "c @{Supports}{1}"), session_settle_links, arrows(As).
+test(no_label, As == [arrow(1, 3, solid, "")]) :-
+    four, type_in(3, "c @{}{1}"), session_settle_links, arrows(As).
+test(own_label, As == [arrow(1, 3, dotted, "see also")]) :-
+    four, session_set_link_style(dotted), type_in(3, "c @{see also}{1}"), session_settle_links, arrows(As).
+test(drawn, T1-T2 == "c @{supported by}{1}"-"a") :-
+    four, session_do(connect(1-3, dotted), ok), says(3, T0), assertion(T0 == "c @{}{1}"),
+    session_do(change_arrow(1-3, dotted, dotted, "supports", why("so", author)), ok),
+    says(3, T1), says(1, T2).
+test(drawn_elsewhere, T == "\\begin{x}\nc\n\\end{x}\n@{}{1}") :-
+    four, type_in(3, "\\begin{x}\nc\n\\end{x}\n"), session_do(connect(1-3), ok), says(3, T).
+test(deleted_in_the_graph, T-As == "c, d"-[]) :-
+    four, type_in(3, "c @{supported by}{1}, d @{supported by}{1}"), session_settle_links,
+    session_do(disconnect(1-3, dotted), ok), says(3, T), arrows(As).
+test(deleted_in_the_text, As == []) :-
+    four, type_in(3, "c @{supported by}{1}"), session_settle_links, type_in(3, "c"), session_settle_links, arrows(As).
+test(reason_kept, As-W == [arrow(1, 3, dotted, "extends")]-why("so", author)) :-
+    four, session_do(connect(1-3, dotted), ok),
+    session_do(change_arrow(1-3, dotted, dotted, "supports", why("so", author)), ok),
+    type_in(3, "c @{extended by}{1}"), session_settle_links,
+    arrows(As), session_doc(D), arrow_why(D, 1-3, dotted, W).
+
+test(numbers_follow, T-T4 == "c @{supported by}{2}"-"d @{}{1}") :-      % B goes to the top
+    four, type_in(3, "c @{supported by}{1}"), type_in(4, "d @{}{2}"), session_settle_links,
+    session_do(reorder(2, 1), ok), says(3, T), says(4, T4).
+test(order_changed_by_link, O-T1-T3 == [2,3,1,4]-"a @{}{2}"-"c @{supported by}{1}") :-
+    four, type_in(3, "c @{supported by}{2}"), session_settle_links,
+    type_in(1, "a @{}{3}"), session_settle_links,
+    session_doc(D), doc_order(D, O), says(1, T1), says(3, T3).
+test(idea_deleted, T == "c @{}{1}") :-
+    four, type_in(3, "c @{supported by}{1} @{}{2}"), session_settle_links, session_do(delete(1), ok), says(3, T).
+
+test(refused, Ps == ["there is no idea with this number", "it is the number of this same idea",
+                     "the arrow would close a cycle", "the same arrow is already written once"]) :-
+    four, session_do(connect(1-2), ok), session_do(connect(2-3), ok), says(1, _),
+    type_in(1, "a @{x}{9} @{x}{1} @{x}{3} @{}{4} @{}{4}"), session_settle_links,
+    session_doc(D), doc_order(D, [4,1,2,3]),
+    session_link_problems(Problems),
+    findall(P, ( member(1-M, Problems), sub_string(M, B, 2, A, ": "), B > 0, sub_string(M, _, A, 0, P) ), Ps),
+    problems(All), assertion(( member(problem(warning, 1, M1), All), sub_string(M1, _, _, _, "cycle") )).
+
+test(one_undo_step) :-
+    four, session_doc(D0),
+    type_in(3, "c @{supported by}{1"), type_in(3, "c @{supported by}{1}"), session_settle_links,
+    session_doc(D1), session_undo, session_doc(D2), assertion(D2 == D0),
+    session_redo, session_doc(D3), assertion(D3 == D1),
+    session_do(connect(2-3), ok), session_undo, session_doc(D4), assertion(D4 == D1).
+
+test(article_without) :-            % the LaTeX is the same with and without
+    four, type_in(3, "c.\n\nMore"), session_do(connect(1-3, dotted), ok), session_article_doc(D),
+    doc_body(D, S1), assertion(\+ sub_string(S1, _, _, _, "@{")),
+    session_do(disconnect(1-3, dotted), ok), session_article_doc(E), doc_body(E, S2), assertion(S1 == S2),
+    says(3, T), assertion(T == "c.\n\nMore").
+test(proposals, T == "") :-         % they write nothing in the texts
+    four, session_do(propose(1, "supports", "P", "", 10-500), ok(I)), says(I, T).
+test(rewritten, T-A == "new @{}{1}\nd"-"old\nd") :-
+    four, type_in(3, "old @{}{1}\nd"), session_settle_links,
+    session_do(rewrite(3, 0, 11, "new\n"), ok), says(3, T),
+    once(session_article_doc(D)), once(doc_node(D, 3, node(_, _, _, A, _, _))).
+test(put_back, T == "old @{}{1}\nd") :-
+    four, type_in(3, "old @{}{1}\nd"), session_settle_links,
+    session_do(rewrite(3, 0, 11, "new\n"), ok), session_do(put_back(3), ok), says(3, T).
+test(write_all, Ts == ["a", "b @{required}{1}", "c @{supported by}{1}"]) :-
+    four, empty_doc(E), foldl([I, D0, D]>>(sub_atom(abc, I, 1, _, A), atom_string(A, S), I1 is I+1, Y is I1*100,
+                               add_node(D0, text, "t", 10-Y, D1, I1), update_node(D1, I1, text, "t", S, D)), [0,1,2], E, D2),
+    add_arrow(D2, arrow(1, 3, dotted, "supports"), ok(D3)), add_arrow(D3, arrow(1, 2, solid, "required"), ok(D4)),
+    tmp_file(lc, F), save_doc(F, D4), session_load(F), says(3, "c"),    % nothing by itself
+    session_do(write_links, ok), findall(T, ( member(J, [1,2,3]), says(J, T) ), Ts).
+test(stored) :-
+    four, type_in(3, "c @{supported by}{1}"), tmp_file(lc, F), session_save(F), session_doc(D),
+    session_load(F), session_doc(D1), assertion(D1 == D), assertion(\+ session_dirty).
+test(syntax, Ps == [part(link, 2, 9)]) :- syntax_parts("a @{x y}{1} me@b.c", text, Ps).
+
+%   Whatever is done, each number leads to the idea of the arrow
+
+test(random, [forall(between(1, 40, Seed))]) :-
+    set_random(seed(Seed)), four,
+    forall(between(1, 30, _),
+           ( random_between(1, 4, A), random_between(1, 4, B), random_member(L, ["supports", "", "x", "leads to"]),
+             random_member(St, [solid, dotted]),
+             random_member(Do, [ session_do(connect(A-B, St), _), session_do(reorder(A, B), _),
+                                 session_do(disconnect(A-B, St), _), session_do(change_arrow(A-B, St, St, L, same), _),
+                                 session_undo, session_redo ]),
+             ( ( A == B ; session_doc(D0), member(M, [A, B]), \+ doc_node(D0, M, _) ) -> true ; arrows(As0), Do = session_do(change_arrow(_, _, _, _, _), _),
+               \+ member(arrow(A, B, St, _), As0) -> true ; ignore(Do) ) )),
+    session_doc(D), doc_order(D, O), D = doc(_, As, _),
+    findall(X-N, ( member(X, O), says(X, T), text_links(T, Ls), member(link(_, N), Ls) ), Written),
+    findall(X-N, ( member(arrow(A1, X, _, _), As), nth1(N, O, A1) ), Drawn),
+    msort(Written, W), msort(Drawn, Dr), assertion(W == Dr),
+    link_problems(D, solid, Ps), assertion(Ps == []).
+
+test(contexts) :-
+    forall(member(T-C, ["a @"-link_label("", 1), "@"-link_label("", 1), "a @{supp"-link_label("supp", 6),
+                        "a @{supported by}{"-link_number("supported by", ""), "\\emph{b} @{}{4"-link_number("", "4")]),
+           ( completion_context(T, C0) -> assertion(C0 == C) ; assertion(T == found) )),
+    forall(member(T, ["me@", "\\begin{tabular}{@{", "{l@{", "a @{x}{4}", "a @{x}{4} b", "a @b"]),
+           assertion(\+ completion_context(T, _))).
+test(labels) :-
+    link_labels(Ls), choices(link_label("", 1), Ls, Cs), Cs = [choice(_, "@{defined by}{}", 1)|_],
+    last(Cs, choice("(no label)", "@{}{}", 1)),
+    choices(link_label("supp", 6), Ls, [choice(_, "@{supported by}{}", 1)]).
+test(ideas, L == ["1   A", "3   C   (would close a cycle)", "4   D   (would close a cycle)"]) :-
+    four, session_do(connect(2-3), ok), session_do(connect(3-4), ok), session_doc(D),
+    link_ideas(D, 2, "required", solid, Is0),
+    findall(idea(N, T, W), ( member(idea(N, I, W), Is0), doc_node(D, I, node(_, _, T, _, _, _)) ), Is),
+    choices(link_number("x", ""), Is, Cs), findall(X, member(choice(X, _, _), Cs), L),
+    link_ideas(D, 2, "supported by", solid, Dotted), assertion(\+ memberchk(idea(_, _, cycle), Dotted)).
+test(rest) :-
+    forall(member(q(C, A, R), [q(link_label("", 1), "} x", 0-""), q(link_label("s", 3), "upp}{12} x", 8-"12"),
+                               q(link_label("", 2), "}{} x", 3-""), q(link_label("", 2), "", 0-""),
+                               q(link_label("", 2), " b} c", 0-""), q(link_number("", ""), "12} x", 3-""), q(link_number("", ""), "}.", 1-"")]),
+           ( link_rest(C, A, L, N), assertion(L-N == R) )).
+
+:- end_tests(links).

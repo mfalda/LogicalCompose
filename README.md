@@ -22,6 +22,9 @@ arrow in the way is shown in red.
 - Title, authors and keywords, written as the class of the journal wants them
 - Solid arrows for precedence, dotted ones for any other relation, with labels
   and, if you want, the reason why each arrow is there
+- Arrows from the text too: `@{supported by}{4}` in an idea draws an arrow from idea
+  4, "supports", and an arrow drawn in the graph writes its code in the text; LaTeX
+  never sees these codes
 - References from a `.bib` file, `\ref` and LaTeX commands from lists while
   typing; figures from an image file, tables from the cells of a spreadsheet
 - Variables: a number or a name written once and used everywhere, or your own LaTeX
@@ -56,7 +59,9 @@ Then, in the window:
 5. Double-click a node: its text box goes to the top, and the ideas and arrows
    linked to it stand out. Click an empty area to end.
 6. Click a sign "x=", or press F10, for the variables. In a text, `\` suggests them.
-7. Press F7 to see the texts as LaTeX renders them, and F5 for the PDF.
+7. In a text, type `@` to draw an arrow from another idea: choose the relation, then
+   the idea.
+8. Press F7 to see the texts as LaTeX renders them, and F5 for the PDF.
 
 The Quick guide (F1) explains the rest. The entries of `example-article.bib`
 whose key starts with `fake-` are invented, abstracts included: they are there to
@@ -128,7 +133,7 @@ models in the cloud: the list marks them.
 | `NAME.lcp` | A project: a text file with one Prolog fact for each statement |
 | `NAME.tex`, `NAME.pdf` | Made from it; changes made there are overwritten |
 | `NAME-preamble.tex` | Made once, then yours: packages, class, macros |
-| `logicalcompose.ini` | Settings: colours, LaTeX commands, arrow labels, templates, PDF window, AI and its prompts |
+| `logicalcompose.ini` | Settings: colours, LaTeX commands, arrow labels and their inverses, templates, PDF window, AI and its prompts |
 | `recent-files.txt` | The list of File > Open recent; not in git |
 
 ## Known limits

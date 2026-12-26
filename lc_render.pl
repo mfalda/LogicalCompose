@@ -19,6 +19,7 @@
 :- use_module(lc_bib).
 :- use_module(lc_article).
 :- use_module(lc_variables).
+:- use_module(lc_links).
 
 %   Context is context(ProjectFile, BibFile, Article, Variables): the files may be
 %   none, Article is as in lc_article and Variables as in lc_variables.
@@ -37,7 +38,8 @@ render_key(Doc, context(Project, Bib, Article, Variables), Key) :-
     Article = article(_, _, Template, _),
     Key = key(Parts, Project, T1, Bib, T2, Template, Variables).
 
-parts(Doc, Parts) :-
+parts(Doc0, Parts) :-
+    doc_without_links(Doc0, Doc),
     doc_order(Doc, Ids),
     findall(part(Id, Kind, Text, LaTeX),
             ( member(Id, Ids),

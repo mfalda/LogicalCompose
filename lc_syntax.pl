@@ -8,11 +8,12 @@
           ]).
 :- use_module(library(lists)).
 :- use_module(library(apply)).
+:- use_module(lc_links).
 
 %!  syntax_parts(+LaTeX, +Start, -Parts)
 %
 %   Parts is a list of part(Style, From, Length), in order and without
-%   overlaps. Style is command, brace, formula or comment, as in the .ini;
+%   overlaps. Style is command, brace, formula, comment or link, as in the .ini;
 %   other text has none. Start is text or, for an equation, maths.
 
 syntax_parts(Text, Start, Parts) :-
@@ -34,6 +35,9 @@ scan([C|Cs], Stack0, N0, Parts) :-
 token(0'%, Cs, S, Rest, Len, comment, S) :-
     !,
     line_end(Cs, 1, Len, Rest).
+token(0'@, Cs, S, Rest, Len, link, S) :-
+    link_codes(_, _, Len, [0'@|Cs], Rest),
+    !.
 token(0'\\, Cs, S0, Rest, Len, Style, S) :-
     !,
     command(Cs, Name, Rest0, Len0),

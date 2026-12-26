@@ -317,8 +317,8 @@ gui_test(list_stays_in_view, F) :-        % near the bottom it opens above
                get(B, y, BY), get(T, height, H), get(B, height, BH),
                Top is max(0, BY+BH+10-H), send(T, scroll_to, point(0, Top)),
                type_in_box(F, "\\cite{", _),
-               get(T, member, suggestions, L), get(L, y, Y), get(L, height, LH),
-               get(T?visible, y, V), Y >= V, Y+LH =< V+H )).
+               get(T, member, suggestions, L), get(L, area, area(X, Y, LW, LH)),
+               get(T?visible, y, V), Y >= V, Y+LH =< V+H, LH > 50, get(T?visible, width, VW), X+LW =< VW )).
 
 gui_test(plain_typing_opens_nothing, F) :- % null control
     with_bib(( type_in_box(F, "See {cite} and 5\\% \\\\cite{", _), no_list(F) )).
@@ -472,3 +472,56 @@ borders(F, Ids) :-
     get(F, canvas, C), order(All),
     findall(I, ( member(I, All), get(C, node, I, N), get(N, member, border, B),
                  get(B, displayed, @on) ), Ids).
+
+%   The arrows written in the texts: @{label}{number}
+
+typed_in(F, E) :- get(F, texts, T), get(T, keyboard_focus, E).     % the boxes are new after an arrow
+has_arrow(A) :- session_doc(doc(_, As, _)), memberchk(A, As).
+
+gui_test(link_from_the_lists, F) :-
+    type_in_box(F, "See @", E), listed(F, L1), memberchk("defined by   solid arrow, \"defines\"", L1),
+    type(E, "{supp"), listed(F, [_]), key(F, return),
+    listed(F, L2), length(L2, 5), \+ ( member(X, L2), string_concat("3 ", _, X) ),     % not itself
+    get(E, contents, S0), send(S0, equal, 'See @{supported by}{}'),
+    type(E, "2"), listed(F, [_]), key(F, return), no_list(F),
+    text_of(3, S1), S1 == "See @{supported by}{2}", has_arrow(arrow(2, 3, dotted, "supports")),
+    typed_in(F, E1), type(E1, "."), text_of(3, S2), S2 == "See @{supported by}{2}.".
+
+gui_test(link_by_hand, F) :-
+    type_in_box(F, "@{}{2", E), \+ has_arrow(arrow(2, 3, _, _)),
+    type(E, "}"), has_arrow(arrow(2, 3, solid, "")),
+    typed_in(F, E1), type(E1, " x"), text_of(3, S), S == "@{}{2} x",
+    session_undo, serve(0.1), \+ has_arrow(arrow(2, 3, _, _)).
+
+gui_test(link_braces_not_doubled, F) :-
+    type_in_box(F, "@", E), key(F, return), type(E, "2}"),
+    text_of(3, S), S == "@{defined by}{2}", has_arrow(arrow(2, 3, solid, "defines")).
+
+gui_test(link_changed_in_place, F) :-     % the label only; the reason would stay
+    type_in_box(F, "@{supported by}{2} x", _), typed_in(F, E),
+    send(E, caret, 2), type(E, "ext"), listed(F, [_]), key(F, return),
+    text_of(3, S), S == "@{extended by}{2} x", has_arrow(arrow(2, 3, dotted, "extends")),
+    \+ has_arrow(arrow(2, 3, _, "supports")).
+
+gui_test(link_deleted_by_click_away, F) :-
+    type_in_box(F, "@{supported by}{2}", _), has_arrow(arrow(2, 3, _, _)),
+    typed_in(F, E), send(E?text_buffer, delete, 0, 10), send(E?device, edited), serve(0.1),
+    at_node(F, 5, P), click(F, P), \+ has_arrow(arrow(2, 3, _, _)),
+    get(F, canvas, C), get(C, selection, node(5)).
+
+gui_test(drawn_arrow_is_written, F) :-
+    text_of(5, S0), at_node(F, 2, P), at_node(F, 5, Q),
+    drag(F, P, Q, right, 0.05), text_of(5, S),
+    string_concat(S0, Added, S), split_string(Added, "", " \n", ["@{}{2}"]),
+    get(F, texts, T), get(T, box, 5, B), get(B, text, S).
+
+gui_test(link_refused, F) :-              % 1 must stay above 3
+    get(F, texts, T), get(T, box, 1, B), get(B, member, body, E),
+    send(T, keyboard_focus, E), session_doc(doc(_, As, _)),
+    type(E, "@{}{3}"), session_doc(doc(_, As1, _)), As1 == As,
+    problems(Ps), member(problem(warning, 1, M), Ps), sub_string(M, _, _, _, "cycle"), !.
+
+gui_test(no_link_in_an_address, F) :-     % null control
+    session_doc(doc(_, As, _)),
+    type_in_box(F, "me@", E), no_list(F), type(E, "site.org {@{}l@{}}"), no_list(F),
+    session_doc(doc(_, As1, _)), As1 == As.

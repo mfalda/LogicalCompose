@@ -49,6 +49,7 @@ command(edit,   selected_kind,       'Kind of idea',              -).
 command(edit,   -,                   -,                           -).
 command(edit,   edit_selected_arrow, 'Label and reason of the arrow...', 'F2').
 command(edit,   toggle_style,        'Solid / dotted arrow',      'Ctrl+D').
+command(edit,   write_links,         'Write arrows in the texts', -).
 command(edit,   -,                   -,                           -).
 command(edit,   reread_selected,     'Transition read again',     'Ctrl+R').
 command(edit,   reread_all,          'All transitions read again', -).

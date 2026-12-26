@@ -79,6 +79,13 @@ selected, it sets the style of the next ones.</td></tr>
 The labels suggested are in <tt>logicalcompose.ini</tt>. The reason says why the
 arrow is there. It is only for you: it is saved in the project, not printed in the
 article. Keep the pointer on an arrow to read it.</td></tr>
+<tr><th>Written in the texts</th><td>An arrow can also be written in the text of the idea
+it goes to: <tt>@{supported by}{4}</tt> is an arrow from idea 4, with the label
+"supports". The text has the inverse of the label, because it is read from the other
+end; the pairs are in <tt>logicalcompose.ini</tt>. When you draw an arrow, its code
+appears at the end of that text; when you delete the code or the arrow, the other goes
+too. The numbers follow the ideas when the order changes. LaTeX never sees these codes.
+See also <a href="#text">Text</a>.</td></tr>
 <tr><th>All the arrows</th><td>Shift+F4 lists them below, with their reasons.
 Click one to see it
 in the middle of the graph, double-click to change it.</td></tr>
@@ -102,6 +109,15 @@ with <i>File &gt; Bibliography...</i> <i>Insert &gt; Citation...</i> writes the
 command and opens the list.</td></tr>
 <tr><th><tt>\ref{</tt></th><td>Suggests sections, figures, tables, equations and
 other labels. The same as <i>Insert &gt; Reference...</i></td></tr>
+<tr><th><tt>@</tt></th><td>Draws an arrow from another idea to this one. Choose how
+this idea is related to it, then the idea, by its number or by some words of its title.
+You can also write a label of your own, or none: <tt>@{}{4}</tt>. With the direct label,
+<tt>@{supports}{4}</tt>, the arrow goes from this idea to idea 4. A label that is not in
+<tt>logicalcompose.ini</tt> takes the style chosen for the next arrows. If the arrow is
+not possible, because it would close a cycle for example, the text stays as it is and
+there is a warning in the list of problems. Inside a word, as in an e-mail address,
+<tt>@</tt> does nothing. <i>Edit &gt; Write arrows in the texts</i> does it for the
+arrows drawn before.</td></tr>
 <tr><th>Variables</th><td><i>Edit &gt; Variables...</i> (F10) keeps names for what must be
 the same everywhere: <tt>patients</tt> that stands for <tt>120</tt>, for example. In the
 texts write <tt>\patients{}</tt>; the list after <tt>\</tt> suggests it. Without the
@@ -115,7 +131,7 @@ values, or click it to open their window.</td></tr>
 <tr><th>In these lists</th><td>Arrow keys, then Return, Tab or a click. Escape
 closes. Ctrl+Space opens the list again, also inside an existing
 <tt>\cite{}</tt> or <tt>\ref{}</tt>.</td></tr>
-<tr><th>Colours</th><td>Commands, braces, formulas and comments have a colour
+<tr><th>Colours</th><td>Commands, braces, formulas, comments and arrows have a colour
 each.</td></tr>
 <tr><th>Find and replace</th><td>Ctrl+F, in all titles and texts. F3 goes to the
 next place.</td></tr>

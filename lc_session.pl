@@ -37,6 +37,10 @@
             session_accept/1,       % +Id: no longer a proposal
             session_article_doc/1,  % -Doc, without the proposals
             session_article_doc/3,  % +Doc0, +Rewritten, -Doc
+            session_settle_links/0, % arrows for the links just written
+            session_unsettled/1,    % ?Id: other links typed, not drawn yet
+            session_set_link_style/1,   % +Style, for labels not in the .ini
+            session_link_problems/1,    % -Problems, a list of Id-Message
             session_undo/0,         % fails if there is nothing to undo
             session_redo/0,         % fails if there is nothing to redo
             session_load/1,         % +File
@@ -54,6 +58,7 @@
 :- use_module(lc_article).
 :- use_module(lc_transitions).
 :- use_module(lc_variables).
+:- use_module(lc_links).
 
 :- dynamic
     doc/1,                          % current document
@@ -66,6 +71,8 @@
     article/1,                      % as in lc_article
     variables/1,                    % as in lc_variables, by name
     editing/1,                      % node being typed in
+    unsettled/2,                    % Id, its text before other links came in
+    link_style/1,                   % solid or dotted
     read_after/2,                   % Id, Neighbour when it was last read
     proposal/1,                     % Id, maybe of an idea that Undo removed
     rewritten/4.                    % Id, Start, New, Old: New is in the text at Start
@@ -96,7 +103,7 @@ session_number(N) :-
 
 start(Doc, Marks) :-
     flag(lc_session_number, N, N+1),
-    forall(member(G, [past(_), future(_), file(_), dirty, bib(_), article(_), variables(_), editing(_), read_after(_, _), proposal(_), rewritten(_, _, _, _)]), retractall(G)),
+    forall(member(G, [past(_), future(_), file(_), dirty, bib(_), article(_), variables(_), editing(_), unsettled(_, _), read_after(_, _), proposal(_), rewritten(_, _, _, _)]), retractall(G)),
     forall(member(proposal(Id), Marks), assertz(proposal(Id))),
     findall(variable(N1, A, D), member(variable(N1, A, D), Marks), Variables),
     set_variables(Variables),
@@ -265,7 +272,8 @@ session_article_doc(Doc0, Rewritten, Doc) :-
     findall(Id, ( proposal(Id), once(doc_node(Doc0, Id, _)) ), Ids),
     foldl(without, Ids, Doc0, Doc1),
     findall(Id-Ps, ( passages(Rewritten, Id, Ps), once(doc_node(Doc1, Id, _)) ), Pairs),
-    foldl(with_originals, Pairs, Doc1, Doc).
+    foldl(with_originals, Pairs, Doc1, Doc2),
+    doc_without_links(Doc2, Doc).
 
 with_originals(Id-Passages, Doc0, Doc) :-
     node_text(Doc0, Id, Text0),
@@ -342,10 +350,14 @@ now(Doc, Rewritten) :-
 %                                reasons of arrows; those gone are left out
 %   replace(Changes)             ok; a list of Id-(Title-Text)
 %   arrange(Positions)           ok; fails if the text order would change
+%   write_links                  ok; writes in the texts all the arrows that
+%                                are only in the graph, but for the proposals
 
 session_do(Action, Result) :-
+    session_settle_links,
     session_doc(Doc),
-    act(Action, Doc, R),
+    act(Action, Doc, R0),
+    in_step(Action, Doc, R0, R),
     (   R = ok(New), New == Doc -> Result = ok
     ;   R = ok(New)          -> change(Doc, New), Result = ok
     ;   R = rewritten(New, Rs) -> change(Doc, New, Rs), Result = ok
@@ -358,6 +370,98 @@ session_do(Action, Result) :-
     ;   Result = R
     ),
     !.
+
+%   Arrows and links (see lc_links) after an action on Doc0
+
+in_step(Action, Doc0, R0, R) :-
+    (   R0 = ok(D0)         -> R = ok(D)
+    ;   R0 = ok(D0, Id)     -> R = ok(D, Id)
+    ;   R0 = all(D0, Ids)   -> R = all(D, Ids)
+    ;   R0 = rewritten(D0, Rs0) -> R = rewritten(D, Rs)
+    ;   D0 = none, R = R0
+    ),
+    (   D0 == none
+    ->  true
+    ;   write_from(Action, Doc0, From),
+        links_in_step(Doc0, From, D0, D),
+        (   R0 = rewritten(_, _) -> follow(D0, D, Rs0, Rs) ; true )
+    ).
+
+%   The arrows that are new with respect to From are written in the texts. Not
+%   those of a proposal: its idea is not in the article yet.
+
+write_from(propose(_, _, _, _, _), _, none) :- !.
+write_from(propose_all(_), _, none) :- !.
+write_from(write_links, doc(Ns, As0, Ls), doc(Ns, As, Ls)) :-
+    !,
+    include(of_proposal, As0, As).
+write_from(_, Doc, Doc).
+
+of_proposal(arrow(A, B, _, _)) :-
+    ( proposal(A) ; proposal(B) ),
+    !.
+
+%   The numbers in Doc1 are still those of Doc0
+
+links_in_step(Doc0, From, Doc1, Doc) :-
+    doc_order(Doc0, Order0),
+    Doc0 = doc(Ns0, _, _),
+    foldl(links_changed(Order0), Ns0, Doc1, Doc2),
+    (   From == none
+    ->  Doc3 = Doc2
+    ;   arrows_to_links(From, Doc2, Order0, Doc3)
+    ),
+    doc_order(Doc3, Order),
+    renumber_links(Doc3, Order0, Order, Doc4),
+    draw_and_number(Doc4, Order, Doc).
+
+links_changed(Order, node(Id, _, _, Text0, _, _), Doc0, Doc) :-
+    (   node_text(Doc0, Id, Text),
+        Text \== Text0
+    ->  links_to_arrows(Id, Text0, Order, Doc0, Doc)
+    ;   Doc = Doc0
+    ).
+
+draw_and_number(Doc0, Order0, Doc) :-
+    ( link_style(Style) -> true ; Style = solid ),
+    draw_links(Doc0, Order0, Style, Doc1),
+    doc_order(Doc1, Order),
+    renumber_links(Doc1, Order0, Order, Doc).
+
+%!  session_settle_links
+%
+%   Draw, delete and rename arrows for the links written in the texts since the
+%   last time. It is not a new "Undo" step, but part of the last one. The window
+%   decides when a link has been typed to the end; every other change settles
+%   them too.
+
+session_settle_links :-
+    findall(Id-Text, retract(unsettled(Id, Text)), Changed),
+    session_doc(Doc0),
+    doc_order(Doc0, Order),
+    foldl(settle(Order), Changed, Doc0, Doc1),
+    draw_and_number(Doc1, Order, Doc),
+    (   Doc == Doc0
+    ->  true
+    ;   rewritten_now(Rs0),
+        follow(Doc0, Doc, Rs0, Rs),
+        now(Doc, Rs)
+    ).
+
+session_unsettled(Id) :-
+    unsettled(Id, _).
+
+settle(Order, Id-Text0, Doc0, Doc) :-
+    links_to_arrows(Id, Text0, Order, Doc0, Doc).
+
+session_set_link_style(Style) :-
+    retractall(link_style(_)),
+    assertz(link_style(Style)).
+
+session_link_problems(Problems) :-
+    session_doc(Doc),
+    ( link_style(Style) -> true ; Style = solid ),
+    link_problems(Doc, Style, Problems).
 
 forget_marks(Id) :-                         % a used number
     retractall(read_after(Id, _)),
@@ -372,13 +476,24 @@ act(propose(Of, Label, T, S, Pos), D, ok(New, Id)) :-
     add_arrow(New0, arrow(Of, Id, dotted, Label), ok(New)).
 act(propose_all(Items), D, all(New, Ids)) :-
     foldl(add_item, Items, Ids, D, New).
-act(rewrite(Id, S, L, New), D0, rewritten(D, [rewritten(Id, S, New, Old)|Rs])) :-
+act(rewrite(Id, S, L0, New0), D0, rewritten(D, [rewritten(Id, S, New, Old)|Rs])) :-
     node_text(D0, Id, Text0),
-    sub_string(Text0, S, L, _, Old),
+    sub_string(Text0, S, L0, _, Old0),
+    without_links(New0, New1),
+    passage_links(Old0, Old1, Links),       % they stay, after the passage
+    (   Links == ""
+    ->  L = L0, Old = Old1, New = New1
+    ;   split_string(Old0, "", " \t\r\n", [Middle]),
+        once(sub_string(Old0, B, L1, _, Middle)),
+        L is B+L1,
+        trim_end(Old1, Old),
+        trim_end(New1, New)
+    ),
     rewritten_now(Rs0),
-    string_length(New, LNew),
+    string_concat(New, Links, NewLinks),
+    string_length(NewLinks, LNew),
     maplist(shift_passage(Id, S, L, LNew), Rs0, Rs),
-    replaced(Text0, S, L, New, Text),
+    replaced(Text0, S, L, NewLinks, Text),
     set_text(Id-Text, D0, D).
 act(put_back(Id), D0, rewritten(D, Rs)) :-
     rewritten_now(Rs0),
@@ -410,6 +525,13 @@ act(change_arrow(E, S0, S, L, Why), D, R) :-
 act(whys(Whys), D0, ok(D))          :- foldl(add_why, Whys, D0, D).
 act(replace(Changes), D0, ok(D))    :- foldl(replace_node, Changes, D0, D).
 act(arrange(Ps), D, ok(New))        :- arrange(D, Ps, New).
+act(write_links, D, ok(D)).
+
+trim_end(S0, S) :-
+    split_string(S0, "", " \t\r\n", [Middle]),
+    once(sub_string(S0, B, L, _, Middle)),
+    E is B+L,
+    sub_string(S0, 0, E, _, S).
 
 passage_of(Id, rewritten(Id, _, _, _)).
 
@@ -473,6 +595,7 @@ session_variable_uses(Name, Uses) :-
 %   checked Variable with variable_problem/5.
 
 session_set_variable(Old, Variable, Result) :-
+    session_settle_links,
     session_variables(Variables0),
     ( Old == none -> Uses = [], Rest = Variables0
     ; once(select(variable(Old, N, Value), Variables0, Rest)), session_variable_uses(Old, Uses)
@@ -492,7 +615,8 @@ session_set_variable(Old, Variable, Result) :-
         (   Change == same
         ->  Doc = Doc0, Variables1 = Rest
         ;   include(integer, Uses, Ids),
-            foldl(change_in(Change), Ids, Doc0, Doc),
+            foldl(change_in(Change), Ids, Doc0, Doc1),
+            links_in_step(Doc0, none, Doc1, Doc),
             maplist(change_definition(Change), Rest, Variables1)
         ),
         ( Variable == none -> Variables = Variables1 ; Variables = [Variable|Variables1] ),
@@ -533,6 +657,10 @@ session_edit(Id, Kind, Title, Text) :-
             asserta(past((Doc/Vs)-Rs0))
         ),
         retractall(future(_)),
+        (   text_links(S0, Links), \+ text_links(Text, Links), \+ unsettled(Id, _)
+        ->  assertz(unsettled(Id, S0))
+        ;   true
+        ),
         follow(Doc, New, Rs0, Rs),
         set_passages(Rs),
         set_doc(New),
@@ -544,9 +672,11 @@ session_edit(Id, Kind, Title, Text) :-
     ).
 
 session_end_edit :-
+    session_settle_links,
     retractall(editing(_)).
 
 session_undo :-
+    session_settle_links,
     retract(past(State)),
     !,
     session_doc(Now),
@@ -558,6 +688,7 @@ session_undo :-
 %   Any other change empties what Redo could bring back
 
 session_redo :-
+    session_settle_links,
     retract(future(State)),
     !,
     session_doc(Now),
@@ -568,6 +699,7 @@ session_redo :-
 
 go_to((Doc/Variables)-Rewritten) :-
     retractall(editing(_)),
+    retractall(unsettled(_, _)),
     set_variables(Variables),
     set_passages(Rewritten),
     set_doc(Doc),
@@ -581,6 +713,7 @@ session_load(File0) :-
     include(is_mark, Settings, Marks),
     start(Doc, Marks),
     assertz(file(File)),
+    session_settle_links,                   % if written by hand in the file
     (   memberchk(bibliography(Bib0), Settings)
     ->  file_directory_name(File, Dir),
         absolute_file_name(Bib0, Bib, [relative_to(Dir)]),
@@ -593,6 +726,7 @@ session_load(File0) :-
     broadcast(lc(bibliography)).
 
 session_save(File) :-
+    session_settle_links,
     session_doc(Doc),
     ( session_bib(Bib) -> true ; Bib = none ),
     rewritten_now(Rewritten),

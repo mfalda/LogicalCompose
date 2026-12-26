@@ -36,21 +36,21 @@ position(4, 630, 592).
 text(4, "Each idea is a node of a graph. We write $\\before{A}{B}$ if $B$ uses what $A$ introduces, and draw a solid arrow from $A$ to $B$. The order of the text is a list of all the ideas such that\n\\begin{equation}\\label{eq:order}\n\\before{A}{B} \\;\\Rightarrow\\; \\pos{A} < \\pos{B}.\n\\end{equation}\nThe characteristic function of the solid arrows is").
 node(17, equation, "Characteristic function").
 position(17, 830, 674).
-text(17, "\\chi(A,B) = \\left\\{\\begin{array}{ll}\n1 & \\text{if a solid arrow goes from $A$ to $B$,}\\\\\n0 & \\text{otherwise.}\n\\end{array}\\right.").
+text(17, "\\chi(A,B) = \\left\\{\\begin{array}{ll}\n1 & \\text{if a solid arrow goes from $A$ to $B$,}\\\\\n0 & \\text{otherwise.}\n\\end{array}\\right.\n@{introduced by}{9}").
 label(17, "eq:characteristic-function").
 node(5, text, "Two kinds of arrow").
 position(5, 665, 756).
-text(5, "Not every relation limits the order. In Figure~\\ref{fig:arrows}, $A$ must come before $B$, while $C$ can stand anywhere. Both kinds of arrow can have a label that names the relation, such as \\emph{defines} or \\emph{supports}. It can also have a reason, a note that says why it is there; only the author sees it.").
+text(5, "Not every relation limits the order. In Figure~\\ref{fig:arrows}, $A$ must come before $B$, while $C$ can stand anywhere. Both kinds of arrow can have a label that names the relation, such as \\emph{defines} or \\emph{supports}. It can also have a reason, a note that says why it is there; only the author sees it. @{introduced by}{9} @{has as an example}{18}").
 node(14, figure, "A solid arrow limits the order, a dotted one does not. Drawn in \\LaTeX").
 position(14, 830, 838).
 text(14, "\\setlength{\\unitlength}{1mm}\n\\begin{picture}(96,14)\n\\put(0,2){\\framebox(20,9){$A$}}\n\\put(38,2){\\framebox(20,9){$B$}}\n\\put(76,2){\\framebox(20,9){$C$}}\n\\put(20,6.5){\\vector(1,0){18}}\n\\put(29,8){\\makebox(0,0)[b]{\\scriptsize defines}}\n\\multiput(76,6.5)(-2,0){8}{\\line(-1,0){1}}\n\\put(60,6.5){\\vector(-1,0){2}}\n\\put(67,8){\\makebox(0,0)[b]{\\scriptsize supports}}\n\\end{picture}").
 label(14, "fig:arrows").
 node(6, text, "When an order exists").
 position(6, 430, 908).
-text(6, "An order that satisfies (\\ref{eq:order}) exists if and only if the solid arrows form no cycle. Kahn \\cite{kahn1962} described a procedure that finds one. For this reason \\program{} refuses a solid arrow that would close a cycle.\n\nWith the function in \\eqref{eq:characteristic-function}, and since no two ideas have the same position, (\\ref{eq:order}) becomes\n$$\\chi(A,B)\\,\\bigl(\\pos{B}-\\pos{A}\\bigr) \\ge 0 \\quad\\text{for all $A$ and $B$.}$$").
+text(6, "An order that satisfies (\\ref{eq:order}) exists if and only if the solid arrows form no cycle. Kahn \\cite{kahn1962} described a procedure that finds one. For this reason \\program{} refuses a solid arrow that would close a cycle.\n\nWith the function in \\eqref{eq:characteristic-function}, and since no two ideas have the same position, (\\ref{eq:order}) becomes\n$$\\chi(A,B)\\,\\bigl(\\pos{B}-\\pos{A}\\bigr) \\ge 0 \\quad\\text{for all $A$ and $B$.}$$ @{follows from}{9}").
 node(20, text, "Which order is chosen").
 position(20, 430, 1012).
-text(20, "The arrows usually allow more than one order. \\program{} chooses with the height of the nodes: among the ideas whose predecessors are already in the text, the highest one comes next. To change the order, the author moves a node, or drags a paragraph in the text. A move against a solid arrow is undone, and that arrow is shown in red.").
+text(20, "The arrows usually allow more than one order. \\program{} chooses with the height of the nodes: among the ideas whose predecessors are already in the text, the highest one comes next. To change the order, the author moves a node, or drags a paragraph in the text. A move against a solid arrow is undone, and that arrow is shown in red. @{follows from}{13}").
 node(7, section, "The program").
 position(7, 30, 1072).
 label(7, "sec:the-program").
@@ -62,7 +62,7 @@ position(8, 395, 1212).
 text(8, "\\program{} is written in SWI-Prolog \\cite{wielemaker2012}, with its graphical library XPCE. The automatic layout is simpler than the general methods for directed graphs, such as \\cite{gansner1993}: each idea has a row of its own, in the order of the text, and a column that depends on which of the \\kinds{} kinds it is.").
 node(9, text, "The window").
 position(9, 690, 1282).
-text(9, "Figure~\\ref{fig:window} shows the window with this article. On the left is the graph; on the right each idea has a text box, in the order of the article, where the author writes \\LaTeX{}. The same boxes can also show the text as \\LaTeX{} renders it.").
+text(9, "Figure~\\ref{fig:window} shows the window with this article. On the left is the graph; on the right each idea has a text box, in the order of the article, where the author writes \\LaTeX{}. The same boxes can also show the text as \\LaTeX{} renders it. An arrow can be drawn in the graph, or written as a short code in the text of the idea it goes to; the other panel follows. The codes are not printed.").
 node(15, figure, "The window of LogicalCompose with this article. From an image file").
 position(15, 890, 1352).
 text(15, "\\includegraphics[width=0.95\\linewidth]{screenshot.png}").
@@ -78,10 +78,10 @@ position(23, 230, 1562).
 label(23, "sec:checks-while-writing").
 node(24, text, "Transitions").
 position(24, 630, 1644).
-text(24, "After a change of the order, a paragraph may follow something else than before. \\program{} marks the paragraphs whose previous neighbour is another one, until the author has read them again, or until the old neighbour comes back.").
+text(24, "After a change of the order, a paragraph may follow something else than before. \\program{} marks the paragraphs whose previous neighbour is another one, until the author has read them again, or until the old neighbour comes back. @{requires}{14}").
 node(25, text, "Errors and warnings").
 position(25, 430, 1714).
-text(25, "A list along the bottom of the window collects the problems: references without a label and unknown citations while the author writes, then the errors and warnings of \\LaTeX{} when the PDF is made. Each one leads to its text box.").
+text(25, "A list along the bottom of the window collects the problems: references without a label and unknown citations while the author writes, then the errors and warnings of \\LaTeX{} when the PDF is made. Each one leads to its text box. @{supported by}{26}").
 node(26, subsection, "Output").
 position(26, 230, 1796).
 label(26, "sec:output").
@@ -109,7 +109,7 @@ position(12, 30, 2310).
 label(12, "sec:limits").
 node(13, text, "What the order does not guarantee").
 position(13, 430, 2380).
-text(13, "A valid order is not always a text that reads well. The arrows are drawn by the author, and the program cannot know whether one is missing or wrong. The marks on the transitions say where to look, not what to write.").
+text(13, "A valid order is not always a text that reads well. The arrows are drawn by the author, and the program cannot know whether one is missing or wrong. The marks on the transitions say where to look, not what to write. @{supported by}{23}").
 node(30, text, "What is missing").
 position(30, 430, 2483).
 text(30, "\\program{} has been tried on one Windows computer, and no study with users has been done: this article makes no claim about how much it helps. The references go through Bib\\TeX{} only, there is no autosave, and removing an idea also removes the order that went through it.").

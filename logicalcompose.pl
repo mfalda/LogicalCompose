@@ -22,6 +22,7 @@
 :- use_module(lc_layout).
 :- use_module(lc_bib).
 :- use_module(lc_complete).
+:- use_module(lc_links).
 :- use_module(lc_config).
 :- use_module(lc_find).
 :- use_module(lc_popup).
@@ -657,9 +658,14 @@ typed(E, Id:'event|event_id') :->
         ;   popup_key(Id, choose), \+ return_key(Id),   % Tab, list closed
             get(E, before_caret, Before),
             completion_context(Before, Context),
-            key_context(Context, _)
+            ( key_context(Context, _) -> true ; link_context(Context) )
         )
     ->  send(E, suggest_now)
+    ;   event_key(Id, 0'}), get(E, link_step, Step)
+    ->  get(E, caret, C0), C is C0+Step,
+        send(E, caret, C),
+        send(E?device, edited),
+        send(E, suggest)
     ;   backslash(Id), get(E, selected_range, S-N)
     ->  send(E, start_wrapping, S, N)
     ;   get(E?text_buffer, size, Size0),
@@ -730,7 +736,7 @@ suggest(E) :->
     ->  (   get(E, quiet, @off),
             (   Context = cite(_), \+ session_bib(_)
             ->  Choices = [choice("No .bib file yet: choose one ...", choose_bib, 0)]
-            ;   get(E?frame, references, Context, Refs),
+            ;   get(E, references, Context, Refs),
                 choices(Context, Refs, Choices)
             ),
             Choices \== []
@@ -739,6 +745,46 @@ suggest(E) :->
         )
     ;   send(E, slot, quiet, @off),
         send(E, slot, wrapped, @nil)
+    ).
+
+references(E, Context:prolog, Refs:prolog) :<-
+    "What to choose from; for a link, the labels or the other ideas"::
+    (   Context = link_label(_, _)
+    ->  link_labels(Refs)
+    ;   Context = link_number(Word, _)
+    ->  session_doc(Doc),
+        get(E?device, ident, Id),
+        get(E?frame, arrow_style, Style),
+        link_ideas(Doc, Id, Word, Style, Ideas),
+        findall(idea(N, Name, Note),
+                ( member(idea(N, I, Note), Ideas), idea_name(Doc, I, Name) ), Refs)
+    ;   get(E?frame, references, Context, Refs)
+    ).
+
+in_link(E) :->
+    "The caret is in a link to another idea, still being written"::
+    get(E, before_caret, Before),
+    completion_context(Before, Context),
+    link_context(Context).
+
+after_caret(E, After:prolog) :<-
+    "The rest of the paragraph"::
+    get(E, caret, C),
+    get(E?text_buffer, scan, C, line, 0, end, End),
+    get(E?text_buffer, contents, C, End-C, S),
+    get(S, value, V),
+    text_to_string(V, After).
+
+link_step(E, Step:int) :<-
+    "A brace typed in a link where there is one already: go past it"::
+    send(E, in_link),
+    \+ get(E, selected_range, _),
+    get(E, after_caret, After),
+    string_concat("}", _, After),
+    (   string_concat("}{", _, After),
+        get(E, before_caret, Before), completion_context(Before, link_label(_, _))
+    ->  Step = 2
+    ;   Step = 1
     ).
 
 suggest_now(E) :->
@@ -750,7 +796,7 @@ suggest_now(E) :->
     ;   get(E, before_caret, Before),
         completion_context(Before, Context),
         key_context(Context, _),
-        get(E?frame, references, Context, Refs)
+        get(E, references, Context, Refs)
     ->  functor(Context, Command, 1),
         Any =.. [Command, ""],
         choices(Any, Refs, All),            % nothing matches: show them all
@@ -778,7 +824,7 @@ show_suggestions(E, Choices:prolog) :->
     Below is CY+CH+2,
     Above is CY-2,
     send(W, display, L, point(0, 0)),
-    get(L, height, H), get(L, width, LW),
+    get(L, area, area(_, _, LW, H)),        % its <-width is in characters
     get(W?visible, y, Top), get(W?visible, height, VH),
     (   Below+H > Top+VH, Above-H >= Top
     ->  Y is Above-H
@@ -792,8 +838,36 @@ insert_choice(E, Choice:prolog) :->
     (   Choice = choice(_, choose_bib, _)
     ->  send(E, close_suggestions),
         in_pce_thread(choose_bib_for(E))    % after this event
+    ;   get(E, before_caret, Before),
+        completion_context(Before, Context),
+        link_context(Context)
+    ->  send(E, insert_link, Context, Choice)
     ;   send(E, insert_text, Choice)
     ).
+
+insert_link(E, Context:prolog, Choice:prolog) :->
+    "The label, then the list of the ideas; or the number, and out of the braces"::
+    Choice = choice(_, Insert0, _),
+    send(E, close_suggestions),
+    get(E, after_caret, After),
+    context_length(Context, N),
+    link_rest(Context, After, Rest, Number),
+    get(E, caret, C),
+    get(E, text_buffer, TB),
+    Start is C-N,
+    send(TB, delete, Start, N+Rest),
+    (   Context = link_label(_, _)          % it ends with {}
+    ->  string_concat(Insert1, "}", Insert0),
+        atomics_to_string([Insert1, Number, "}"], Insert),
+        ( Number == "" -> Back = 1 ; Back = 0 )
+    ;   string_concat(Insert0, "}", Insert), Back = 0
+    ),
+    send(TB, insert, Start, Insert),
+    string_length(Insert, Len),
+    send(E, caret, Start+Len-Back),
+    send(E?window, keyboard_focus, E),
+    send(E?device, edited),
+    ( Back =:= 0 -> true ; send(E, suggest) ).
 
 insert_text(E, Choice:prolog) :->
     Choice = choice(_, Insert, Back),
@@ -957,7 +1031,7 @@ close_brace(E) :->
 
 coloured_part(F, part(Style, From, Len)) :-
     get(F, style, Style),
-    memberchk(Style, [command, brace, formula, comment]),
+    memberchk(Style, [command, brace, formula, comment, link]),
     get(F, start, From),
     get(F, length, Len).
 
@@ -970,8 +1044,23 @@ popup_key(Ev, Action) :-
     popup_id(Id, Action).
 
 backslash(Ev) :-
-    (   object(Ev) -> get(Ev, id, Id) ; Id = Ev ),
-    Id == 0'\\.
+    event_key(Ev, 0'\\).
+
+event_key(Ev, Id) :-
+    (   object(Ev) -> get(Ev, id, Id0) ; Id0 = Ev ),
+    Id0 == Id.
+
+%   The title or, without one, how the text begins
+
+idea_name(Doc, Id, Name) :-
+    node_name(Doc, Id, Name0),
+    (   normalize_space(string(Name), Name0), Name \== ""
+    ->  true
+    ;   doc_node(Doc, Id, node(_, _, _, Text, _, _)),
+        without_links(Text, Text1),
+        normalize_space(string(Line), Text1),
+        ( sub_string(Line, 0, 40, _, Start) -> string_concat(Start, " ...", Name) ; Name = Line )
+    ).
 
 return_key(Ev) :-
     (   object(Ev) -> get(Ev, id, Id) ; Id = Ev ),
@@ -1153,7 +1242,7 @@ initialise(B, Id:int, Kind:name, Title:string, Text:string, Rank:int) :->
     send(E, wrap, word),
     config(colours, proposal, Grey),
     send(E, style, passage, style(background := colour(Grey))),
-    forall(member(S, [command, brace, formula, comment]),
+    forall(member(S, [command, brace, formula, comment, link]),
            ( config(syntax, S, Colour),
              send(E, style, S, style(colour := Colour)) )),
     ( Kind == equation -> send(E, start, maths) ; true ),
@@ -1232,10 +1321,23 @@ edited(B) :->
     (   send(B, fit)
     ->  send(B?device, stack)
     ;   true
+    ),
+    (   session_unsettled(Id), \+ send(E, in_link)
+    ->  in_pce_thread(settle_typed(B))      % it draws the boxes again
+    ;   true
     ).
 
 :- pce_end_class(lc_edit_box).
 
+
+settle_typed(B) :-
+    (   object(B),
+        get(B, ident, Id), session_unsettled(Id),
+        get(B, member, body, E), \+ send(E, in_link),
+        get(B, frame, F), F \== @nil
+    ->  send(F, settle_links)
+    ;   true
+    ).
 
 box_columns(Font, Cols, Pixels) :-
     get(Font, avg_char_width, CW),
@@ -1348,7 +1450,8 @@ event(P, Ev:event) :->
     "The Delete key (Canc) deletes the selected node or arrow"::
     (   send(Ev, is_a, button),
         send(Ev, is_down)
-    ->  send(P?frame?texts, close_fields),
+    ->  send(P?frame, settle_links),
+        send(P?frame?texts, close_fields),
         (   get(P, target_list, L0),
             \+ send(Ev, inside, L0)
         ->  send(P, target_key, L0, close)
@@ -2118,7 +2221,8 @@ event(P, Ev:event) :->
         ( \+ ( member(Name, [suggestions, kinds, title_editor]),
                get(P, member, Name, G),
                send(Ev, inside, G) )
-        -> send(P, close_fields)
+        -> send(P?frame, settle_links),
+           send(P, close_fields)
         ; true
         )
     ; true
@@ -2202,6 +2306,29 @@ show_label(P, Doc:prolog, Id:int) :->
     ;   Label = ""
     ),
     send(B, label, Label).
+
+caret_place(P, Place:prolog) :<-
+    "caret(Id, Caret, Text) of the box with the keyboard; none if there is none"::
+    (   get(P, keyboard_focus, E), E \== @nil,
+        send(E, instance_of, lc_editor)
+    ->  get(E, caret, C), get(E?device, ident, Id), get(E?device, text, Text),
+        Place = caret(Id, C, Text)
+    ;   Place = none
+    ).
+
+put_caret(P, Place:prolog) :->
+    "In the new boxes, before the same text as in the old ones"::
+    (   Place = caret(Id, C0, Text0),
+        get(P, box, Id, B), get(B, member, body, E),
+        send(E, instance_of, lc_editor)
+    ->  get(B, text, Text),
+        (   sub_string(Text0, C0, _, 0, After), sub_string(Text, C, _, 0, After) -> true
+        ;   string_length(Text, L), C is min(C0, L)
+        ),
+        send(P, keyboard_focus, E),
+        send(E, caret, C)
+    ;   true
+    ).
 
 flush(P) :->
     "Collect text entered without the keyboard, such as a mouse paste"::
@@ -3423,7 +3550,36 @@ commit(F) :->
         send(Texts, mark, Sel)
     ;   true
     ),
-    send(F, take_title).
+    send(F, take_title),
+    send(F, settle_links).
+
+settle_links(F) :->
+    "Draw the arrows for what has been written in the texts, as @{label}{number}"::
+    session_doc(Doc0),
+    findall(Id, session_unsettled(Id), Ids),
+    get(F, texts, Texts),
+    get(Texts, caret_place, Place),
+    session_settle_links,
+    session_doc(Doc),
+    (   Doc == Doc0
+    ->  true
+    ;   send(Texts, put_caret, Place),
+        get(F?canvas, selection, Sel),
+        Doc = doc(_, As, _),
+        (   Sel = edge(A-B, Style), \+ memberchk(arrow(A, B, Style, _), As)
+        ->  send(F, show_only, none)
+        ;   send(Texts, mark, Sel)
+        )
+    ),
+    (   Ids == []
+    ->  true
+    ;   session_link_problems(Problems),
+        member(Id-Msg, Problems), memberchk(Id, Ids)
+    ->  send(F, report, warning, '%s', Msg)
+    ;   links_drawn(Doc0, Doc, What)
+    ->  send(F, report, status, '%s', What)
+    ;   true
+    ).
 
 take_title(F) :->
     "The title being written in the header of a box, if there is one"::
@@ -3546,7 +3702,8 @@ explain_arrows(F) :->
     ->  send(F, report, progress, 'Asking Ollama for its models ...'),
         thread_create(models_in_background(F, arrows), _, [detached(true)])
     ;   session_article(article(Title, _, _, _)),
-        findall(Arrow-Q, ( member(Arrow, Arrows), ai_why_question(Doc, Title, Arrow, Q) ), Questions),
+        doc_without_links(Doc, PlainDoc),
+        findall(Arrow-Q, ( member(Arrow, Arrows), ai_why_question(PlainDoc, Title, Arrow, Q) ), Questions),
         length(Questions, Total),
         flag(lc_ai_job, N, N+1),
         assertz(ai_job(N)),
@@ -3710,13 +3867,14 @@ ask(F, Id:int, Command:name) :->
     ;   session_article(article(Title, _, _, _)),
         (   Command == rewrite
         ->  place_to_rewrite(F, Doc, Id, Place),
-            Place = place(_, Old), About = passage(Old)
+            Place = place(_, Old), without_links(Old, Plain), About = passage(Plain)
         ;   Command == evidence
         ->  Place = none,
             session_bib(Bib), bib_abstracts(Bib, Pairs), About = abstracts(Pairs)
         ;   Place = none, About = none
         ),
-        ai_question(Command, Doc, Title, Id, About, Question),
+        doc_without_links(Doc, PlainDoc),
+        ai_question(Command, PlainDoc, Title, Id, About, Question),
         title(Doc, Id, T),
         ai_command(Command, Text, _),
         string_concat("AI: ", Name, Text),
@@ -4489,6 +4647,7 @@ toggle_style(F) :->
     ;   get(F, arrow_style, Style0),
         other_style(Style0, Style),
         send(F, slot, arrow_style, Style),
+        session_set_link_style(Style),
         send(F, show_selection),
         send(F, report, status, 'New arrows will be %s', Style)
     ).
@@ -4511,10 +4670,7 @@ arrow_written(F, Arrow:prolog, Text:prolog, Why:prolog) :->
     Arrow = a(A, B, Style0),
     session_doc(doc(_, As, _)),
     (   memberchk(arrow(A, B, Style0, Old), As)
-    ->  (   Text \== Old,
-            arrow_labels(Pairs),
-            member(L-Style1, Pairs),
-            string_lower(L, Lower), string_lower(Text, Lower)
+    ->  (   Text \== Old, label_style(Text, Style1)
         ->  Style = Style1
         ;   Style = Style0
         ),
@@ -4541,6 +4697,35 @@ change_arrow(F, Arrow:prolog, Style:name, Label:prolog, Why:prolog) :->
         ;   send(F, report, warning,
                  'The arrow stays %s: there is already a %s one here', Style0, Style)
         )
+    ).
+
+%   What to say after drawing the arrows of the texts
+
+links_drawn(doc(_, As0, _), Doc, What) :-
+    Doc = doc(_, As, _),
+    (   member(arrow(A, B, Style, Label), As), \+ memberchk(arrow(A, B, _, _), As0)
+    ->  Done = "Arrow added"
+    ;   member(arrow(A, B, Style, Label), As), \+ memberchk(arrow(A, B, Style, Label), As0)
+    ->  Done = "Arrow changed"
+    ;   member(arrow(A, B, Style, Label), As0), \+ memberchk(arrow(A, B, _, _), As)
+    ->  Done = "Arrow deleted"
+    ),
+    ( Label == "" -> Says = "" ; format(string(Says), "\"~w\", ", [Label]) ),
+    idea_name(Doc, A, TA), idea_name(Doc, B, TB),
+    format(string(What), "~w: ~w~w, from \"~w\" to \"~w\"", [Done, Says, Style, TA, TB]).
+
+write_links(F) :->
+    "In the texts, all the arrows that are only in the graph"::
+    send(F, commit),
+    session_end_edit,
+    session_doc(Doc0),
+    session_do(write_links, ok),
+    session_doc(Doc),
+    get(F?canvas, selection, Sel),
+    send(F, show_only, Sel),
+    (   Doc == Doc0
+    ->  send(F, report, status, 'There are no other arrows to write in the texts')
+    ;   send(F, report, status, 'Arrows written at the end of the texts they go to')
     ).
 
 target_label(label(L), L).

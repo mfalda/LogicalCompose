@@ -29,6 +29,7 @@
 :- use_module(lc_config).
 :- use_module(lc_latex).
 :- use_module(lc_variables).
+:- use_module(lc_links).
 
 :- dynamic
     found/3,                        % pdf or view, Doc, Problems
@@ -69,7 +70,8 @@ in_run(Run, Doc, P) :-
     ).
 
 contents(Doc, Id, c(Kind, Title, Text)) :-
-    doc_node(Doc, Id, node(_, Kind, Title, Text, _, _)).
+    doc_node(Doc, Id, node(_, Kind, Title, Text0, _, _)),
+    without_links(Text0, Text).             % their numbers may change
 
 %   LaTeX repeats what is already known, with fewer details
 
@@ -110,6 +112,9 @@ live(Doc, problem(warning, A, Msg)) :-      % the author's reason, or none, clea
     arrow_why(Doc, A-B, _, why(Text, doubt)),
     doc_node(Doc, B, node(_, _, Title, _, _, _)),
     format(string(Msg), "Arrow to \"~w\". AI: ~w", [Title, Text]).
+live(_, problem(warning, Id, Msg)) :-
+    session_link_problems(Problems),
+    member(Id-Msg, Problems).
 live(Doc, problem(warning, Id, Msg)) :-
     session_variables(Variables),
     Variables \== [],
