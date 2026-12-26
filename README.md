@@ -5,7 +5,7 @@ before the prose. You arrange the ideas in a graph and say which one must come
 before which; the program keeps the linear text in step, and never lets it break
 that order.
 
-![The window: the graph of the ideas on the left, their texts on the right](screenshot.png)
+![The window: the graph on the left, with the ideas linked to number 11 highlighted by a double click; the texts on the right, with the codes of two arrows](screenshot.png)
 
 This is `example-article.lcp`: its abstract has three parts, and the sign "x=" is
 on the ideas whose text uses variables, such as `\program{}`.
@@ -70,6 +70,33 @@ try the AI. Do not cite them.
 From a command line:
 
     swipl-win -Depilog=false start.pl example-article.lcp
+
+## Variables
+
+A variable is a name for something that must be the same everywhere: a number, the
+name of a program, a notation. To define one, open Edit > Variables... (F10) and
+fill in three fields:
+
+| Field | A number | Your own notation |
+|---|---|---|
+| Name | `patients` | `vect` |
+| Arguments | 0 | 1 |
+| Stands for | `120` | `\mathbf{#1}` |
+| In a text | `We enrolled \patients{} people.` | `$\vect{x}$` |
+| In the PDF | We enrolled 120 people. | **x** |
+
+- The name has letters only. The list that opens after `\` suggests it.
+- Write `{}` after a name without arguments, or LaTeX drops the blank that
+  follows; a warning says so. Inside a formula it is not needed.
+- A definition can use other variables, also in a calculation:
+  `\inteval{\women+\men}`.
+- To change a value, change the definition: the texts stay as they are. A new name
+  is also changed in the texts; if you delete a variable, its value takes its place.
+- A sign "x=" marks the nodes whose text uses variables. Keep the pointer on it to
+  read the values, or click it to open the window.
+
+In LaTeX each variable is a `\newcommand` of the article. `example-article.lcp` has
+six of them.
 
 ## Main shortcuts
 
