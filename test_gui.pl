@@ -12,6 +12,7 @@
 :- use_module(lc_model).
 :- use_module(lc_session).
 :- use_module(lc_problems).
+:- use_module(lc_refs).
 :- use_module(logicalcompose).
 
 :- initialization(check, main).
@@ -66,7 +67,7 @@ serve(Seconds) :-
     get_time(T), T >= End, !.
 
 mouse(F, Type, X, Y, Button) :-
-    ( Button = right -> N = 3, State = 4 ; N = 1, State = 1 ),
+    memberchk(Button-N-State, [left-1-1, middle-2-2, right-3-4]),
     ( Type == mouse_motion -> St = State ; St = 0 ),
     ignore(send(F, sdl_test_event, Type,
                 sheet(attribute(x, X), attribute(y, Y), attribute(button, N),
@@ -345,6 +346,29 @@ gui_test(zoom_keys, _) :-                 % US: Shift and "="; Italian: "+" alon
                                'Ctrl+-'-0'- -0, 'Ctrl+S'-19-0, 'Ctrl+Shift+S'-19-2, 'Ctrl+0'-0'0-0]),
            once(lc_commands:key(K, Id, 1, Shift))),
     \+ lc_commands:key('Ctrl+S', 19, 1, 2), \+ lc_commands:key('Ctrl++', 0'+, 0, 0).
+
+%   Middle click: 3 has arrows with some ideas; the others fade
+
+gui_test(linked_ideas, F) :-
+    get(F, canvas, P), session_doc(D), D = doc(_, As, _), doc_refs(D, Refs, _),
+    findall(I, ( member(arrow(A, B, _, _), As), ends(A, B, 3, I)
+               ; member(ref(A, B, _), Refs), ends(A, B, 3, I) ), Is0), sort(Is0, Is),
+    order(O), subtract(O, [3|Is], Far0), sort(Far0, Far), Is \== [], Far \== [],
+    faded(P, []),                         % null control
+    at_node(F, 3, At), click(F, At, middle), get(P, selection, node(3)), faded(P, Far),
+    Is = [Near|_], send(F, select, node(Near)), faded(P, Far1), Far1 \== Far,   % it follows
+    at_node(F, 3, At2), click(F, At2, middle), faded(P, Far),
+    click(F, At2, middle), faded(P, []), get(P, selection, node(3)),
+    send(F, toggle_links), faded(P, Far), send(F, select_none), faded(P, []),
+    send(F, toggle_links), faded(P, []), send(F, select, node(3)), faded(P, []).
+
+ends(X, I, X, I).
+ends(I, X, X, I).
+
+click(F, X-Y, Button) :- drag(F, X-Y, X-Y, Button, 0.05).
+
+faded(P, Ids) :-
+    order(O), findall(I, ( member(I, O), get(P, node, I, N), get(N, faded, @on) ), Is), sort(Is, Ids).
 
 %   What the AI writes, without asking it
 

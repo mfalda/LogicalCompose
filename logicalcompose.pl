@@ -74,6 +74,10 @@ open_window(F) :-
               new(click_gesture(left, '', double,
                                 message(@receiver?frame, go_to_box,
                                         @receiver?ident)))).
+:- pce_global(@lc_node_middle_click,
+              new(click_gesture(middle, '', single,
+                                message(@receiver?frame, links_of,
+                                        @receiver?ident)))).
 :- pce_global(@lc_ref_link, new(link(reference, reference, line(0,0,0,0,second)))).
 :- pce_global(@lc_ref_click,
               new(click_gesture(left, '', single,
@@ -161,6 +165,7 @@ panel_size(W0, H0, size(W, H)) :-
 
 variable(ident, int, get, "Identifier in the document").
 variable(kind,  name, get, "Kind of the idea").
+variable(faded, bool := @off, get, "Not linked to the selected idea").
 
 handle(w/2, 0,   link, top).
 handle(w/2, h,   link, bottom).
@@ -224,7 +229,9 @@ title(N, Title:string) :->
 proposal(N, Grey:bool) :->
     "Written by the AI, and not accepted yet"::
     get(N, member, frame, B),
-    (   Grey == @on
+    (   get(N, faded, @on)
+    ->  Colour = '#fafafa'
+    ;   Grey == @on
     ->  config(colours, proposal, Colour)
     ;   get(N, kind, Kind),
         node_colour(Kind, Colour)
@@ -247,8 +254,27 @@ selected(N, Val:bool) :->
     ;   send(B, pen, 1), send(B, colour, black)
     ).
 
+linked(N) :->
+    "One arrow away from the selected idea"::
+    get(N, member, frame, B),
+    config(colours, linked, Colour),
+    send(B, pen, 3),
+    send(B, colour, Colour).
+
+fade(N) :->
+    "Hardly visible: the ideas linked to the selected one stand out"::
+    send(N, slot, faded, @on),
+    get(N, member, frame, B),
+    send(B, colour, '#d0d0d0'),
+    send(B, shadow, 0),
+    send(N, proposal, @off),
+    get(N, member, title, T), send(T, colour, '#b8b8b8'),
+    get(N, member, rank, R),  send(R, colour, '#b8b8b8').
+
 event(N, Ev:event) :->
     (   send(@lc_node_double_click, event, Ev)
+    ->  true
+    ;   send(@lc_node_middle_click, event, Ev)
     ->  true
     ;   send(@lc_move, event, Ev)
     ->  true
@@ -382,6 +408,7 @@ style_link(dotted, @lc_relation, dotted).
 :- pce_begin_class(lc_arrow, connection, "Solid: precedence; dotted: other relation").
 
 variable(style, {solid,dotted}, get, "Style in the document").
+variable(label_text, text*, get, "Its label, if it has one").
 
 initialise(C, From:lc_node, To:lc_node, Style:{solid,dotted}) :->
     style_link(Style, Link, Texture),
@@ -395,6 +422,7 @@ show_label(C, Label:string, Why:[string]) :->
     "A text that stays at the middle of the arrow"::
     get(C, device, P),
     new(T, lc_arrow_label(C, Label)),
+    send(C, slot, label_text, T),
     ( Why == @default -> true ; send(T, help_message, tag, Why) ),
     send(T, background, C?window?background),
     send(P, display, T),
@@ -403,6 +431,12 @@ show_label(C, Label:string, Why:[string]) :->
 highlight(C, Colour:name) :->
     send(C, colour, Colour),
     send(C, pen, 3).
+
+linked(C) :->
+    show_linked(C).
+
+fade(C) :->
+    fade_arrow(C).
 
 event(C, Ev:event) :->
     (   send(@lc_arrow_click, event, Ev)
@@ -417,6 +451,8 @@ event(C, Ev:event) :->
 
 :- pce_begin_class(lc_ref_arrow, connection, "A reference in the text: see lc_refs").
 
+variable(label_text, text*, get, "Its label").
+
 initialise(C, From:lc_node, To:lc_node) :->
     send_super(C, initialise, From, To, @lc_ref_link),
     send(C, texture, dotted),
@@ -426,6 +462,7 @@ initialise(C, From:lc_node, To:lc_node) :->
 show_label(C) :->
     get(C, device, G),
     new(T, text(ref)),
+    send(C, slot, label_text, T),
     send(T, name, ref_label),
     send(T, colour, '#8a8a8a'),
     send(T, background, C?window?background),
@@ -438,7 +475,28 @@ event(C, Ev:event) :->
     ;   send_super(C, event, Ev)
     ).
 
+linked(C) :->
+    show_linked(C).
+
+fade(C) :->
+    fade_arrow(C).
+
 :- pce_end_class(lc_ref_arrow).
+
+%   An arrow with the selected idea at one end, or without
+
+show_linked(C) :-
+    config(colours, linked, Colour),
+    send(C, colour, Colour),
+    send(C, pen, 3),
+    send(C, expose).
+
+fade_arrow(C) :-
+    send(C, colour, '#dcdcdc'),
+    (   get(C, label_text, T), T \== @nil
+    ->  send(T, colour, '#c8c8c8')
+    ;   true
+    ).
 
 
 :- pce_begin_class(lc_arrow_label, text, "Label of an arrow; a click acts on the arrow").
@@ -1250,6 +1308,7 @@ variable(graph,     figure,   get, "Holds the nodes and the arrows").
 variable(show_refs, bool := @on, get, "Show the arrows found by lc_refs").
 variable(refs,      prolog,   get, "The ones shown, see lc_refs").
 variable(tints,     prolog,   get, "The borders shown, see tints/1").
+variable(show_links, bool := @off, get, "Highlight what is linked to the selection").
 
 initialise(P) :->
     panel_size(620, 560, Size),
@@ -1343,7 +1402,12 @@ retitle(P, Doc:prolog, Id:int) :->
     get(P, node, Id, N),
     send(N, title, T),
     send(P, show_tints),
-    send(P, draw_refs, Doc).
+    get(P, refs, Refs),
+    send(P, draw_refs, Doc),
+    (   get(P, show_links, @on), \+ get(P, refs, Refs)
+    ->  send(P, draw, Doc)                  % other ideas are linked now
+    ;   true
+    ).
 
 show_tints(P) :->
     "Border of the nodes that need attention"::
@@ -1429,7 +1493,7 @@ toggle_refs(P) :->
     get(P?show_refs, negate, Show),
     send(P, slot, show_refs, Show),
     session_doc(Doc),
-    send(P, draw_refs, Doc).
+    (   get(P, show_links, @on) -> send(P, draw, Doc) ; send(P, draw_refs, Doc) ).
 
 node(P, Id:int, N:lc_node) :<-
     get(P?graph?graphicals, find,
@@ -1512,6 +1576,7 @@ fit(P) :->
 
 select(P, Sel:prolog) :->
     send(P, slot, selection, Sel),
+    ( Sel = node(_) -> true ; send(P, slot, show_links, @off) ),
     session_doc(Doc),
     send(P, draw, Doc).
 
@@ -1540,11 +1605,36 @@ centre(P, Ids:prolog) :->
 mark_selection(P) :->
     get(P, selection, Sel),
     (   Sel = node(Id), get(P, node, Id, N)
-    ->  send(N, selected, @on)
+    ->  ( get(P, show_links, @on) -> send(P, mark_links, Id) ; true ),
+        send(N, selected, @on)
     ;   Sel = edge(A-B, Style), get(P, arrow, A, B, Style, C)
     ->  send(C, highlight, '#1f5fa8')
     ;   true
     ).
+
+show_links(P, Show:bool) :->
+    send(P, slot, show_links, Show),
+    session_doc(Doc),
+    send(P, draw, Doc).
+
+%   Arrows of all kinds, in both directions. They have just been drawn: what is
+%   linked comes to the front, the rest fades.
+
+mark_links(P, Id:int) :->
+    links(P, Id, Linked, Others, Before, After),
+    append(Before, After, Ids),
+    get(P?graph?graphicals, find_all, message(@arg1, instance_of, lc_node), Ns),
+    chain_list(Ns, Nodes),
+    forall(member(C, Others), send(C, fade)),
+    forall(member(C, Linked), send(C, linked)),
+    forall(( member(N, Nodes), get(N, ident, I), I \== Id ),
+           (   memberchk(I, Ids)
+           ->  send(N, linked), send(N, expose)
+           ;   send(N, fade)
+           )),
+    get(P, node, Id, Node),
+    send(Node, expose),
+    forall(( member(C, Linked), get(C, label_text, T), T \== @nil ), send(T, expose)).
 
 warn_path(P, Ids:prolog) :->
     "Mark the arrows along a path in red"::
@@ -1554,6 +1644,20 @@ warn_path(P, Ids:prolog) :->
            ( get(P, arrow, A, B, solid, C), send(C, highlight, red) )).
 
 :- pce_end_class(lc_canvas).
+
+%   The arrows of an idea and the other ones; Before and After are the ideas at
+%   the other ends of those that come to it and of those that leave it
+
+links(P, Id, Linked, Others, Before, After) :-
+    get(P?graph?graphicals, find_all,
+        or(message(@arg1, instance_of, lc_arrow),
+           message(@arg1, instance_of, lc_ref_arrow)), Cs),
+    chain_list(Cs, Arrows),
+    findall(e(A, B, C), ( member(C, Arrows), get(C?from, ident, A), get(C?to, ident, B) ), Es),
+    findall(C, ( member(e(A, B, C), Es), ( A == Id -> true ; B == Id ) ), Linked),
+    findall(C, ( member(e(A, B, C), Es), A \== Id, B \== Id ), Others),
+    findall(A, member(e(A, Id, _), Es), Before0), sort(Before0, Before),
+    findall(B, member(e(Id, B, _), Es), After0),  sort(After0, After).
 
 %   New position of a window of the given size, so that From-To is near its
 %   middle; the present one if From-To is already inside
@@ -3670,6 +3774,33 @@ go_to_box(F, Id:int) :->
         get(B, member, body, E),
         send(Texts, keyboard_focus, E)
     ;   true
+    ).
+
+links_of(F, Id:int) :->
+    "Middle click on a node: what is linked to it; again on the same one: no more"::
+    get(F, canvas, P),
+    (   get(P, selection, node(Id))
+    ->  true
+    ;   send(F, select, node(Id)),
+        send(P, slot, show_links, @off)
+    ),
+    send(F, toggle_links).
+
+toggle_links(F) :->
+    "Until no idea is selected; meanwhile it follows the selected one"::
+    get(F, canvas, P),
+    (   get(P, selection, node(Id))
+    ->  get(P?show_links, negate, Show),
+        send(P, show_links, Show),
+        (   Show == @on
+        ->  links(P, Id, _, _, Before, After),
+            length(Before, NB), length(After, NA),
+            session_doc(Doc), title(Doc, Id, T),
+            send(F, report, status,
+                 'Linked to "%s": %d with an arrow to it, %d from it. Click an empty area to end', T, NB, NA)
+        ;   send(F, report, status, '')
+        )
+    ;   send(F, report, status, 'Select an idea first')
     ).
 
 select_none(F) :->
