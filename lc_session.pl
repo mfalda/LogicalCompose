@@ -354,11 +354,11 @@ act(propose_all(Items), D, all(New, Ids)) :-
 act(rewrite(Id, S, L, New), D0, rewritten(D, [rewritten(Id, S, New, Old)|Rs])) :-
     node_text(D0, Id, Text0),
     sub_string(Text0, S, L, _, Old),
-    replaced(Text0, S, L, New, Text),
-    set_text(Id-Text, D0, D),
     rewritten_now(Rs0),
-    follow(D0, D, Rs0, Rs),
-    same_length(Rs0, Rs).
+    string_length(New, LNew),
+    maplist(shift_passage(Id, S, L, LNew), Rs0, Rs),
+    replaced(Text0, S, L, New, Text),
+    set_text(Id-Text, D0, D).
 act(put_back(Id), D0, rewritten(D, Rs)) :-
     rewritten_now(Rs0),
     passages(Rs0, Id, Passages),
@@ -391,6 +391,16 @@ act(replace(Changes), D0, ok(D))    :- foldl(replace_node, Changes, D0, D).
 act(arrange(Ps), D, ok(New))        :- arrange(D, Ps, New).
 
 passage_of(Id, rewritten(Id, _, _, _)).
+
+shift_passage(Id, S, L, LNew, rewritten(Id, S0, PNew, POld), rewritten(Id, S1, PNew, POld)) :-
+    !,
+    string_length(PNew, L0),
+    ( S + L =< S0, (L > 0 ; LNew > 0)
+    -> S1 is S0 - L + LNew
+    ; (L0 > 0 -> S >= S0 + L0 ; S > S0),
+        S1 = S0
+    ).
+shift_passage(_, _, _, _, R, R).
 
 add_item(item(K, T, S, Pos), Id, D0, D) :-
     act(add(K, T, S, Pos), D0, ok(D, Id)).

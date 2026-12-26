@@ -751,8 +751,14 @@ test(accepted_stays_accepted) :-            % also in the steps of Undo
     session_accept(1), session_undo, assertion(\+ session_passages(1, _)),
     session_redo, session_redo, assertion(\+ session_passages(1, _)),
     text_and_article(S, A), assertion(S-A == "Uno."-"Uno.").
-test(no_rewrite_of_a_rewrite, fail) :-
-    one_text("One. Two."), session_do(rewrite(1, 0, 4, "Uno."), ok), session_do(rewrite(1, 1, 5, "x"), _).
+test(no_rewrite_of_a_rewrite) :-
+    one_text("One. Two."), session_do(rewrite(1, 0, 4, "Uno."), ok),
+    assertion(\+ session_do(rewrite(1, 1, 5, "x"), _)),
+    assertion(\+ session_do(rewrite(1, 2, 0, "x"), _)),
+    one_text("One. Two."), session_do(rewrite(1, 5, 4, "Uno lungo."), ok),
+    assertion(\+ session_do(rewrite(1, 0, 8, "Zero! Uno"), _)),
+    session_do(rewrite(1, 0, 4, "Uno."), ok),
+    text_and_article(S, A), assertion(S-A == "Uno. Uno lungo."-"One. Two.").
 test(version_7) :-                          % rewritten/3, without the place
     tmp_file_stream(File, O, [encoding(utf8), extension(lcp)]),
     format(O, 'node(1,text,"A").~ntext(1,"a Uno.").~nrewritten(1,"Uno.","One.").~nrewritten(1,"gone","x").~n', []), close(O),
