@@ -16,6 +16,7 @@
 :- use_module(library(zip)).
 :- use_module(lc_session).
 :- use_module(lc_latex).
+:- use_module(lc_refs).
 
 %   LaTeX commands with a file, and the extensions they add if it has none
 
@@ -159,33 +160,12 @@ text_files(Text, Home, Parts, F0, F) :-
 %   Before ends with the "{" of the first command that has a file
 
 next_file(Text, Before, Command, Path, After) :-
-    findall(B-C, ( file_command(C, _), command_at(Text, C, B) ), Places0),
-    keysort(Places0, [B0-Command|_]),
-    string_length(Command, L),
-    B1 is B0+L,
-    sub_string(Text, B1, _, 0, Rest),
-    (   sub_string(Rest, O, 1, _, "{"),
-        sub_string(Rest, C1, 1, A, "}"), C1 > O
-    ->  true
-    ),
-    E is B1+O+1,
-    sub_string(Text, 0, E, _, Before),
-    From is O+1, N is C1-From,
-    sub_string(Rest, From, N, _, Path),
-    A1 is A+1,
-    sub_string(Rest, _, A1, 0, After).
-
-%   The first \input that is not the start of another command
-
-command_at(Text, Command, B) :-
-    sub_string(Text, B, _, A, Command),
-    (   A =:= 0
-    ->  true
-    ;   sub_string(Text, _, A, 0, Rest),
-        sub_string(Rest, 0, 1, _, Next),
-        \+ char_type(Next, alpha)
-    ),
-    !.
+    mask_comments(Text, Code),
+    findall(S-file(C, L), ( file_command(C, _), once(command_file(Code, C, S, L)) ), Places0),
+    keysort(Places0, [Start-file(Command, Length)|_]),
+    sub_string(Text, 0, Start, _, Before),
+    sub_string(Text, Start, Length, A, Path),
+    sub_string(Text, _, A, 0, After).
 
 include_file(Home, Command, Path, NewPath, F0, F) :-
     normalize_space(atom(File0), Path),

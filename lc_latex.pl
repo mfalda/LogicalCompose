@@ -131,7 +131,10 @@ equation_tex(Text, Label, S) :-
     ;   Maths = Maths0
     ),
     (   Label == "" -> L = "" ; format(string(L), "\\label{~w}", [Label]) ),
-    format(string(S), "\\begin{equation}~w~n~w~n\\end{equation}", [L, Maths]).
+    (   Lines == []                         % just inserted: only its number
+    ->  format(string(S), "\\begin{equation}~w~n\\end{equation}", [L])
+    ;   format(string(S), "\\begin{equation}~w~n~w~n\\end{equation}", [L, Maths])
+    ).
 
 blank(Line) :-
     split_string(Line, "", " \t", [""]).
@@ -382,7 +385,7 @@ run_program(Name, Args, Dir, Env, Status, Log) :-
     setup_call_cleanup(
         process_create(Exe, Args,
                        [ cwd(Dir), stdin(null), stdout(pipe(Out)),
-                         stderr(null), process(Pid), window(false),
+                         stderr(pipe(Out)), process(Pid), window(false),
                          % log lines not broken at 79 characters
                          environment([max_print_line=1000|Env]) ]),
         ( set_stream(Out, encoding(octet)),
@@ -415,7 +418,9 @@ log_error(Log, File, Id, Msg) :-
         ->  true
         ;   bibtex_error(Log, _, Problem)
         ->  string_concat("error in the .bib file: ", Problem, Msg)
-        ;   Msg = "latexmk failed; no message recognised"
+        ;   last_words(Log, Words)          % for example, there is no Perl
+        ->  string_concat("latexmk failed. It said: ", Words, Msg)
+        ;   Msg = "latexmk failed, without a message"
         ),
         Id = 0
     ).
@@ -436,6 +441,21 @@ error_line(L, Where, N, Msg) :-
     number_string(N, NS),
     atomic_list_concat([M0|Ms], ':', Msg0),
     split_string(Msg0, "", " ", [Msg]).
+
+%!  last_words(+Log, -Words) is semidet.
+%   For a failure that is not recognised: the reason given by MiKTeX, or the
+%   last two lines with a text
+
+last_words(Log, Words) :-
+    split_string(Log, "\n", " \t\r", Lines0),
+    exclude(==(""), Lines0, Lines),
+    Lines \== [],
+    (   append(_, [Sorry, Words|_], Lines),
+        sub_string(Sorry, _, _, 0, "for the following reason:")
+    ->  true
+    ;   ( append(_, [L1,L2], Lines) -> Last = [L1,L2] ; Last = Lines ),
+        atomics_to_string(Last, ' ', Words)
+    ).
 
 line_node(File, N, Id) :-
     tex_nodes(File, Nodes),

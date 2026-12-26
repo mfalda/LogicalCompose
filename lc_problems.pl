@@ -75,13 +75,16 @@ contents(Doc, Id, c(Kind, Title, Text)) :-
 known(_, problem(warning, _, Msg)) :-
     sub_string(Msg, _, _, _, "There were "), !.
 known(Live, problem(warning, _, Msg)) :-
-    member(What, ["Reference `", "Citation `", "Label `"]),
+    member(What-Known, [ "Reference `"-"Refers to ~w, but ",
+                         "Citation `"-"~w is ",
+                         "Label `"-"The label ~w is " ]),
     sub_string(Msg, _, _, After, What),
     !,
     sub_string(Msg, _, After, 0, Rest),
     split_string(Rest, "'", "", [Name|_]),
+    format(string(Start), Known, [Name]),
     member(problem(_, _, M), Live),
-    sub_string(M, _, _, _, Name),
+    string_concat(Start, _, M),
     !.
 
 
@@ -185,9 +188,9 @@ event(bibliography).
 
 log_problems(Tex, Log, BibLog, Problems) :-
     split_string(Log, "\n", "\r", Lines0),
-    join_broken(Lines0, Lines),
-    tex_nodes(Tex, Nodes),
     file_base_name(Tex, Name),
+    join_broken(Lines0, Name, Lines),
+    tex_nodes(Tex, Nodes),
     phrase(log(Lines, preamble), Found),
     findall(P,
             ( member(F, Found), located(F, Name, Nodes, P)
@@ -215,15 +218,31 @@ first_run(problem(warning, _, M)) :-
 %   LaTeX breaks its lines after 79 characters. MiKTeX (24.1) does so even if
 %   max_print_line, set by run_program, asks for longer ones.
 
-join_broken([L1,L2|Ls], Joined) :-
+%   A line may also have that length by itself: a message never goes on in it.
+
+join_broken([L1,L2|Ls], Name, Joined) :-
     string_length(L1, Len),
     Len > 0, Len mod 79 =:= 0,
     L2 \== "",
+    \+ new_message(L1, L2, Name),
     !,
     string_concat(L1, L2, L),
-    join_broken([L|Ls], Joined).
-join_broken([L|Ls], [L|Js]) :- join_broken(Ls, Js).
-join_broken([], []).
+    join_broken([L|Ls], Name, Joined).
+join_broken([L|Ls], Name, [L|Js]) :- join_broken(Ls, Name, Js).
+join_broken([], _, []).
+
+new_message(_, L, _) :-
+    member(Start, ["! ", "LaTeX Warning: ", "Overfull \\", "Underfull \\"]),
+    string_concat(Start, _, L),
+    !.
+new_message(L1, L, Name) :-                 % not the second half of a path
+    error_line(L, File, _, _),
+    (   atom_string(Name, File)
+    ->  \+ ( sub_string(L1, _, 1, 0, Last), memberchk(Last, ["/", "\\"]) )
+    ;   sub_atom(File, 0, _, _, './')
+    ;   is_absolute_file_name(File)
+    ),
+    !.
 
 is_fatal(problem(error, _, M)) :- fatal(M).
 

@@ -190,7 +190,13 @@ test(there_and_back, [ condition(absolute_file_name(path(synctex), _,
              X1 is X+W/20, Y1 is Y+H/2,
              pdf_line(Dir, D, P, X1, Y1, Found),
              assertion(Found == line(Id, K)) )),
-    assertion(\+ pdf_place(Dir, 99, "", 0, _)).       % null control
+    assertion(\+ pdf_place(Dir, 99, "", 0, _)),       % null control
+    pdf_place(Dir, B, "First line.\n\nThird $x$.", 3, Third),
+    New = "New.\n\nNew.\n\nFirst line.\n\nThird $x$.",       % lines added since
+    pdf_place(Dir, B, New, 7, Place), assertion(Place == Third),
+    session_edit(B, text, "T", New), session_doc(D1),
+    Third = place(P3, X3, Y3, W3, H3), X4 is X3+W3/20, Y4 is Y3+H3/2,
+    pdf_line(Dir, D1, P3, X4, Y4, Found3), assertion(Found3 == line(B, 7)).
 
 :- end_tests(synctex).
 
@@ -247,6 +253,11 @@ test(moved_files, [ setup(( tmp_file(lc, Dir0), atom_concat(Dir0, ' è', Dir), m
     assertion(T1 == "\\includegraphics[width=1cm]{files/same-2.png} \\cite{k} \\includegraphics{img/in}"),
     assertion(T2 == "\\includegraphics{files/same.png}\\inputx{y}\\input{gone}").
 
+test(next_file, all(C-P == ["\\includegraphics"-"a.png", "\\input"-"b"])) :-
+    member(T, ["%\\includegraphics{old.png}\n\\includegraphics[trim={0 0 1 0},clip]{a.png}",
+               "% see \\includegraphics\n\\emph{word} \\includegraphicsx{y} \\input{b}"]),
+    lc_package:next_file(T, Before, C, P, After),
+    atomics_to_string([Before, P, After], T1), assertion(T1 == T).
 test(rewritten_passages, [ setup(( tmp_file(lc, Dir), make_directory(Dir) )),
                            cleanup(delete_directory_and_contents(Dir)),
                            forall(member(B-L, [2-_, 5-9])) ]) :-  % all the path, or a part of it
@@ -284,6 +295,11 @@ test(new_image, T == text("\\includegraphics[width=0.8\\linewidth]{img/a b.png}"
 test(other_image, T == text("\\centering\\includegraphics[width=3cm]{b.pdf} {x}")) :-
     absolute_file_name('x/p.lcp', P), absolute_file_name('x/b.pdf', F),
     image_text(F, P, "\\centering\\includegraphics[width=3cm]{a.png} {x}", T).
+test(image_with_options, all(T == ["%\\includegraphics{no}\n\\includegraphics*[trim={0 0 1 0},clip] {b.pdf}",
+                                   "\\includegraphics[width=0.8\\linewidth]{b.pdf}"])) :-
+    member(T0, ["%\\includegraphics{no}\n\\includegraphics*[trim={0 0 1 0},clip] {a.png}", "\r\n"]),
+    absolute_file_name('x/p.lcp', P), absolute_file_name('x/b.pdf', F),
+    image_text(F, P, T0, text(T)).
 test(not_an_image_text, fail) :- image_text('/x/b.pdf', none, "\\begin{tikzpicture}", _).
 test(outside_folder, F == Q) :-
     absolute_file_name('x/p.lcp', P), absolute_file_name('y/b.pdf', F),
@@ -449,6 +465,8 @@ equation("$$x$$", "$$x$$", "equation}").
 equation("\\[x\\]", "\\[x\\]", "equation}").
 equation("\\begin{align*} x &= 1 \\\\ y &= 2 \\end{align*}", "align*", "equation}").
 
+equation("",        "\\begin{equation}\\label{eq:e}\n\\end{equation}", "\n\n").   % just inserted
+equation(" \r\n\n", "\\begin{equation}\\label{eq:e}\n\\end{equation}", "\n\n").
 equation_doc(Text, D) :-
     empty_doc(D0), add_node(D0, text, "T", 0-0, D1, 1), add_node(D1, equation, "E", 0-90, D2, 2),
     update_node(D2, 1, text, "T", "Before", D3), update_node(D3, 2, equation, "E", Text, D4),
@@ -489,6 +507,63 @@ test(keywords) :-                          % each class has its own command and 
     front_tex(A, "\\documentclass{article}\n\\usepackage[english,italian]{babel}", "", S2),
     assertion(once(sub_string(S2, _, _, _, "{Parole chiave}"))),
     front_tex(A, "\\documentclass{llncs}\\keywords{x}", "Text.\n", S3), assertion(\+ sub_string(S3, _, _, _, "graphs")).
+
+test(springer, [forall(member(As-S, [
+        [author("A","",""), author("B","","")]            -"\\author{A \\and B}\n\\institute{}",
+        [author("A","U","a@x"), author("B","U","")]       -"\\author{A \\and B}\n\\institute{U\\\\ \\email{a@x}}",
+        [author("A","","a@x")]                            -"\\author{A}\n\\institute{\\email{a@x}}",
+        [author("A","U",""), author("B","","")]           -"\\author{A\\inst{1} \\and B}\n\\institute{U}",
+        [author("A","","a@x"), author("B","U","")]        -"\\author{A\\inst{1} \\and B\\inst{2}}\n\\institute{\\email{a@x}\n\\and U}",
+        [author("A","U",""), author("B","V","b@x")]       -"\\author{A\\inst{1} \\and B\\inst{2}}\n\\institute{U\n\\and V\\\\ \\email{b@x}}" ]))]) :-
+    lc_article:authors_tex("llncs", As, T), assertion(once(sub_string(T, 0, _, _, S))).
+test(springer_compiles, [condition(( catch(process_create(path(kpsewhich), ['llncs.cls'], [stdout(null), stderr(null), process(P)]), _, fail),
+                                     process_wait(P, exit(0)) ))]) :- in_dir(springer_pdf).
+springer_pdf(_, F) :-
+    linked(D),
+    export_tex(D, none, article("T", [author("A","","a_b@x.y"), author("B","U",""), author("C","","")], "Springer LNCS", []), F),
+    compile_tex(F, R), assertion(R = ok(_)).
+
+test(turtle_ref, P == 'x:ref_') :-          % ref is for \ref in the text
+    lc_turtle:arrow_triple(arrow(1, 2, dotted, "ref"), 'x:', rdf('x:n1', P, 'x:n2')), !.
+
+test(stderr_is_read) :-                     % what a program says there
+    lc_latex:run_program(bibtex, ['--no-such-option'], '.', Status, Log),
+    assertion(Status \== exit(0)), assertion(Log \== "").
+test(last_words, M == "latexmk failed. It said: No script engine. perl.exe") :-
+    lc_latex:log_error("latexmk: x\r\nNo script engine.\r\n\r\n  perl.exe\r\n", 'a.tex', 0, M).
+test(no_perl, M == "latexmk failed. It said: MiKTeX could not find the script engine 'perl' which is required to execute 'latexmk'.") :-
+    lc_latex:log_error("\r\nSorry, but latexmk did not succeed for the following reason:\r\n\r\n  \c
+        MiKTeX could not find the script engine 'perl' which is required to execute 'latexmk'.\r\n\r\nRemedy:\r\n\r\n  \c
+        Make sure 'perl' is installed on your system.\r\n", 'a.tex', 0, M).
+
+%   A log is broken after 79 characters, but a line may also have just as many
+
+log_doc(Log, Ps) :- in_dir(log_problems_in(Log, Ps)).
+log_problems_in(Parts, Ps, _, F) :-
+    linked(D0), update_node(D0, 2, text, "B", "Text.", D), export_tex(D, F),
+    tex_nodes(F, Nodes), memberchk(Line-2, Nodes),
+    findall(S, ( member(P, ["\\openout1 = `x'."|Parts]), ( P = at(Fmt) -> format(string(S), Fmt, [Line]) ; S = P ) ), Ss),
+    atomic_list_concat(Ss, '\n', Log),
+    log_problems(F, Log, "", Ps).
+line_79(End, S) :-
+    string_length(End, L), N is 79-L, length(Cs, N), maplist(=(0'a), Cs),
+    format(string(S), "~s~s", [Cs, End]).
+
+test(full_line_before_error) :-
+    line_79("", A), log_doc([A, at("paper.tex:~d: Undefined control sequence.")], Ps),
+    assertion(Ps == [problem(error, 2, "Undefined control sequence.")]),
+    log_doc([A, at("C:/b/paper.tex:~d: Undefined control sequence.")], Qs), assertion(Qs == Ps).
+test(broken_line) :-                        % null control: these are one line
+    line_79("C:/", A), log_doc([A, at("paper.tex:~d: Undefined control sequence.")], Ps),
+    assertion(Ps == [problem(error, 2, "Undefined control sequence.")]),
+    line_79("C:/pa", B), log_doc([B, at("per.tex:~d: Undefined control sequence.")], Qs), assertion(Qs == Ps).
+test(known_problem) :-                      % the whole name, not a part of it
+    Live = [problem(warning, 1, "Refers to fig:a, but nothing has that label"),
+            problem(warning, 1, "kahn is not in the .bib file")],
+    forall(member(M, ["Reference `fig:a' on page 1 undefined", "Citation `kahn' on page 1 undefined"]),
+           assertion(lc_problems:known(Live, problem(warning, 0, M)))),
+    forall(member(M, ["Reference `a' on page 1 undefined", "Citation `k' on page 1 undefined", "Label `fig:a' multiply defined"]),
+           assertion(\+ lc_problems:known(Live, problem(warning, 0, M)))).
 
 :- end_tests(latex).
 
@@ -553,6 +628,11 @@ read_ok(_, Bib) :-
            ( search_words(Q, Ws), include(ref_matches(Ws), Refs, Rs),
              maplist(key, Rs, Found), assertion(Found == E) )).
 
+test(bibtex_failed, error(format(_, _))) :-  % there is nothing to read: not an empty list
+    in_bib_dir('refs.bib', "", no_aux).
+no_aux(Dir, _) :-
+    absolute_file_name(path(bibtex), Exe, [access(execute), extensions(['', exe])]),
+    lc_bib:run_bibtex(Exe, Dir, _, _).
 test(wrong_entry) :-        % the others are read entirely
     in_bib_dir('bad.bib', "@misc{a, title={A}}\n@misc{b title={B}}\n@misc{c, title={C}}\n", wrong).
 wrong(_, Bib) :-

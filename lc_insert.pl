@@ -13,6 +13,7 @@
 :- use_module(library(clpfd), [transpose/2]).
 :- use_module(lc_config).
 :- use_module(lc_session).
+:- use_module(lc_refs).
 
 %   What pdflatex can include
 
@@ -47,22 +48,17 @@ image_text(File, Project, Text0, Result) :-
     ).
 
 with_image(Text0, Path, Text) :-
-    split_string(Text0, "", " \t\n", [""]),
+    split_string(Text0, "", " \t\r\n", [""]),
     !,
     config(figures, width, Percent),
     Width is Percent/100.0,
     format(string(Text), "\\includegraphics[width=~w\\linewidth]{~w}", [Width, Path]).
 with_image(Text0, Path, Text) :-
-    sub_string(Text0, B, L, _, "\\includegraphics"),
-    B1 is B+L,
-    sub_string(Text0, B1, _, 0, Rest),
-    once(sub_string(Rest, O, 1, _, "{")),
-    once(( sub_string(Rest, C, 1, A, "}"), C > O )),
-    !,
-    End is B1+O+1,
-    sub_string(Text0, 0, End, _, Before),
-    A1 is A+1,
-    sub_string(Rest, _, A1, 0, After),
+    mask_comments(Text0, Code),
+    once(command_file(Code, "\\includegraphics", Start, Length)),
+    sub_string(Text0, 0, Start, _, Before),
+    sub_string(Text0, Start, Length, A, _),
+    sub_string(Text0, _, A, 0, After),
     atomics_to_string([Before, Path, After], Text).
 
 %!  image_title(+File, -Title)

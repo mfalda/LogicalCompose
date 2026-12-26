@@ -56,13 +56,16 @@ READ
 ITERATE {call.type$}
 |}).
 
-:- dynamic cache/5.                         % File, Time, Refs, Abstracts, Problem
+:- dynamic
+    cache/5,                        % File, Time, Refs, Abstracts, Problem
+    failure/4.                      % File, Time, Error, When
 
 %!  bib_refs(+File, -Refs, -Problem)
 %   Refs is a list of ref(Key, Names, Year, Title, SearchText), sorted by
 %   first author and year. Problem is none, or the first error found by
 %   BibTeX, which skips the wrong entry and goes on. The file is read again
-%   only when it has changed.
+%   only when it has changed. An error, if BibTeX itself does not work: it is
+%   tried again after ten seconds, not at every change of the document.
 
 bib_refs(File, Refs, Problem) :-
     cached_bib(File, Refs, _, Problem).
@@ -78,13 +81,21 @@ cached_bib(File, Refs, Abstracts, Problem) :-
     time_file(File, Time),
     (   cache(File, Time, Refs0, Abstracts0, Problem0)
     ->  true
-    ;   read_bib(File, Refs0, Abstracts0, Problem0),
+    ;   failure(File, Time, Error, When), get_time(Now), Now-When < 10
+    ->  throw(Error)
+    ;   retractall(failure(_, _, _, _)),
+        catch(read_bib(File, Refs0, Abstracts0, Problem0), Error, failed(File, Time, Error)),
         retractall(cache(_, _, _, _, _)),
         assertz(cache(File, Time, Refs0, Abstracts0, Problem0))
     ),
     Refs = Refs0,
     Abstracts = Abstracts0,
     Problem = Problem0.
+
+failed(File, Time, Error) :-
+    get_time(Now),
+    assertz(failure(File, Time, Error, Now)),
+    throw(Error).
 
 read_bib(File, Refs, Abstracts, Problem) :-
     (   absolute_file_name(path(bibtex), Exe,
@@ -98,9 +109,7 @@ read_bib(File, Refs, Abstracts, Problem) :-
           in(Tmp, 'list.bst', Bst), style(Style), write_text(Bst, Style),
           in(Tmp, 'list.aux', Aux),
           write_text(Aux, "\\citation{*}\n\\bibstyle{list}\n\\bibdata{refs}\n"),
-          run_bibtex(Exe, Tmp, Log),
-          in(Tmp, 'list.bbl', Bbl),
-          (   exists_file(Bbl) -> read_file_to_string(Bbl, S, [encoding(utf8)]) ; S = "" )
+          run_bibtex(Exe, Tmp, Log, S)
         ),
         delete_directory_and_contents(Tmp)),
     split_string(S, "\n", "\r", Lines0),
@@ -132,15 +141,23 @@ write_text(File, S) :-
                        write(Out, S),
                        close(Out)).
 
-run_bibtex(Exe, Dir, Log) :-
+%   S is the list it writes, which is there also when it finds errors
+
+run_bibtex(Exe, Dir, Log, S) :-
     setup_call_cleanup(
         process_create(Exe, [list],
                        [ cwd(Dir), stdin(null), stdout(pipe(Out)),
-                         stderr(null), process(Pid), window(false) ]),
+                         stderr(pipe(Out)), process(Pid), window(false) ]),
         ( set_stream(Out, encoding(octet)),
           read_string(Out, _, Log) ),
         close(Out)),
-    process_wait(Pid, _).
+    process_wait(Pid, Status),
+    in(Dir, 'list.bbl', Bbl),
+    (   exists_file(Bbl)
+    ->  read_file_to_string(Bbl, S, [encoding(utf8)])
+    ;   normalize_space(string(Said), Log),
+        throw(error(format('BibTeX failed (~w): ~w', [Status, Said]), _))
+    ).
 
 %   For example "I was expecting a `,' or a `}'---line 3 of file refs.bib"
 bibtex_error(Log, N, What) :-

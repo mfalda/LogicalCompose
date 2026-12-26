@@ -250,8 +250,10 @@ authors_tex("IEEEtran, conference", Authors, S) :-
     format(string(S), "\\author{~w}~n", [All]).
 authors_tex("llncs", Authors, S) :-
     !,
-    affiliations(Authors, Affs),
-    maplist(springer_author(Affs), Authors, As),
+    exclude(only_a_name, Authors, Others),
+    affiliations(Others, Affs),
+    (   Affs = [_], Others == Authors -> Marks = false ; Marks = true ),
+    maplist(springer_author(Affs, Marks), Authors, As),
     atomic_list_concat(As, ' \\and ', All),
     maplist(springer_institute(Authors), Affs, Is),
     atomic_list_concat(Is, '\n\\and ', Institutes),
@@ -286,8 +288,13 @@ ieee_author(author(N, A, E), S) :-
     (   ( A == "" ; E == "" ) -> Sep = "" ; Sep = "\\\\ " ),
     format(string(S), "\\IEEEauthorblockN{~w}\\IEEEauthorblockA{~w~w~w}", [N, A, Sep, M]).
 
-springer_author(Affs, author(N, A, _), S) :-
-    (   Affs = [_] -> S = N
+only_a_name(author(_, "", "")).
+
+%   The authors without an affiliation share an entry with their addresses.
+%   With a single affiliation there are numbers only if it is not for all.
+
+springer_author(Affs, Marks, author(N, A, E), S) :-
+    (   ( Marks == false ; only_a_name(author(N, A, E)) ) -> S = N
     ;   nth1(I, Affs, A), !, format(string(S), "~w\\inst{~d}", [N, I])
     ).
 
@@ -296,7 +303,8 @@ springer_institute(Authors, Aff, S) :-
     (   Ms == []
     ->  S = Aff
     ;   atomic_list_concat(Ms, ', ', All),
-        format(string(S), "~w\\\\ \\email{~w}", [Aff, All])
+        ( Aff == "" -> Break = "" ; Break = "\\\\ " ),
+        format(string(S), "~w~w\\email{~w}", [Aff, Break, All])
     ).
 
 elsevier_author(Affs, author(N, A, E), S) :-

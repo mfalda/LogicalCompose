@@ -70,8 +70,12 @@ pdf_place(Files, Id, Text, K, Place) :-
     idea_lines(Files, Id, First, Lines),
     text_lines(Text, TextLines),
     (   nth1(K, TextLines, Line), Line \== "",
-        nth1(I, Lines, Line), I > K
-    ->  true
+        findall(N0, ( nth1(N0, Lines, Line), N0 > 1 ), Ns),
+        Ns \== []
+    ->  (   member(I, Ns), I > K            % lines are only added before it ...
+        ->  true
+        ;   last(Ns, I)                     % ... or some were, since the PDF
+        )
     ;   nth1(I, Lines, L), L \== "", \+ string_concat("%", _, L)
     ->  true
     ),
@@ -113,8 +117,12 @@ pdf_line(Files, Doc, Page, X, Y, Found) :-
         I is N-First+1,
         text_lines(Text, TextLines),
         (   nth1(I, Lines, Line), Line \== "",
-            aggregate_all(max(K0), ( nth1(K0, TextLines, Line), K0 < I ), K)
-        ->  true
+            findall(K0, nth1(K0, TextLines, Line), Ks),
+            Ks \== []
+        ->  (   aggregate_all(max(K0), ( member(K0, Ks), K0 < I ), K)
+            ->  true
+            ;   Ks = [K|_]
+            )
         ;   K = 0
         ),
         Found = line(Id, K)

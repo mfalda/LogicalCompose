@@ -23,7 +23,8 @@
             own_label/3,            % +Doc, +Id, -Label
             ref_command/1,          % +Name, in lower case
             ref_targets/2,          % +Doc, -Targets
-            mask_comments/2         % +LaTeX, -Code
+            mask_comments/2,        % +LaTeX, -Code
+            command_file/4          % +Code, +Command, -Start, -Length
           ]).
 :- use_module(library(lists)).
 :- use_module(library(apply)).
@@ -345,6 +346,27 @@ mask_line([], []).
 mask_line([0'\n|T0], [0'\n|T]) :- !, mask(T0, T).
 mask_line([_|T0], [0'\s|T]) :- mask_line(T0, T).
 
+%!  command_file(+Code, +Command, -Start, -Length) is nondet.
+%   The argument in braces of a command such as \includegraphics, after its
+%   options in brackets. Code comes from mask_comments/2.
+
+command_file(Code, Command, Start, Length) :-
+    sub_string(Code, _, _, A, Command),
+    sub_string(Code, _, A, 0, Rest),
+    string_codes(Rest, Cs),
+    phrase(file_options, Cs, Cs1),
+    phrase(balanced(1), Cs1, Cs2),
+    length(Cs1, L1),
+    length(Cs2, L2),
+    string_length(Code, Total),
+    Start is Total-L1,
+    Length is L1-L2-1.
+
+file_options --> "*", !, file_options.
+file_options --> "[", !, to_bracket, file_options.
+file_options --> "{", !.
+file_options --> [C], { code_type(C, space) }, file_options.
+
 %   N is the position after the closing brace of the first \caption
 
 after_caption(Float, N) :-
@@ -363,6 +385,7 @@ caption_argument --> "{", !, balanced(1).
 caption_argument --> [C], { code_type(C, space) }, caption_argument.
 
 to_bracket --> "]", !.
+to_bracket --> "{", !, balanced(1), to_bracket.
 to_bracket --> [_], to_bracket.
 
 balanced(0) --> !, [].
