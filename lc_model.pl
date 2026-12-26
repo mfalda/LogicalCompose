@@ -405,10 +405,18 @@ restore_invariant(Doc, Doc) :-
 restore_invariant(doc(Ns, Es, Ls), doc(Ns1, Es, Ls)) :-
     doc_order(doc(Ns, Es, Ls), Ids),
     by_position(Ns, Slots),
-    maplist(fill_slot(Ns), Ids, Slots, Ns1).
+    foldl(fill_slot(Ns), Ids, Slots, Ns1, none, _).
 
-fill_slot(Ns, Id, node(_,_,_,_,X,Y), node(Id,K,T,S,X,Y)) :-
-    memberchk(node(Id,K,T,S,_,_), Ns).
+%   Two nodes may be on the same point: there the number decides which one is
+%   first, so the next one goes one pixel lower if that would be wrong
+
+fill_slot(Ns, Id, node(_,_,_,_,X,Y0), node(Id,K,T,S,X,Y), Last, pos(Y,X,Id)) :-
+    memberchk(node(Id,K,T,S,_,_), Ns),
+    (   ( Last == none ; pos(Y0,X,Id) @> Last )
+    ->  Y = Y0
+    ;   Last = pos(Y1,_,_),
+        Y is Y1+1
+    ).
 
 %!  valid_doc(@Doc) is semidet.
 valid_doc(Doc) :-
@@ -456,7 +464,7 @@ save_doc(File, Doc, Settings) :-
     atom_concat(File, '.tmp', Tmp),
     setup_call_cleanup(
         open(Tmp, write, Out, [encoding(utf8)]),
-        ( format(Out, '% LogicalCompose 7~n', []),
+        ( format(Out, '% LogicalCompose 8~n', []),
           format(Out, '% node(Id, Kind, Title), position(Id, X, Y), text(Id, LaTeX)~n', []),
           format(Out, '% label(Id, Label): the \\label of a figure, a table, an equation or a section~n', []),
           format(Out, '% arrow(From, To, Style, Label): a solid arrow means "From comes before To"~n', []),
@@ -511,7 +519,8 @@ setting(F) :- nonvar(F), F = author(N, A, E), string(N), string(A), string(E).
 setting(F) :- nonvar(F), F = template(T), string(T).
 setting(F) :- nonvar(F), F = keyword(K), string(K).
 setting(F) :- nonvar(F), F = proposal(I), integer(I).
-setting(F) :- nonvar(F), F = rewritten(I, New, Old), integer(I), string(New), string(Old).
+setting(F) :- nonvar(F), F = rewritten(I, Start, New, Old), integer(I), integer(Start), string(New), string(Old).
+setting(F) :- nonvar(F), F = rewritten(I, New, Old), integer(I), string(New), string(Old).   % version 7
 setting(F) :- nonvar(F), F = reread(I, Before), integer(I), integer(Before).
 
 read_facts(In, Facts) :-

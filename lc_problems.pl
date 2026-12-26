@@ -14,6 +14,7 @@
 */
 :- module(lc_problems,
           [ problems/1,             % -Problems
+            ref_problems/1,         % -Problems of the references, see doc_refs/3
             problems_compiled/2,    % +Doc, +Problems
             problems_viewed/2,      % +Doc, +Problems
             log_problems/4          % +TexFile, +Log, +BibLog, -Problems
@@ -88,8 +89,8 @@ known(Live, problem(warning, _, Msg)) :-
                 *         THE DOCUMENT         *
                 *******************************/
 
-live(Doc, problem(warning, Id, Msg)) :-
-    doc_refs(Doc, _, Problems),
+live(_, problem(warning, Id, Msg)) :-
+    ref_problems(Problems),
     member(P, Problems),
     ref_problem(P, Id, Msg).
 live(Doc, problem(warning, Id, Msg)) :-
@@ -109,6 +110,20 @@ live(Doc, problem(warning, Id, "Another abstract: they are printed together")) :
     doc_order(Doc, Ids),
     findall(I, ( member(I, Ids), doc_node(Doc, I, node(_, abstract, _, _, _, _)) ), [_|More]),
     member(Id, More).
+
+%!  ref_problems(-Problems)
+%   Those of the document as the user sees it. A new version of a passage has
+%   the labels of the old one: they are repeated only once it is accepted.
+
+ref_problems(Problems) :-
+    session_doc(Doc),
+    session_article_doc(Article),
+    doc_refs(Doc, _, Problems0),
+    doc_refs(Article, _, InArticle),
+    exclude(only_with_proposals(InArticle), Problems0, Problems).
+
+only_with_proposals(InArticle, duplicate(Id, L)) :-
+    \+ memberchk(duplicate(Id, L), InArticle).
 
 ref_problem(undefined(Id, L), Id, Msg) :-
     format(string(Msg), "Refers to ~w, but nothing has that label", [L]).

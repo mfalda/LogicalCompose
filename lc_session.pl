@@ -32,17 +32,19 @@
             session_passages/2,     % ?Id, -Passages rewritten by the AI
             session_accept/1,       % +Id: no longer a proposal
             session_article_doc/1,  % -Doc, without the proposals
-            session_article_doc/2,  % +Doc0, -Doc
+            session_article_doc/3,  % +Doc0, +Rewritten, -Doc
             session_undo/0,         % fails if there is nothing to undo
             session_redo/0,         % fails if there is nothing to redo
             session_load/1,         % +File
             session_save/1,         % +File
-            session_save_copy/3,    % +File, +Doc, +BibFile
+            session_save_copy/4,    % +File, +Doc, +Rewritten, +BibFile
             stored_path/3           % +Project, +File, -Path
           ]).
 :- use_module(library(broadcast)).
 :- use_module(library(filesex)).
 :- use_module(library(apply)).
+:- use_module(library(lists)).
+:- use_module(library(pairs)).
 :- use_module(lc_model).
 :- use_module(lc_refs).
 :- use_module(lc_article).
@@ -50,7 +52,8 @@
 
 :- dynamic
     doc/1,                          % current document
-    past/1,                         % previous states, most recent first
+    past/1,                         % previous states, most recent first, each
+                                    % Doc-Rewritten
     future/1,                       % states undone, most recent first
     file/1,
     dirty/0,
@@ -59,7 +62,7 @@
     editing/1,                      % node being typed in
     read_after/2,                   % Id, Neighbour when it was last read
     proposal/1,                     % Id, maybe of an idea that Undo removed
-    rewritten/3.                    % Id, New, Old: maybe no longer in the text
+    rewritten/4.                    % Id, Start, New, Old: New is in the text at Start
 
 session_doc(Doc) :- doc(Doc), !.
 session_file(F)  :- file(F), !.
@@ -75,16 +78,25 @@ start(Doc) :-
     start(Doc, []).
 
 %   Marks is a list of reread(Id, Neighbour), proposal(Id) and
-%   rewritten(Id, New, Old), as stored in the file
+%   rewritten(Id, Start, New, Old), as stored in the file. Version 7 had no
+%   Start: it is the first place with that text.
 
 start(Doc, Marks) :-
-    forall(member(G, [past(_), future(_), file(_), dirty, bib(_), article(_), editing(_), read_after(_, _), proposal(_), rewritten(_, _, _)]), retractall(G)),
+    forall(member(G, [past(_), future(_), file(_), dirty, bib(_), article(_), editing(_), read_after(_, _), proposal(_), rewritten(_, _, _, _)]), retractall(G)),
     forall(member(proposal(Id), Marks), assertz(proposal(Id))),
-    forall(member(rewritten(Id, S, S0), Marks), assertz(rewritten(Id, S, S0))),
+    convlist(stored_passage(Doc), Marks, Rewritten),
+    set_passages(Rewritten),
     forall(member(reread(Id, Before), Marks), assertz(read_after(Id, Before))),
     set_doc(Doc),
     broadcast(lc(document(Doc))),
     broadcast(lc(file)).
+
+stored_passage(Doc, Mark, rewritten(Id, Start, New, Old)) :-
+    (   Mark = rewritten(Id, Start, New, Old) -> true
+    ;   Mark = rewritten(Id, New, Old)
+    ),
+    node_text(Doc, Id, Text),
+    once(sub_string(Text, Start, _, _, New)).
 
 set_doc(Doc) :-
     retractall(doc(_)),
@@ -120,7 +132,7 @@ session_reread(Which) :-
 %!  session_passages(?Id, -Passages)
 %!  session_accept(+Id)
 %!  session_article_doc(-Doc)
-%!  session_article_doc(+Doc0, -Doc)
+%!  session_article_doc(+Doc0, +Rewritten, -Doc)
 %
 %   A proposal is an idea written by the AI. It is saved with the others, but
 %   it is not part of the article until the user accepts it: the .tex, the PDF,
@@ -128,64 +140,130 @@ session_reread(Which) :-
 %   "Undo" step: the document does not change.
 %
 %   The AI may also rewrite a passage of an idea: Passages is a list of
-%   New-Old. Until it is accepted, the article has Old in the place of New. A
-%   passage is found by its text: when the user or Undo changes it, it is no
-%   longer a proposal.
+%   passage(Start, New, Old), in text order. Until it is accepted, the article
+%   has Old in the place of New. Start follows the changes around the passage;
+%   when the user changes the passage itself, it is no longer a proposal.
+%   Rewritten is a list of rewritten(Id, Start, New, Old).
 
 session_proposals(Ids) :-
     session_doc(Doc),
     findall(Id, ( proposal(Id), once(doc_node(Doc, Id, _)) ), Ids).
 
 session_passages(Id, Passages) :-
-    session_doc(Doc),
-    passages(Doc, Id, Passages).
+    rewritten_now(Rewritten),
+    passages(Rewritten, Id, Passages).
 
-passages(Doc, Id, Passages) :-
-    findall(I, rewritten(I, _, _), Is0),
-    sort(Is0, Is),
-    member(Id, Is),
-    once(doc_node(Doc, Id, node(_, _, _, Text, _, _))),
-    findall(New-Old,
-            ( rewritten(Id, New, Old), once(sub_string(Text, _, _, _, New)) ),
-            Passages),
-    Passages \== [].
+rewritten_now(Rewritten) :-
+    findall(rewritten(Id, S, New, Old), rewritten(Id, S, New, Old), Rewritten).
+
+passages(Rewritten, Id, Passages) :-
+    findall(Id-passage(S, New, Old), member(rewritten(Id, S, New, Old), Rewritten), Pairs0),
+    sort(Pairs0, Pairs),
+    group_pairs_by_key(Pairs, Groups),
+    member(Id-Passages, Groups).
+
+set_passages(Rewritten) :-
+    retractall(rewritten(_, _, _, _)),
+    maplist(assertz, Rewritten).
+
+%   Doc has taken the place of Doc0: the passages that are still there, each
+%   with its new place. The text up to the end of the passage is the same, or
+%   the text from its start is; if there are changes on both sides, such as
+%   those of "Replace all", the passage is counted among its equals.
+
+follow(Doc0, Doc, Rewritten0, Rewritten) :-
+    convlist(followed(Doc0, Doc), Rewritten0, Rewritten).
+
+followed(Doc0, Doc, rewritten(Id, S0, New, Old), rewritten(Id, S, New, Old)) :-
+    node_text(Doc0, Id, Text0),
+    node_text(Doc, Id, Text),
+    string_length(New, L),
+    E is S0+L,
+    sub_string(Text0, 0, E, _, Until),
+    sub_string(Text0, S0, _, 0, From),
+    (   string_concat(Until, _, Text)
+    ->  S = S0
+    ;   sub_string(Text, S, _, 0, From)
+    ->  true
+    ;   places(New, Text0, Ss0),
+        places(New, Text, Ss),
+        same_length(Ss0, Ss),
+        nth1(N, Ss0, S0),
+        nth1(N, Ss, S)
+    ),
+    !.
+
+places(Part, Text, Starts) :-
+    findall(S, sub_string(Text, S, _, _, Part), Starts).
+
+node_text(Doc, Id, Text) :-
+    once(doc_node(Doc, Id, node(_, _, _, Text, _, _))).
 
 session_accept(Id) :-
-    (   retract(proposal(Id)) -> true ; once(session_passages(Id, _)) ),
+    (   retract(proposal(Id)) -> true ; once(rewritten(Id, _, _, _)) ),
     !,
-    retractall(rewritten(Id, _, _)),
+    accept_passages(Id),
     session_doc(Doc),
-    (   doc_node(Doc, Id, node(_, section, _, _, _, _)),    % with the text just below it
-        block(Doc, Id, [_, Next|_])
-    ->  retractall(proposal(Next))
-    ;   true
-    ),
+    forall(heading_and_text(Doc, Id, Other), retractall(proposal(Other))),
     set_doc(Doc),
     set_dirty,
     broadcast(lc(marks)).
 
+%   Also in the states of Undo and Redo: they would make it grey again
+
+accept_passages(Id) :-
+    findall(New-Old, retract(rewritten(Id, _, New, Old)), Accepted),
+    findall(D-Rs, retract(past(D-Rs)), Past),
+    findall(D-Rs, retract(future(D-Rs)), Future),
+    forall(member(D-Rs0, Past),
+           ( exclude(accepted(Id, Accepted), Rs0, Rs), assertz(past(D-Rs)) )),
+    forall(member(D-Rs0, Future),
+           ( exclude(accepted(Id, Accepted), Rs0, Rs), assertz(future(D-Rs)) )).
+
+accepted(Id, Accepted, rewritten(Id, _, New, Old)) :-
+    memberchk(New-Old, Accepted).
+
+%   A heading and its text, proposed together (propose_all), are accepted
+%   together: they have consecutive numbers
+
+heading_and_text(Doc, Id, Other) :-
+    (   Heading = Id, Text is Id+1, Other = Text
+    ;   Text = Id, Heading is Id-1, Other = Heading
+    ),
+    doc_node(Doc, Heading, node(_, section, _, _, _, _)),
+    doc_node(Doc, Text, node(_, text, _, _, _, _)),
+    doc_order(Doc, Ids),
+    nextto(Heading, Text, Ids).
+
 session_article_doc(Doc) :-
     session_doc(Doc0),
-    session_article_doc(Doc0, Doc).
+    rewritten_now(Rewritten),
+    session_article_doc(Doc0, Rewritten, Doc).
 
-session_article_doc(Doc0, Doc) :-
+session_article_doc(Doc0, Rewritten, Doc) :-
     findall(Id, ( proposal(Id), once(doc_node(Doc0, Id, _)) ), Ids),
     foldl(without, Ids, Doc0, Doc1),
-    findall(Id-Ps, passages(Doc1, Id, Ps), Pairs),
+    findall(Id-Ps, ( passages(Rewritten, Id, Ps), once(doc_node(Doc1, Id, _)) ), Pairs),
     foldl(with_originals, Pairs, Doc1, Doc).
 
 with_originals(Id-Passages, Doc0, Doc) :-
-    doc_node(Doc0, Id, node(_, _, _, Text0, _, _)),
-    foldl(original, Passages, Text0, Text),
+    node_text(Doc0, Id, Text0),
+    originals(Passages, Text0, Text),
     set_text(Id-Text, Doc0, Doc).
 
-original(New-Old, Text0, Text) :-
-    (   once(sub_string(Text0, B, _, A, New))
-    ->  sub_string(Text0, 0, B, _, Before),
-        sub_string(Text0, _, A, 0, After),
-        atomics_to_string([Before, Old, After], Text)
-    ;   Text = Text0
-    ).
+%   From the last one, so that the places of the others stay the same
+
+originals([], Text, Text).
+originals([passage(S, New, Old)|Ps], Text0, Text) :-
+    originals(Ps, Text0, Text1),
+    string_length(New, L),
+    replaced(Text1, S, L, Old, Text).
+
+replaced(Text0, S, L, New, Text) :-
+    sub_string(Text0, 0, S, _, Before),
+    sub_string(Text0, S, L, A, _),
+    sub_string(Text0, _, A, 0, After),
+    atomics_to_string([Before, New, After], Text).
 
 atomics_to_string(Parts, Text) :-
     atomic_list_concat(Parts, A),
@@ -198,9 +276,16 @@ set_dirty :-
     (   dirty -> true ; assertz(dirty), broadcast(lc(file)) ).
 
 change(Old, New) :-
-    asserta(past(Old)),
+    rewritten_now(Rs0),
+    follow(Old, New, Rs0, Rs),
+    change(Old, New, Rs).
+
+change(Old, New, Rewritten) :-
+    rewritten_now(Rs0),
+    asserta(past(Old-Rs0)),
     retractall(future(_)),
     retractall(editing(_)),
+    set_passages(Rewritten),
     set_doc(New),
     set_dirty,
     broadcast(lc(document(New))).
@@ -214,7 +299,8 @@ change(Old, New) :-
 %                                arrow from the idea Of
 %   propose_all(Items)           ok(Id) of the first; Items is a list of
 %                                item(Kind, Title, Text, X-Y), all proposals
-%   rewrite(Id, Start, Length, New)  ok; New is a proposal for that passage
+%   rewrite(Id, Start, Length, New)  ok; New is a proposal for that passage.
+%                                Fails if part of it is already a proposal
 %   put_back(Id)                 ok; the passages as they were before that
 %   delete(Id), disconnect(A-B)  ok
 %   disconnect(A-B, Style)       ok
@@ -238,6 +324,7 @@ session_do(Action, Result) :-
     act(Action, Doc, R),
     (   R = ok(New), New == Doc -> Result = ok
     ;   R = ok(New)          -> change(Doc, New), Result = ok
+    ;   R = rewritten(New, Rs) -> change(Doc, New, Rs), Result = ok
     ;   R = ok(New, Id)      -> forget_marks(Id),
                                 ( Action = propose(_, _, _, _, _) -> assertz(proposal(Id)) ; true ),
                                 change(Doc, New), Result = ok(Id)
@@ -250,8 +337,7 @@ session_do(Action, Result) :-
 
 forget_marks(Id) :-                         % a used number
     retractall(read_after(Id, _)),
-    retractall(proposal(Id)),
-    retractall(rewritten(Id, _, _)).
+    retractall(proposal(Id)).
 
 act(add(K, T, Pos), D, ok(New, Id)) :- add_node(D, K, T, Pos, New0, Id), relabel(New0, Id, New).
 act(add(K, T, S, Pos), D, ok(New, Id)) :-
@@ -262,18 +348,19 @@ act(propose(Of, Label, T, S, Pos), D, ok(New, Id)) :-
     add_arrow(New0, arrow(Of, Id, dotted, Label), ok(New)).
 act(propose_all(Items), D, all(New, Ids)) :-
     foldl(add_item, Items, Ids, D, New).
-act(rewrite(Id, S, L, New), D0, ok(D)) :-
-    doc_node(D0, Id, node(_, _, _, Text0, _, _)),
-    sub_string(Text0, 0, S, _, Before),
-    sub_string(Text0, S, L, A, Old),
-    sub_string(Text0, _, A, 0, After),
-    atomics_to_string([Before, New, After], Text),
+act(rewrite(Id, S, L, New), D0, rewritten(D, [rewritten(Id, S, New, Old)|Rs])) :-
+    node_text(D0, Id, Text0),
+    sub_string(Text0, S, L, _, Old),
+    replaced(Text0, S, L, New, Text),
     set_text(Id-Text, D0, D),
-    retractall(rewritten(Id, _, _)),
-    assertz(rewritten(Id, New, Old)).
-act(put_back(Id), D0, ok(D)) :-
-    passages(D0, Id, Passages),
-    with_originals(Id-Passages, D0, D).
+    rewritten_now(Rs0),
+    follow(D0, D, Rs0, Rs),
+    same_length(Rs0, Rs).
+act(put_back(Id), D0, rewritten(D, Rs)) :-
+    rewritten_now(Rs0),
+    passages(Rs0, Id, Passages),
+    with_originals(Id-Passages, D0, D),
+    exclude(passage_of(Id), Rs0, Rs).
 act(delete(Id), D, ok(New))         :- delete_node(D, Id, New).
 act(disconnect(E), D, ok(New))      :- delete_edge(D, E, New).
 act(move(Id, Pos), D, R)            :- move_node(D, Id, Pos, R).
@@ -299,6 +386,8 @@ act(change_arrow(E, S0, S, L, Why), D, R) :-
 act(whys(Whys), D0, ok(D))          :- foldl(add_why, Whys, D0, D).
 act(replace(Changes), D0, ok(D))    :- foldl(replace_node, Changes, D0, D).
 act(arrange(Ps), D, ok(New))        :- arrange(D, Ps, New).
+
+passage_of(Id, rewritten(Id, _, _, _)).
 
 add_item(item(K, T, S, Pos), Id, D0, D) :-
     act(add(K, T, S, Pos), D0, ok(D, Id)).
@@ -327,13 +416,16 @@ session_edit(Id, Kind, Title, Text) :-
     ->  true
     ;   update_node(Doc, Id, Kind, Title, Text, New0),
         (   Kind-Title == K0-T0 -> New = New0 ; relabel(New0, Id, New) ),
+        rewritten_now(Rs0),
         (   editing(Id)
         ->  true
         ;   retractall(editing(_)),
             assertz(editing(Id)),
-            asserta(past(Doc))
+            asserta(past(Doc-Rs0))
         ),
         retractall(future(_)),
+        follow(Doc, New, Rs0, Rs),
+        set_passages(Rs),
         set_doc(New),
         set_dirty,
         (   Kind == K0
@@ -346,23 +438,26 @@ session_end_edit :-
     retractall(editing(_)).
 
 session_undo :-
-    retract(past(Doc)),
+    retract(past(State)),
     !,
     session_doc(Now),
-    asserta(future(Now)),
-    go_to(Doc).
+    rewritten_now(Rs),
+    asserta(future(Now-Rs)),
+    go_to(State).
 
 %   Any other change empties what Redo could bring back
 
 session_redo :-
-    retract(future(Doc)),
+    retract(future(State)),
     !,
     session_doc(Now),
-    asserta(past(Now)),
-    go_to(Doc).
+    rewritten_now(Rs),
+    asserta(past(Now-Rs)),
+    go_to(State).
 
-go_to(Doc) :-
+go_to(Doc-Rewritten) :-
     retractall(editing(_)),
+    set_passages(Rewritten),
     set_doc(Doc),
     set_dirty,
     broadcast(lc(document(Doc))).
@@ -388,17 +483,18 @@ session_load(File0) :-
 session_save(File) :-
     session_doc(Doc),
     ( session_bib(Bib) -> true ; Bib = none ),
-    session_save_copy(File, Doc, Bib),
+    rewritten_now(Rewritten),
+    session_save_copy(File, Doc, Rewritten, Bib),
     retractall(file(_)),
     assertz(file(File)),
     retractall(dirty),
     broadcast(lc(file)).
 
-%!  session_save_copy(+File, +Doc, +BibFile)
+%!  session_save_copy(+File, +Doc, +Rewritten, +BibFile)
 %   Doc, with the title, the authors and the marks of the session. BibFile
 %   may be none. The session does not change.
 
-session_save_copy(File, Doc, Bib0) :-
+session_save_copy(File, Doc, Rewritten, Bib0) :-
     session_article(Article),
     article_facts(Article, Settings0),
     (   Bib0 \== none
@@ -408,14 +504,13 @@ session_save_copy(File, Doc, Bib0) :-
     ),
     findall(reread(Id, Before), marked(Id, Before), Marks),
     findall(proposal(Id), ( proposal(Id), once(doc_node(Doc, Id, _)) ), Proposals),
-    findall(rewritten(Id, New, Old),
-            ( passages(Doc, Id, Ps), member(New-Old, Ps) ), Rewritten),
     append([Settings, Marks, Proposals, Rewritten], Facts),
     save_doc(File, Doc, Facts).
 
 is_mark(reread(_, _)).
 is_mark(proposal(_)).
 is_mark(rewritten(_, _, _)).
+is_mark(rewritten(_, _, _, _)).
 
 %!  stored_path(+Project, +File, -Path)
 %

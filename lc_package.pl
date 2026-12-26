@@ -10,6 +10,7 @@
           [ package/2               % +ZipFile, -Report
           ]).
 :- use_module(library(lists)).
+:- use_module(library(pairs)).
 :- use_module(library(apply)).
 :- use_module(library(filesex)).
 :- use_module(library(zip)).
@@ -39,7 +40,8 @@ package(Zip, report(Names, Missing)) :-
         file_name_extension(Name, lcp, Base)
     ),
     session_doc(doc(Ns0, As, Ls)),
-    foldl(node_files(Home), Ns0, Ns, [], Found),
+    foldl(node_files(Home), Ns0, Ns, Rewritten0, [], Found),
+    append(Rewritten0, Rewritten),
     findall(P, member(missing(P), Found), Missing0),
     sort(Missing0, Missing),
     setup_call_cleanup(
@@ -51,11 +53,11 @@ package(Zip, report(Names, Missing)) :-
           directory_file_path(Dir, Base, Copy),
           package_preamble(Project, Copy),
           Doc = doc(Ns, As, Ls),
-          session_save_copy(Copy, Doc, Bib),
+          session_save_copy(Copy, Doc, Rewritten, Bib),
           file_name_extension(Plain, _, Copy),
           file_name_extension(Plain, tex, Tex),
           session_article(Article),
-          session_article_doc(Doc, ArticleDoc),
+          session_article_doc(Doc, Rewritten, ArticleDoc),
           export_tex(ArticleDoc, Bib, Article, Tex),
           files_in(Dir, '', Names),
           zip_files(Zip, Dir, Names)
@@ -99,10 +101,52 @@ copy_in(Source, Dir, Target) :-
 
 %   Found is a list of file(Source, Target), each file once, and missing(Path)
 
-node_files(Home, node(I, K, T, S0, X, Y), node(I, K, T, S, X, Y), F0, F) :-
-    text_files(S0, Home, Parts, F0, F),
-    atomic_list_concat(Parts, A),
-    atom_string(A, S).
+%   Rewritten has the passages of the AI in the new text: also the files of the
+%   text that they would replace are needed, since the .tex still has it.
+
+node_files(Home, node(I, K, T, S0, X, Y), node(I, K, T, S, X, Y), Rewritten, F0, F) :-
+    new_paths(Home, S0, S, F0, F1),
+    (   session_passages(I, Passages)
+    ->  pieces(Passages, 0, S0, Pieces0),
+        old_text(Pieces0, Old0),
+        new_paths(Home, Old0, Old, F1, F),
+        maplist(piece_paths(Home, F), Pieces0, Pieces1),
+        (   new_text(Pieces1, S), old_text(Pieces1, Old)
+        ->  Pieces = Pieces1
+        ;   Pieces = [S-Old]                % a passage starts or ends inside a path
+        ),
+        rewritten_pieces(Pieces, I, 0, Rewritten)
+    ;   Rewritten = [], F = F1
+    ).
+
+%   The text as a list of New-Old: what was not rewritten is the same in both
+
+pieces([], From, Text, [S-S]) :-
+    sub_string(Text, From, _, 0, S).
+pieces([passage(B, New, Old)|Ps], From, Text, [S-S, New-Old|Pieces]) :-
+    N is B-From,
+    sub_string(Text, From, N, _, S),
+    string_length(New, L),
+    E is B+L,
+    pieces(Ps, E, Text, Pieces).
+
+new_text(Pieces, Text) :- pairs_keys(Pieces, Ss), atomics_to_string(Ss, Text).
+old_text(Pieces, Text) :- pairs_values(Pieces, Ss), atomics_to_string(Ss, Text).
+
+piece_paths(Home, F, New0-Old0, New-Old) :-
+    new_paths(Home, New0, New, F, _),
+    new_paths(Home, Old0, Old, F, _).
+
+rewritten_pieces([], _, _, []).
+rewritten_pieces([New-Old|Ps], I, B, Rs) :-
+    (   New == Old -> Rs = Rs1 ; Rs = [rewritten(I, B, New, Old)|Rs1] ),
+    string_length(New, L),
+    E is B+L,
+    rewritten_pieces(Ps, I, E, Rs1).
+
+new_paths(Home, Text0, Text, F0, F) :-
+    text_files(Text0, Home, Parts, F0, F),
+    atomics_to_string(Parts, Text).
 
 text_files(Text, Home, Parts, F0, F) :-
     (   next_file(Text, Before, Command, Path, After)

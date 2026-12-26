@@ -20,6 +20,8 @@
 :- use_module(lc_recent).
 :- use_module(lc_ai).
 :- use_module(lc_article).
+:- use_module(lc_problems).
+:- use_module(lc_turtle).
 :- use_module(library(zip)).
 :- use_module(library(readutil)).
 :- use_module(library(broadcast)).
@@ -54,6 +56,20 @@ random_doc(N, M, D) :-
 :- begin_tests(model).
 
 test(visual_order, O == [1,2,3]) :- base(D), doc_order(D, O).
+test(same_point) :-                         % the higher number has to come first
+    D0 = doc([node(3,text,"C","",0,90), node(2,text,"B","",40,20), node(1,text,"A","",40,20)], [], []),
+    add_edge(D0, 2-1, ok(D)), assertion(valid_doc(D)), doc_order(D, O), assertion(O == [2,1,3]),
+    move_node(D, 3, 0-95, R), assertion(R = ok(_)),
+    tmp_file_stream(File, S, [encoding(utf8), extension(lcp)]), close(S),
+    call_cleanup(( save_doc(File, D), load_doc(File, D1) ), delete_file(File)),
+    D = doc(Ns, _, _), D1 = doc(Ms, _, _), msort(Ns, Ss), msort(Ms, Ts), assertion(Ts == Ss),
+    empty_doc(E), foldl([_,A,B]>>add_node(A, text, "t", 5-5, B, _), [1,2,3,4], E, D2),
+    foldl([P,A,B]>>add_edge(A, P, ok(B)), [4-3, 3-2, 2-1], D2, D3),
+    assertion(valid_doc(D3)), doc_order(D3, O3), assertion(O3 == [4,3,2,1]).
+test(no_positions, O == [2,1]) :-           % a file written by hand
+    tmp_file_stream(File, S, [encoding(utf8), extension(lcp)]),
+    format(S, 'node(1,text,"A").~nnode(2,text,"B").~narrow(2,1,solid,"").~n', []), close(S),
+    call_cleanup(load_doc(File, D), delete_file(File)), doc_order(D, O).
 test(free_move, O == [3,1,2]) :-
     base(D), move_node(D, 3, 10-0, ok(D1)), doc_order(D1, O).
 test(order_is_determined, fail) :-      % [2,1,3] is valid, but not the one chosen
@@ -230,6 +246,33 @@ test(moved_files, [ setup(( tmp_file(lc, Dir0), atom_concat(Dir0, ' è', Dir), m
     doc_node(D2, A, node(_, _, _, T1, _, _)), doc_node(D2, B, node(_, _, _, T2, _, _)),
     assertion(T1 == "\\includegraphics[width=1cm]{files/same-2.png} \\cite{k} \\includegraphics{img/in}"),
     assertion(T2 == "\\includegraphics{files/same.png}\\inputx{y}\\input{gone}").
+
+test(rewritten_passages, [ setup(( tmp_file(lc, Dir), make_directory(Dir) )),
+                           cleanup(delete_directory_and_contents(Dir)),
+                           forall(member(B-L, [2-_, 5-9])) ]) :-  % all the path, or a part of it
+    forall(member(N, ['q/old.png', 'q/new.png', 'q/end.png']), put(Dir, N, N)),
+    findall(P, ( member(N, ['q/old.png', 'q/new.png', 'q/end.png']), directory_file_path(Dir, N, P) ), [Old, New, End]),
+    format(string(I0), "\\includegraphics{~w}", [Old]), format(string(I1), "\\includegraphics{~w}", [New]),
+    format(string(S0), "a ~w b \\includegraphics{~w}", [I0, End]),
+    session_reset, session_do(add(text, "T", S0, 0-0), ok(Id)),
+    (   var(L) -> string_length(I0, L), By = I1 ; By = "XX" ),
+    session_do(rewrite(Id, B, L, By), ok),
+    directory_file_path(Dir, 'z.zip', Zip), package(Zip, report(Names, _)),
+    assertion(memberchk('files/old.png', Names)), assertion(memberchk('files/end.png', Names)),
+    zip_open(Zip, read, Z, []),
+    zipper_goto(Z, file('z.tex')), zipper_open_current(Z, In, [encoding(utf8)]), read_string(In, _, Tex), close(In),
+    zipper_goto(Z, file('z.lcp')), zipper_open_current(Z, In2, [encoding(utf8)]), read_string(In2, _, Lcp), close(In2),
+    zip_close(Z),
+    assertion(sub_string(Tex, _, _, _, "a \\includegraphics{files/old.png} b \\includegraphics{files/end.png}")),
+    put(Dir, 'z.lcp', Lcp), directory_file_path(Dir, 'z.lcp', File),
+    session_load(File), session_passages(Id, Ps), assertion(Ps = [_]),
+    (   By == I1
+    ->  assertion(memberchk('files/new.png', Names)),
+        assertion(Ps == [passage(2, "\\includegraphics{files/new.png}", "\\includegraphics{files/old.png}")])
+    ;   true
+    ),
+    session_article_doc(D), doc_node(D, Id, node(_, _, _, S, _, _)),
+    assertion(S == "a \\includegraphics{files/old.png} b \\includegraphics{files/end.png}").
 
 :- end_tests(package).
 
@@ -569,7 +612,7 @@ test(proposal_not_in_article) :-
 test(rewrite_undo_redo_accept) :-
     one_idea, session_doc(D0),
     session_do(rewrite(1, 0, 4, "Uno."), ok),
-    session_passages(1, Ps), assertion(Ps == ["Uno."-"One."]),
+    session_passages(1, Ps), assertion(Ps == [passage(0, "Uno.", "One.")]),
     session_article_doc(D1), assertion(D1 == D0),
     session_undo, session_doc(D2), assertion(D2 == D0), assertion(\+ session_passages(1, _)),
     session_redo, session_do(put_back(1), ok), session_doc(D3), assertion(D3 == D0),
@@ -586,6 +629,54 @@ test(save_and_load) :-
     tmp_file_stream(File, O, [encoding(utf8), extension(lcp)]), close(O),
     call_cleanup(( session_save(File), session_reset, session_load(File) ), delete_file(File)),
     session_proposals(Ps), assertion(Ps == [P]), session_article_doc(D1), assertion(D1 == D0).
+
+text_and_article(S, A) :-
+    session_doc(D), doc_node(D, 1, node(_, _, _, S, _, _)),
+    session_article_doc(E), doc_node(E, 1, node(_, _, _, A, _, _)).
+one_text(T) :- session_reset, session_do(add(text, "A", T, 10-10), ok(1)).
+
+test(new_inside_old) :-                     % found by its place, not by its text
+    T = "In fact, the order matters.", one_text(T),
+    session_do(rewrite(1, 0, 27, "the order matters."), ok), session_do(put_back(1), ok),
+    assertion(\+ session_passages(1, _)), text_and_article(S, A), assertion(S-A == T-T),
+    session_undo, text_and_article(S1, A1), assertion(S1-A1 == "the order matters."-T),
+    session_redo, text_and_article(S2, A2), assertion(S2-A2 == T-T).
+test(same_text_before) :-
+    one_text("yes. No."), session_do(rewrite(1, 5, 3, "yes."), ok),
+    session_passages(1, Ps), assertion(Ps == [passage(5, "yes.", "No.")]),
+    text_and_article(S, A), assertion(S-A == "yes. yes."-"yes. No.").
+test(two_rewrites_undo) :-
+    one_text("One. Two."), session_do(rewrite(1, 0, 4, "Uno."), ok), session_do(put_back(1), ok),
+    session_do(rewrite(1, 5, 4, "Due."), ok), session_undo, session_undo,
+    text_and_article(S, A), assertion(S-A == "Uno. Two."-"One. Two."),
+    session_redo, session_redo, text_and_article(S1, A1), assertion(S1-A1 == "One. Due."-"One. Two.").
+test(passage_follows_its_text) :-           % and stays grey with changes around it
+    one_text("a One. b"), session_do(rewrite(1, 2, 4, "Uno."), ok),
+    forall(member(T-P, ["xa Uno. b"-3, "xa Uno. b."-3, "Uno. b."-0, "UUno. b."-1, "Uno."-0, "Uno. Uno."-_, "Uno."-_]),
+           ( session_edit(1, text, "A", T), session_passages(1, Ps),
+             assertion(Ps = [passage(P, "Uno.", "One.")]) )),
+    session_end_edit,
+    session_edit(1, text, "A", "a Uno. b"), session_do(replace([1-("A"-"aa Uno. bb")]), ok),
+    session_passages(1, Qs), assertion(Qs == [passage(3, "Uno.", "One.")]),
+    session_edit(1, text, "A", "aa Un. bb"), assertion(\+ session_passages(1, _)),
+    session_undo, session_passages(1, Rs), assertion(Rs == Qs).
+test(accepted_stays_accepted) :-            % also in the steps of Undo
+    one_text("One."), session_do(rewrite(1, 0, 4, "Uno."), ok),
+    session_do(add(text, "B", 0-90), ok(_)), session_do(add(text, "C", 0-190), ok(_)), session_undo,
+    session_accept(1), session_undo, assertion(\+ session_passages(1, _)),
+    session_redo, session_redo, assertion(\+ session_passages(1, _)),
+    text_and_article(S, A), assertion(S-A == "Uno."-"Uno.").
+test(no_rewrite_of_a_rewrite, fail) :-
+    one_text("One. Two."), session_do(rewrite(1, 0, 4, "Uno."), ok), session_do(rewrite(1, 1, 5, "x"), _).
+test(version_7) :-                          % rewritten/3, without the place
+    tmp_file_stream(File, O, [encoding(utf8), extension(lcp)]),
+    format(O, 'node(1,text,"A").~ntext(1,"a Uno.").~nrewritten(1,"Uno.","One.").~nrewritten(1,"gone","x").~n', []), close(O),
+    call_cleanup(session_load(File), delete_file(File)),
+    session_passages(1, Ps), assertion(Ps == [passage(2, "Uno.", "One.")]).
+test(labels_in_a_new_version) :-            % kept; repeated only if both are in the article
+    one_text("One. \\label{l}"), session_do(rewrite(1, 14, 0, "\n\nUno. \\label{l}"), ok),
+    ref_problems(Ps), assertion(Ps == []),
+    session_accept(1), ref_problems(Qs), assertion(Qs == [duplicate(1, "l")]).
 
 test(changes, W == "") :-                   % null control
     lc_ai:changes("a \\cite{x} $a+b$", "b $a + b$ \\cite{x}", W).
@@ -611,6 +702,13 @@ test(proposals_together) :-                 % one Undo step; the heading takes i
     session_article_doc(A1), assertion(A1 == A0), session_proposals(Ps), assertion(length(Ps, 2)),
     session_accept(Id), session_proposals(Left), assertion(Left == []),
     session_undo, session_doc(D1), assertion(D1 == D0).
+test(text_accepted_with_heading) :-
+    one_idea, session_do(propose_all([item(section, "C", "", 40-500), item(text, "C", "x", 40-600)]), ok(Id)),
+    T is Id+1, session_accept(T), session_proposals(Left), assertion(Left == []).
+test(heading_takes_only_its_text) :-        % another proposal is now below it
+    one_idea, session_do(propose_all([item(section, "C", "", 40-500), item(text, "C", "x", 40-600)]), ok(Id)),
+    session_do(propose(1, "l", "P", "p", 40-550), ok(P)), T is Id+1,
+    session_accept(Id), session_proposals(Left), msort(Left, L), assertion(L == [T, P]).
 test(why_of_an_arrow) :-                    % kept with the arrow, lost with it, saved
     D0 = doc([node(2,text,"B","b",0,50), node(1,text,"A","a",0,0)], [arrow(1,2,solid,"")], []),
     set_why(D0, 1-2, solid, why("Because.", author), D1), assertion(valid_doc(D1)),

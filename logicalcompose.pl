@@ -1100,8 +1100,7 @@ show_passages(B) :->
     send(Old, for_all, message(@arg1, free)),
     get(B, ident, Id),
     (   session_passages(Id, Passages)
-    ->  get(B, text, Text),
-        forall(( member(New-_, Passages), once(sub_string(Text, S, L, _, New)) ),
+    ->  forall(( member(passage(S, New, _), Passages), string_length(New, L) ),
                new(_, fragment(TB, S, L, passage)))
     ;   true
     ).
@@ -2517,17 +2516,6 @@ place_to_rewrite(F, Doc, Id, Place) :-
         Place = place(end, Text)
     ).
 
-without_labels(Text0, Text) :-
-    (   once(sub_string(Text0, B, _, A0, "\\label{")),
-        sub_string(Text0, _, A0, 0, Rest),
-        once(sub_string(Rest, _, 1, A, "}"))
-    ->  sub_string(Text0, 0, B, _, Before),
-        sub_string(Rest, _, A, 0, After0),
-        without_labels(After0, After),
-        string_concat(Before, After, Text)
-    ;   Text = Text0
-    ).
-
 models_in_background(F, Next) :-
     catch(ai_models(Models), E, true),
     in_pce_thread(show_models(F, E, Models, Next)).
@@ -3477,8 +3465,7 @@ new_passage(F, Id:int, Place:prolog, New0:prolog, Changes:prolog, Position:prolo
         )
     ->  L = L0, New = New0, Where = "the grey text replaces the selected one"
     ;   string_length(Text, S), L = 0,
-        without_labels(New0, New1),             % the original still has them
-        string_concat("\n\n", New1, New),
+        string_concat("\n\n", New0, New),
         (   S0 == end
         ->  Where = "the new text is at the end, in grey"
         ;   Where = "the selected text has changed: the new one is at the end, in grey"
@@ -4050,7 +4037,7 @@ explain_ref(F, A:int, B:int) :->
 report_refs(F) :->
     "Say which label is missing or repeated; fail if none is"::
     session_doc(Doc),
-    doc_refs(Doc, _, [Problem|_]),
+    ref_problems([Problem|_]),
     (   Problem = undefined(Id, L)
     ->  title(Doc, Id, T),
         send(F, report, warning, '"%s" refers to %s, but nothing has that label', T, L)
