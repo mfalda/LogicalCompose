@@ -126,6 +126,7 @@ ai_article_question(Command, Doc0, Title, question(Command, article(Body), [Prom
     doc_order(Doc0, Ids),
     findall(I, ( member(Id, Ids), doc_node(Doc0, Id, node(_, Kind, T, _, _, _)),
                  same_part(Command, Kind, T),
+                 \+ in_abstract(Doc0, Id),
                  block(Doc0, Id, Block), member(I, Block) ), Is0),
     sort(Is0, Is),
     foldl(delete_idea, Is, Doc0, Doc),

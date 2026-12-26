@@ -176,6 +176,7 @@ own_label(Doc, Id, Label) :-
     ->  node_equation(Doc, Id, Label),
         Label \== ""
     ;   label_prefix(Kind, _),
+        \+ ( Kind == subsection, in_abstract(Doc, Id) ),    % it has no number
         doc_label(Doc, Id, Label)
     ),
     !.

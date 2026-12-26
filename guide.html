@@ -24,7 +24,8 @@ node. Undo and Redo (Ctrl+Z, Ctrl+Y) cover ideas, arrows and texts.</p>
 header. If a solid arrow does not allow the new place, the move is cancelled.</td></tr>
 <tr><th>Move a section</th><td>It takes along everything up to the next section:
 sub-sections, texts, figures, tables and equations. A sub-section takes only what is
-below it, up to the next heading, and the abstract its texts.</td></tr>
+below it, up to the next heading, and the abstract its texts and
+sub-sections.</td></tr>
 <tr><th>Move one node alone</th><td>Hold <b>Shift</b> while you drag it in the graph:
 a section then moves without its contents. In the text boxes the whole group always
 moves.</td></tr>
@@ -45,8 +46,11 @@ or the one above the list of errors.</td></tr>
 
 <h3>Special kinds</h3>
 <table>
-<tr><th>Abstract</th><td>A heading without a number. The texts below it, up to
-the next heading, belong to it.</td></tr>
+<tr><th>Abstract</th><td>A heading without a number. The texts and sub-sections below it, up to
+the next section, belong to it: the program closes the abstract after the last one. A
+sub-section there has no number: its title is printed in bold, before its text. To
+have several parts, use one abstract with sub-sections, not several
+abstracts.</td></tr>
 <tr><th>Figure, Table</th><td>The title is the caption, the text only the
 content, for example <tt>\includegraphics</tt> or a <tt>tabular</tt>.
 <i>Insert &gt; Figure...</i> asks for an image file; with a figure selected, it

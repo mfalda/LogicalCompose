@@ -42,7 +42,8 @@ old_marker("% Generato da LogicalCompose: le modifiche fatte qui vengono sovrasc
 %   Titles and texts are LaTeX and pass through unchanged. The title of a
 %   "text" node is only a name, and ends up in a comment. That of a figure or
 %   a table is its caption, that of an equation a comment too. The abstract
-%   comes first.
+%   comes first, with all its parts: its environment ends after the last one. A
+%   subsection there is a bold heading, on the line of its text.
 
 doc_body(Doc, Body) :-
     doc_parts(Doc, Abstract, Body0),
@@ -70,6 +71,8 @@ nodes_tex([], _, []).
 nodes_tex([Id|Ids], Doc, [S|Ss]) :-
     (   Ids = [Next|_], doc_node(Doc, Next, node(_, equation, _, _, _, _))
     ->  End = ""
+    ;   abstract_heading(Doc, Id, ""), Ids = [Next|_], doc_node(Doc, Next, node(_, text, _, _, _, _))
+    ->  End = ""                            % its text is in the next idea
     ;   End = "\n"
     ),
     node_tex(Doc, Id, End, S),
@@ -106,12 +109,30 @@ node_latex(Doc, Id, S) :-
                [Kind, Where, Body, Kind])
     ;   node_equation(Doc, Id, Label)
     ->  equation_tex(Text, Label, S)
+    ;   abstract_heading(Doc, Id, _)
+    ->  run_in(Title, Head),
+        string_concat(Head, Text, S)
     ;   heading(Kind, Title, Head),
         (   Head \== "", own_label(Doc, Id, Label), label_users(Doc, Label, [_|_])
         ->  format(string(S), "~w\\label{~w}~n~w", [Head, Label, Text])
         ;   string_concat(Head, Text, S)
         )
     ).
+
+%   Text is that of a subsection of the abstract, "" if it is blank
+
+abstract_heading(Doc, Id, Text) :-
+    doc_node(Doc, Id, node(_, subsection, _, Text0, _, _)),
+    in_abstract(Doc, Id),
+    !,
+    ( split_string(Text0, "", " \t\r\n", [""]) -> Text = "" ; Text = Text0 ).
+
+run_in(Title, Head) :-
+    (   sub_string(Title, _, 1, 0, Last), memberchk(Last, [":", ".", "?", "!"])
+    ->  End = ""
+    ;   End = ":"
+    ),
+    format(string(Head), "\\textbf{~w~w} ", [Title, End]).
 
 heading(section, T, S)      :- format(string(S), "\\section{~w}~n", [T]).
 heading(subsection, T, S) :- format(string(S), "\\subsection{~w}~n", [T]).

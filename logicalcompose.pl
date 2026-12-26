@@ -3945,7 +3945,7 @@ report_kind(F, Id:int) :->
     kind_name(Kind, Name),
     (   Kind == abstract
     ->  send(F, report, status,
-             'Abstract. The texts below it, up to the next heading, belong to it')
+             'Abstract. The texts and sub-sections below it, up to the next section, belong to it')
     ;   node_float(Doc, Id, _, Label)
     ->  send(F, report, status,
              '%s. The title is the caption; refer to it with %sref{%s}', Name, '\\', Label)

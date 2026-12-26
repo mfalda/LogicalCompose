@@ -119,7 +119,7 @@ live(Doc, problem(warning, Id, Msg)) :-
     ;   Kind \== text, lost_blank(Variables, text, Title, Name)    % that of a text is a comment
     ),
     format(string(Msg), "LaTeX drops the blank after \\~w: write \\~w{}", [Name, Name]).
-live(Doc, problem(warning, Id, "Another abstract: they are printed together")) :-
+live(Doc, problem(warning, Id, "Another abstract: they are printed together. For the parts of one, use sub-sections below it")) :-
     doc_order(Doc, Ids),
     findall(I, ( member(I, Ids), doc_node(Doc, I, node(_, abstract, _, _, _, _)) ), [_|More]),
     member(Id, More).

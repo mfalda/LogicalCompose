@@ -574,6 +574,42 @@ test(known_problem) :-                      % the whole name, not a part of it
 
 :- end_tests(latex).
 
+:- begin_tests(abstract, [cleanup(session_reset)]).
+
+parts(D) :-                                 % the text of Methods is in another idea
+    D = doc([node(1,abstract,"Abstract","",0,0), node(2,subsection,"Background","Old $x$.",0,50),
+             node(3,subsection,"Methods","",0,100), node(4,text,"T","New.",0,150), node(5,subsection,"Why?","So.",0,200),
+             node(6,section,"Intro","",0,250), node(7,subsection,"Aim","One.",0,300)], [], [5-"sec:why", 7-"sec:aim"]).
+
+test(container, B-C == [1,2,3,4,5]-[6,7]) :- parts(D), block(D, 1, B), block(D, 6, C).
+test(one_environment) :-
+    parts(D), doc_body(D, S0), split_string(S0, "\n", "", Ls0),
+    exclude([L]>>( L == "" ; string_concat("%", _, L) ), Ls0, Ls),
+    assertion(Ls == ["\\begin{abstract}", "\\textbf{Background:} Old $x$.", "\\textbf{Methods:} ", "New.",
+                     "\\textbf{Why?} So.", "\\end{abstract}", "\\section{Intro}", "\\subsection{Aim}", "One."]),
+    assertion(sub_string(S0, _, _, _, "\\textbf{Methods:} \n% [node 4] T\nNew.")).     % one paragraph
+test(no_number_no_label, Ls == ["sec:aim"]) :-
+    parts(D), findall(L, ( member(I, [5,7]), own_label(D, I, L) ), Ls).
+test(text_before_a_section, B == [1,2]) :-  % as before: a text is in the abstract, a figure is not
+    block(doc([node(1,abstract,"A","a",0,0), node(2,text,"T","t",0,50), node(3,figure,"F","f",0,100)], [], []), 1, B).
+test(several, Ids == [2]) :-                % a warning only if they are really more than one
+    parts(D),
+    findall(I, ( lc_problems:live(doc([node(1,abstract,"A","a",0,0), node(2,abstract,"B","b",0,50)], [], []), problem(_, I, M)),
+                 string_concat("Another", _, M) ), Ids),
+    assertion(\+ ( lc_problems:live(D, problem(_, _, M)), string_concat("Another", _, M) )).
+test(conclusions_of_the_abstract) :-        % are not those of the article
+    D = doc([node(1,abstract,"A","",0,0), node(2,subsection,"Conclusions","Short.",0,50), node(3,section,"Conclusions","Long.",0,100), node(4,section,"X","Y.",0,150)], [], []),
+    ai_article_question(conclusions, D, "T", question(_, article(B), _, _)),
+    assertion(sub_string(B, _, _, _, "Short.")), assertion(\+ sub_string(B, _, _, _, "Long.")).
+test(compiled, [condition(absolute_file_name(path(latexmk), _, [access(execute), extensions(['', exe]), file_errors(fail)]))]) :-
+    parts(D), tmp_file(lc, Dir), make_directory(Dir), directory_file_path(Dir, 'a.tex', Tex),
+    export_tex(D, Tex), compile_tex(Tex, R), assertion(R = ok(_)),
+    no_article(A), render_doc(D, context(none, none, A, []), 600, Dir2, Rs),
+    forall(member(I, [1,2,3,4,5,7]), assertion(memberchk(I-image(_), Rs))),
+    delete_directory_and_contents(Dir2), delete_directory_and_contents(Dir).
+
+:- end_tests(abstract).
+
 :- begin_tests(variables, [cleanup(session_reset)]).
 
 vars([variable("n", 0, "120"), variable("total", 0, "\\inteval{\\n+30}"), variable("vect", 1, "\\mathbf{#1}")]).

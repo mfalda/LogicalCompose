@@ -1,108 +1,123 @@
-% LogicalCompose 7
+% LogicalCompose 9
 % node(Id, Kind, Title), position(Id, X, Y), text(Id, LaTeX)
 % label(Id, Label): the \label of a figure, a table, an equation or a section
 % arrow(From, To, Style, Label): a solid arrow means "From comes before To"
 % why(From, To, Style, Text, By): the reason of an arrow, by author, ai or doubt
+% variable(Name, Arguments, LaTeX): a command of the author
 
 node(18, abstract, "Abstract").
 position(18, 30, 20).
-text(18, "An article has a line of text, while the ideas behind it form a network: some must come before others, some are only related. LogicalCompose is an editor in which the author draws this network as a graph and writes the text of each idea. The two views are kept in step, and the text never puts an idea before one that it depends on. This article defines that rule, describes the program, compares it with a similar one, and lists its limits. It is also an example: it is a project of LogicalCompose, and what it describes can be tried on it.").
+node(33, subsection, "Problem").
+position(33, 230, 90).
+text(33, "An article has a line of text, while the ideas behind it form a network: some must come before others, some are only related.").
+label(33, "sec:problem").
+node(34, subsection, "Program").
+position(34, 230, 160).
+text(34, "\\program{} is an editor in which the author draws this network as a graph and writes the text of each idea. The two views are kept in step, and the text never puts an idea before one that it depends on.").
+label(34, "sec:program").
+node(35, subsection, "Contents").
+position(35, 230, 230).
+text(35, "This article defines that rule, describes the program, compares it with a similar one, and lists its limits. It is also an example: it is a project of \\program{}, and what it describes can be tried on it.").
+label(35, "sec:contents").
 node(1, section, "Introduction").
-position(1, 30, 90).
+position(1, 30, 300).
 label(1, "sec:introduction").
 node(2, text, "Two separate steps").
-position(2, 430, 160).
-text(2, "Organising ideas and writing the text are often two separate steps, done with two separate tools. VISAR \\cite{zhang2023} joins them: a visual outline and the text are kept in step. This article describes LogicalCompose, which does the same with a different aim: whatever the author moves, the text always respects the logical order of the ideas.").
+position(2, 430, 370).
+text(2, "Organising ideas and writing the text are often two separate steps, done with two separate tools. VISAR \\cite{zhang2023} joins them: a visual outline and the text are kept in step. This article describes \\program{}, which does the same with a different aim: whatever the author moves, the text always respects the logical order of the ideas.").
 node(19, text, "Plan of the article").
-position(19, 430, 242).
+position(19, 430, 452).
 text(19, "Section~\\ref{sec:method} says what the logical order is and when it exists. Section~\\ref{sec:the-program} describes the program, Section~\\ref{sec:comparison} compares it with VISAR, and Section~\\ref{sec:limits} says what it does not do.").
 node(3, section, "Method").
-position(3, 30, 312).
+position(3, 30, 522).
 label(3, "sec:method").
 node(4, text, "Definition of precedence").
-position(4, 630, 382).
-text(4, "Each idea is a node of a graph. We write $A \\prec B$ if $B$ uses what $A$ introduces, and draw a solid arrow from $A$ to $B$. The order of the text is a list of all the ideas such that\n\\begin{equation}\\label{eq:order}\nA \\prec B \\;\\Rightarrow\\; \\mathrm{pos}(A) < \\mathrm{pos}(B).\n\\end{equation}\nThe characteristic function of the solid arrows is").
+position(4, 630, 592).
+text(4, "Each idea is a node of a graph. We write $\\before{A}{B}$ if $B$ uses what $A$ introduces, and draw a solid arrow from $A$ to $B$. The order of the text is a list of all the ideas such that\n\\begin{equation}\\label{eq:order}\n\\before{A}{B} \\;\\Rightarrow\\; \\pos{A} < \\pos{B}.\n\\end{equation}\nThe characteristic function of the solid arrows is").
 node(17, equation, "Characteristic function").
-position(17, 830, 464).
+position(17, 830, 674).
 text(17, "\\chi(A,B) = \\left\\{\\begin{array}{ll}\n1 & \\text{if a solid arrow goes from $A$ to $B$,}\\\\\n0 & \\text{otherwise.}\n\\end{array}\\right.").
 label(17, "eq:characteristic-function").
 node(5, text, "Two kinds of arrow").
-position(5, 665, 546).
+position(5, 665, 756).
 text(5, "Not every relation limits the order. In Figure~\\ref{fig:arrows}, $A$ must come before $B$, while $C$ can stand anywhere. Both kinds of arrow can have a label that names the relation, such as \\emph{defines} or \\emph{supports}. It can also have a reason, a note that says why it is there; only the author sees it.").
 node(14, figure, "A solid arrow limits the order, a dotted one does not. Drawn in \\LaTeX").
-position(14, 830, 628).
+position(14, 830, 838).
 text(14, "\\setlength{\\unitlength}{1mm}\n\\begin{picture}(96,14)\n\\put(0,2){\\framebox(20,9){$A$}}\n\\put(38,2){\\framebox(20,9){$B$}}\n\\put(76,2){\\framebox(20,9){$C$}}\n\\put(20,6.5){\\vector(1,0){18}}\n\\put(29,8){\\makebox(0,0)[b]{\\scriptsize defines}}\n\\multiput(76,6.5)(-2,0){8}{\\line(-1,0){1}}\n\\put(60,6.5){\\vector(-1,0){2}}\n\\put(67,8){\\makebox(0,0)[b]{\\scriptsize supports}}\n\\end{picture}").
 label(14, "fig:arrows").
 node(6, text, "When an order exists").
-position(6, 430, 698).
-text(6, "An order that satisfies (\\ref{eq:order}) exists if and only if the solid arrows form no cycle. Kahn \\cite{kahn1962} described a procedure that finds one. For this reason LogicalCompose refuses a solid arrow that would close a cycle.\n\nWith the function in \\eqref{eq:characteristic-function}, and since no two ideas have the same position, (\\ref{eq:order}) becomes\n$$\\chi(A,B)\\,\\bigl(\\mathrm{pos}(B)-\\mathrm{pos}(A)\\bigr) \\ge 0 \\quad\\text{for all $A$ and $B$.}$$").
+position(6, 430, 908).
+text(6, "An order that satisfies (\\ref{eq:order}) exists if and only if the solid arrows form no cycle. Kahn \\cite{kahn1962} described a procedure that finds one. For this reason \\program{} refuses a solid arrow that would close a cycle.\n\nWith the function in \\eqref{eq:characteristic-function}, and since no two ideas have the same position, (\\ref{eq:order}) becomes\n$$\\chi(A,B)\\,\\bigl(\\pos{B}-\\pos{A}\\bigr) \\ge 0 \\quad\\text{for all $A$ and $B$.}$$").
 node(20, text, "Which order is chosen").
-position(20, 430, 802).
-text(20, "The arrows usually allow more than one order. LogicalCompose chooses with the height of the nodes: among the ideas whose predecessors are already in the text, the highest one comes next. To change the order, the author moves a node, or drags a paragraph in the text. A move against a solid arrow is undone, and that arrow is shown in red.").
+position(20, 430, 1012).
+text(20, "The arrows usually allow more than one order. \\program{} chooses with the height of the nodes: among the ideas whose predecessors are already in the text, the highest one comes next. To change the order, the author moves a node, or drags a paragraph in the text. A move against a solid arrow is undone, and that arrow is shown in red.").
 node(7, section, "The program").
-position(7, 30, 862).
+position(7, 30, 1072).
 label(7, "sec:the-program").
 node(21, subsection, "Graph and text").
-position(21, 230, 932).
+position(21, 230, 1142).
 label(21, "sec:graph-and-text").
 node(8, text, "Implementation").
-position(8, 395, 1002).
-text(8, "LogicalCompose is written in SWI-Prolog \\cite{wielemaker2012}, with its graphical library XPCE. The automatic layout is simpler than the general methods for directed graphs, such as \\cite{gansner1993}: each idea has a row of its own, in the order of the text, and a column that depends on its kind.").
+position(8, 395, 1212).
+text(8, "\\program{} is written in SWI-Prolog \\cite{wielemaker2012}, with its graphical library XPCE. The automatic layout is simpler than the general methods for directed graphs, such as \\cite{gansner1993}: each idea has a row of its own, in the order of the text, and a column that depends on which of the \\kinds{} kinds it is.").
 node(9, text, "The window").
-position(9, 690, 1072).
+position(9, 690, 1282).
 text(9, "Figure~\\ref{fig:window} shows the window with this article. On the left is the graph; on the right each idea has a text box, in the order of the article, where the author writes \\LaTeX{}. The same boxes can also show the text as \\LaTeX{} renders it.").
 node(15, figure, "The window of LogicalCompose with this article. From an image file").
-position(15, 890, 1142).
+position(15, 890, 1352).
 text(15, "\\includegraphics[width=0.95\\linewidth]{screenshot.png}").
 label(15, "fig:window").
 node(22, text, "Kinds of ideas").
-position(22, 430, 1212).
-text(22, "An idea is a section, a sub-section, a text, a figure, a table, an equation or the abstract. The title of a figure or of a table is its caption, and its label is made from the title: it follows the title until a text refers to it, and then it stays.").
+position(22, 430, 1422).
+text(22, "There are \\kinds{} kinds of ideas: \\headings{} are headings, that is the abstract, a section and a sub-section, and \\contents{} have contents of their own, that is a text, a figure, a table and an equation. The title of a figure or of a table is its caption, and its label is made from the title: it follows the title until a text refers to it, and then it stays.").
+node(36, text, "Variables").
+position(36, 430, 1492).
+text(36, "A number, a name or a notation that comes back can be defined once, as a variable, and used in all the texts. In this article the name of the program, the numbers of the kinds of ideas and the notations $\\before{A}{B}$ and $\\pos{A}$ are variables: to change one, the author changes its definition.").
 node(23, subsection, "Checks while writing").
-position(23, 230, 1282).
+position(23, 230, 1562).
 label(23, "sec:checks-while-writing").
 node(24, text, "Transitions").
-position(24, 630, 1364).
-text(24, "After a change of the order, a paragraph may follow something else than before. LogicalCompose marks the paragraphs whose previous neighbour is another one, until the author has read them again, or until the old neighbour comes back.").
+position(24, 630, 1644).
+text(24, "After a change of the order, a paragraph may follow something else than before. \\program{} marks the paragraphs whose previous neighbour is another one, until the author has read them again, or until the old neighbour comes back.").
 node(25, text, "Errors and warnings").
-position(25, 430, 1434).
+position(25, 430, 1714).
 text(25, "A list along the bottom of the window collects the problems: references without a label and unknown citations while the author writes, then the errors and warnings of \\LaTeX{} when the PDF is made. Each one leads to its text box.").
 node(26, subsection, "Output").
-position(26, 230, 1516).
+position(26, 230, 1796).
 label(26, "sec:output").
 node(27, text, "What it writes").
-position(27, 430, 1586).
+position(27, 430, 1866).
 text(27, "The article becomes a \\LaTeX{} file and a PDF, with the references taken from a Bib\\TeX{} file. A double click in the PDF goes to the text of that place, and a command goes the other way, by means of Sync\\TeX{} \\cite{laurens2008}. The article can also be saved with its images and references in one ZIP file, and the graph can be exported in Turtle \\cite{turtle2014}, where the label of an arrow is the verb of a statement.").
 node(28, subsection, "Proposals of a language model").
-position(28, 230, 1656).
+position(28, 230, 1936).
 label(28, "sec:proposals-of-a-language-model").
 node(29, text, "What a model may do").
-position(29, 430, 1738).
+position(29, 430, 2018).
 text(29, "If the author wants, a language model, normally on the same computer, can suggest points to discuss, raise objections to an idea, look for evidence in the abstracts of the references, rewrite a passage, draft the abstract and the conclusions, or write the reasons of the arrows. Its answers are proposals: they are shown in grey, and stay out of the \\LaTeX{} file and of the PDF until the author accepts them. The program checks what it can, for example that a quotation is really in the abstract it comes from. Whether an answer is right is for the author to judge.").
 node(10, section, "Comparison").
-position(10, 30, 1820).
+position(10, 30, 2100).
 label(10, "sec:comparison").
 node(11, text, "What changes").
-position(11, 630, 1890).
-text(11, "Table~\\ref{tab:tools} compares LogicalCompose with VISAR. What it says about VISAR comes from the article that presents it \\cite{zhang2023}: we have not tried that program. In particular, a rule on the order may exist without being described there.").
+position(11, 630, 2170).
+text(11, "Table~\\ref{tab:tools} compares \\program{} with VISAR. What it says about VISAR comes from the article that presents it \\cite{zhang2023}: we have not tried that program. In particular, a rule on the order may exist without being described there.").
 node(16, table, "Main differences between the two programs").
-position(16, 830, 1960).
-text(16, "\\begin{tabular}{lll}\n\\hline\n & VISAR & LogicalCompose \\\\\n\\hline\nShape of the graph & tree & no cycles of solid arrows \\\\\nRelations & four types & free labels, two styles \\\\\nRule on the order & none described & solid arrows \\\\\nFirst draft & by a language model & by the author \\\\\nHelp of a model & part of the program & optional, to be accepted \\\\\n\\hline\n\\end{tabular}").
+position(16, 830, 2240).
+text(16, "\\begin{tabular}{lll}\n\\hline\n & VISAR & \\program{} \\\\\n\\hline\nShape of the graph & tree & no cycles of solid arrows \\\\\nRelations & four types & free labels, two styles \\\\\nRule on the order & none described & solid arrows \\\\\nFirst draft & by a language model & by the author \\\\\nHelp of a model & part of the program & optional, to be accepted \\\\\n\\hline\n\\end{tabular}").
 label(16, "tab:tools").
 node(12, section, "Limits").
-position(12, 30, 2030).
+position(12, 30, 2310).
 label(12, "sec:limits").
 node(13, text, "What the order does not guarantee").
-position(13, 430, 2100).
+position(13, 430, 2380).
 text(13, "A valid order is not always a text that reads well. The arrows are drawn by the author, and the program cannot know whether one is missing or wrong. The marks on the transitions say where to look, not what to write.").
 node(30, text, "What is missing").
-position(30, 430, 2203).
-text(30, "LogicalCompose has been tried on one Windows computer, and no study with users has been done: this article makes no claim about how much it helps. The references go through Bib\\TeX{} only, there is no autosave, and removing an idea also removes the order that went through it.").
+position(30, 430, 2483).
+text(30, "\\program{} has been tried on one Windows computer, and no study with users has been done: this article makes no claim about how much it helps. The references go through Bib\\TeX{} only, there is no autosave, and removing an idea also removes the order that went through it.").
 node(31, section, "Conclusions").
-position(31, 30, 2273).
+position(31, 30, 2553).
 label(31, "sec:conclusions").
 node(32, text, "In short").
-position(32, 430, 2343).
+position(32, 430, 2623).
 text(32, "A graph with two kinds of arrow is enough to keep a text in a logical order while its author rearranges it. The solid arrows give the rule, the height of the nodes gives the choice, and the rest of the program helps to find what a move has left to mend.").
 arrow(1, 2, solid, "").
 arrow(1, 3, solid, "").
@@ -149,3 +164,10 @@ keyword("\\LaTeX{}").
 keyword("directed graphs").
 keyword("topological sorting").
 bibliography('example-article.bib').
+variable("before", 2, "#1 \\prec #2").
+variable("contents", 0, "4").
+variable("headings", 0, "3").
+variable("kinds", 0, "\\inteval{\\headings+\\contents}").
+variable("pos", 1, "\\mathrm{pos}(#1)").
+variable("program", 0, "LogicalCompose").
+reread(36, 32).

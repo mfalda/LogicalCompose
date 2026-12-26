@@ -31,6 +31,7 @@
             move_block/4,           % +Doc0, +Id, +X-Y, -Result
             move_in_order/4,        % +Doc0, +Id, +Before, -Result
             block/3,                % +Doc, +Id, -Ids
+            in_abstract/2,          % +Doc, +Id
             arrange/3,              % +Doc0, +Positions, -Doc
             add_edge/3,             % +Doc0, +A-B, -Result
             delete_edge/3,          % +Doc0, +A-B, -Doc
@@ -143,8 +144,8 @@ move_node(doc(Ns0, Es, Ls), Id, X-Y, Result) :-
 
 %!  block(+Doc, +Id, -Ids)
 %   Ids that move together with Id in the text: a section takes along
-%   everything up to the next section, a subsection and the abstract take
-%   their texts.
+%   everything up to the next section, a subsection takes its texts, and the
+%   abstract its texts and its subsections with theirs.
 
 block(Doc, Id, [Id|Block]) :-
     doc_order(Doc, Order),
@@ -161,10 +162,20 @@ under([I|Is], Kind, Doc, [I|Block]) :-
 under(_, _, _, []).
 
 inside(text, abstract).
+inside(subsection, abstract).
 inside(subsection, section).
 inside(Kind, Section) :-
     memberchk(Kind, [text, figure, table, equation]),
     memberchk(Section, [section, subsection]).
+
+%!  in_abstract(+Doc, +Id) is semidet.
+%   Id is a part of the abstract, but not its heading
+
+in_abstract(Doc, Id) :-
+    doc_node(Doc, A, node(_, abstract, _, _, _, _)),
+    block(Doc, A, [_|Parts]),
+    memberchk(Id, Parts),
+    !.
 
 kind(Doc, Id, Kind) :-
     doc_node(Doc, Id, node(_, Kind, _, _, _, _)),
