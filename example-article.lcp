@@ -170,4 +170,3 @@ variable("headings", 0, "3").
 variable("kinds", 0, "\\inteval{\\headings+\\contents}").
 variable("pos", 1, "\\mathrm{pos}(#1)").
 variable("program", 0, "LogicalCompose").
-reread(36, 32).
