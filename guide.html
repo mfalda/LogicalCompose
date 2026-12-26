@@ -97,6 +97,16 @@ with <i>File &gt; Bibliography...</i> <i>Insert &gt; Citation...</i> writes the
 command and opens the list.</td></tr>
 <tr><th><tt>\ref{</tt></th><td>Suggests sections, figures, tables, equations and
 other labels. The same as <i>Insert &gt; Reference...</i></td></tr>
+<tr><th>Variables</th><td><i>Edit &gt; Variables...</i> (F10) keeps names for what must be
+the same everywhere: <tt>patients</tt> that stands for <tt>120</tt>, for example. In the
+texts write <tt>\patients{}</tt>; the list after <tt>\</tt> suggests it. Without the
+<tt>{}</tt>, LaTeX drops the blank that follows, and the list of problems says so. Inside a
+formula, a length or a calculation write only <tt>\patients</tt>. With
+arguments it is a command of yours: <tt>vect</tt>, one argument,
+<tt>\mathbf{#1}</tt>. A definition can use other variables. A new name also changes in the
+texts; if you delete a variable, its value takes its place there.</td></tr>
+<tr><th>"x=" on a node</th><td>Its text uses variables. Keep the pointer on it to read their
+values, or click it to open their window.</td></tr>
 <tr><th>In these lists</th><td>Arrow keys, then Return, Tab or a click. Escape
 closes. Ctrl+Space opens the list again, also inside an existing
 <tt>\cite{}</tt> or <tt>\ref{}</tt>.</td></tr>

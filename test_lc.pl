@@ -20,6 +20,8 @@
 :- use_module(lc_recent).
 :- use_module(lc_ai).
 :- use_module(lc_article).
+:- use_module(lc_variables).
+:- use_module(lc_render).
 :- use_module(lc_problems).
 :- use_module(lc_turtle).
 :- use_module(library(zip)).
@@ -571,6 +573,119 @@ test(known_problem) :-                      % the whole name, not a part of it
            assertion(\+ lc_problems:known(Live, problem(warning, 0, M)))).
 
 :- end_tests(latex).
+
+:- begin_tests(variables, [cleanup(session_reset)]).
+
+vars([variable("n", 0, "120"), variable("total", 0, "\\inteval{\\n+30}"), variable("vect", 1, "\\mathbf{#1}")]).
+
+%   Variable, and part of what is wrong with it, or ok
+checked(variable("rate", 0, "12.5\\%"), ok).
+checked(variable("pair", 2, "(#1, #2)"), ok).
+checked(variable("rate", 0, "12.5%"), "\\%").
+checked(variable("n2", 0, "x"), "letters").
+checked(variable("età", 0, "x"), "letters").
+checked(variable("", 0, "x"), "name").
+checked(variable("ended", 0, "x"), "end").
+checked(variable("alpha", 0, "x"), "LaTeX").
+checked(variable("n", 0, "x"), "already a variable").
+checked(variable("mine", 0, "x"), "preamble").
+checked(variable("other", 0, "x"), "preamble").
+checked(variable("rate", 0, " "), "stands for").
+checked(variable("rate", 0, "{x"), "braces").
+checked(variable("rate", 0, "}{"), "braces").
+checked(variable("rate", 0, "\\{"), ok).
+checked(variable("rate", 0, "x\\"), "braces").
+checked(variable("rate", 0, "#1"), "no arguments").
+checked(variable("rate", 1, "#2"), "#1 to #1").
+checked(variable("rate", 0, "\\rate"), "by itself").
+
+test(problem, [forall(checked(V, Expected))]) :-
+    vars(Vs),
+    (   variable_problem(V, none, Vs, "\\newcommand*{\\mine}{x} \\def\\other{y} % \\def\\rate{z}\n", M) -> true ; M = ok ),
+    (   Expected == ok -> assertion(M == ok) ; assertion(sub_string(M, _, _, _, Expected)) ).
+test(cycle, true(sub_string(M, _, _, _, "by itself"))) :-
+    vars(Vs), variable_problem(variable("n", 0, "\\total"), "n", Vs, "", M), !.
+test(same_name) :-                          % null control: "n" changes its value
+    vars(Vs), assertion(\+ variable_problem(variable("n", 0, "130"), "n", Vs, "", _)).
+
+lost("a \\n of b", text, yes).
+lost("a \\n\nof b", text, yes).
+lost("\\n (x)", text, yes).
+lost("\\n \\emph{x}", text, yes).
+lost("\\n{} of", text, no).
+lost("\\n\\ of", text, no).
+lost("\\n, of", text, no).
+lost("\\n \\\\ of", text, no).
+lost("\\n\n\nof", text, no).
+lost("\\nn of", text, no).
+lost("\\\\n of", text, no).
+lost("$\\n x$", text, no).
+lost("\\n x", equation, no).
+lost("% \\n of", text, no).
+lost("\\vect x", text, no).
+test(lost_blank, [forall(lost(T, K, Expected))]) :-
+    vars(Vs), ( lost_blank(Vs, K, T, "n") -> R = yes ; R = no ), assertion(R == Expected).
+
+test(rename, T == "\\m{} \\nn \\\\n $\\m^2$") :- rename_in("n", "m", "\\n{} \\nn \\\\n $\\n^2$", T).
+test(value) :-
+    forall(member(V-T0-T, ["12"-"\\n{} a \\n b \\n"-"12 a 12 b 12", "ab"-"\\emph\\n x"-"\\emph{ab} x",
+                           "\\pi"-"\\n{}x"-"\\pi{}x", "12"-"\\nn"-"\\nn"]),
+           ( value_in("n", V, T0, S), assertion(S == T) )).
+test(behind, Ns == ["total", "n"]) :-
+    vars(Vs), variables_behind(Vs, "\\total{}", Us), findall(N, member(variable(N, _, _), Us), Ns).
+
+with_vars(Texts) :-
+    session_reset, vars(Vs),
+    forall(member(V, Vs), session_set_variable(none, V, ok)),
+    forall(nth1(I, Texts, T), ( Y is I*100, session_do(add(text, "T", T, 10-Y), ok(I)) )).
+now(Defs, Texts) :-
+    session_variables(Vs), findall(N-D, member(variable(N, _, D), Vs), Defs),
+    session_doc(D0), doc_order(D0, Ids), findall(T, ( member(I, Ids), doc_node(D0, I, node(_, _, _, T, _, _)) ), Texts).
+
+test(none_behind, fail) :- vars(Vs), variables_behind(Vs, "a", [_|_]).     % and does not loop
+
+test(rename_everywhere) :-                  % one step of Undo
+    with_vars(["\\n{} a", "b"]), now(D0, T0),
+    session_set_variable("n", variable("m", 0, "121"), ok), now(D1, T1),
+    assertion(D1-T1 == ["m"-"121", "total"-"\\inteval{\\m+30}", "vect"-"\\mathbf{#1}"]-["\\m{} a", "b"]),
+    session_undo, now(D2, T2), assertion(D2-T2 == D0-T0),
+    session_redo, now(D3, T3), assertion(D3-T3 == D1-T1).
+test(delete_puts_the_value) :-
+    with_vars(["\\n{} a"]), session_set_variable("n", none, ok), now(D, T),
+    assertion(D-T == ["total"-"\\inteval{120+30}", "vect"-"\\mathbf{#1}"]-["120 a"]).
+test(refused) :-
+    with_vars(["\\vect{x} \\n{}", "c"]), now(D0, T0),
+    session_set_variable("vect", none, R1), assertion(R1 == arguments),
+    session_set_article(article("With \\n{}", [], "", [])),
+    session_set_variable("n", none, R2), assertion(R2 == article),
+    session_set_variable("n", variable("m", 0, "1"), R3), assertion(R3 == article),
+    no_article(A), session_set_article(A),
+    session_do(rewrite(1, 0, 8, "\\vect{y}"), ok), now(_, T1),
+    session_set_variable("vect", variable("vec", 1, "#1"), R4), assertion(R4 == proposal(1)),
+    session_set_variable("n", variable("n", 0, "121"), R5), assertion(R5 == ok),    % the value alone
+    now(D2, T2), assertion(T2 == T1), assertion(D2 \== D0), assertion(T0 \== T1).
+test(saved) :-
+    with_vars(["\\n{}"]), session_variables(Vs), tmp_file_stream(File, O, [extension(lcp), encoding(utf8)]), close(O),
+    call_cleanup(( session_save(File), session_reset, session_variables(None), session_load(File) ), delete_file(File)),
+    assertion(None == []), session_variables(Us), assertion(Us == Vs).
+test(suggested, S == ["\\total{}"-0, "\\vect{}"-1]) :-
+    vars(Vs), findall(I-B, ( member(F, ["tota", "vec"]), choices(command(F), Vs, [choice(_, I, B)|_]) ), S).
+test(known_to_the_model) :-                 % with the values behind it, and only those
+    with_vars(["In \\total{} cases."]), session_doc(D), ai_question(points, D, "T", 1, none, question(_, _, [P], _)),
+    forall(member(X, ["\\newcommand{\\n}{120}", "\\newcommand{\\total}"]), assertion(sub_string(P, _, _, _, X))),
+    assertion(\+ sub_string(P, _, _, _, "\\newcommand{\\vect}")).
+test(compiled, [condition(absolute_file_name(path(pdftotext), _, [access(execute), extensions(['', exe]), file_errors(fail)]))]) :-
+    with_vars(["Of \\total{} people, \\n{} said $\\vect{x}$."]), session_doc(D), session_variables(Vs),
+    no_article(A0), A0 = article(_, As, T, Ks), A = article("About \\n{} people", As, T, Ks),
+    tmp_file(lc, Dir), make_directory(Dir), directory_file_path(Dir, 'v.tex', Tex), directory_file_path(Dir, 'v.pdf', Pdf),
+    export_tex(D, none, A, Vs, Tex), compile_tex(Tex, R), assertion(R = ok(_)),
+    process_create(path(pdftotext), [Pdf, '-'], [stdout(pipe(O))]), read_string(O, _, S), close(O),
+    forall(member(X, ["About 120 people", "Of 150 people, 120 said"]), assertion(sub_string(S, _, _, _, X))),
+    export_tex(D, none, A, [], Tex), compile_tex(Tex, R0), assertion(R0 = failed(_, _)),     % null control
+    render_doc(D, context(none, none, A, Vs), 600, Dir2, [1-V]), assertion(V = image(_)),
+    delete_directory_and_contents(Dir2), delete_directory_and_contents(Dir).
+
+:- end_tests(variables).
 
 :- begin_tests(syntax).
 

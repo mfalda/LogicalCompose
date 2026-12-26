@@ -4,6 +4,7 @@
             export_tex/2,           % +Doc, +TexFile
             export_tex/3,           % +Doc, +BibFile, +TexFile
             export_tex/4,           % +Doc, +BibFile, +Article, +TexFile
+            export_tex/5,           % +Doc, +BibFile, +Article, +Variables, +TexFile
             compile_tex/2,          % +TexFile, -Result
             compile_tex/3,          % +TexFile, -Result, -Logs
             compile_tex/4,          % +TexFile, +Keep, -Result, -Logs
@@ -23,6 +24,7 @@
 :- use_module(lc_bib).
 :- use_module(lc_refs).
 :- use_module(lc_article).
+:- use_module(lc_variables).
 :- use_module(lc_config).
 :- use_module(library(lists)).
 :- use_module(library(apply)).
@@ -172,6 +174,7 @@ preamble_file(Tex, Pre) :-
 %!  export_tex(+Doc, +File)
 %!  export_tex(+Doc, +Bib, +File)
 %!  export_tex(+Doc, +Bib, +Article, +File)
+%!  export_tex(+Doc, +Bib, +Article, +Variables, +File)
 %   The preamble (class, packages) is a separate file, created only if
 %   missing: it belongs to the user and is never rewritten. For Article, and
 %   how it combines with the preamble, see lc_article.
@@ -185,6 +188,9 @@ export_tex(Doc, Bib, File) :-
     export_tex(Doc, Bib, Article, File).
 
 export_tex(Doc, Bib, Article, File) :-
+    export_tex(Doc, Bib, Article, [], File).
+
+export_tex(Doc, Bib, Article, Variables, File) :-
     marker(Marker),
     (   exists_file(File),
         \+ ( read_file_to_string(File, Old, [encoding(utf8)]),
@@ -203,13 +209,14 @@ export_tex(Doc, Bib, Article, File) :-
     read_file_to_string(Pre, Preamble, [encoding(utf8)]),
     doc_parts(Doc, Abstract, Body),
     class_tex(Article, Class),
+    variables_tex(Variables, Definitions),
     title_tex(Article, Preamble, Titles),
     front_tex(Article, Preamble, Abstract, Front),
     string_concat(Front, Body, All),
     bibliography(Bib, All, Pre, Article, File, Refs),
     format(string(S),
-           "~s~n~s\\input{~w}~n~s\\begin{document}~n~s~s\\end{document}~n",
-           [Marker, Class, PreName, Titles, All, Refs]),
+           "~s~n~s\\input{~w}~n~s~s\\begin{document}~n~s~s\\end{document}~n",
+           [Marker, Class, PreName, Definitions, Titles, All, Refs]),
     write_file(File, S).
 
 %   The list of references, if something is cited: without citations BibTeX

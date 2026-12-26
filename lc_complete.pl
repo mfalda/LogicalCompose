@@ -15,6 +15,7 @@
 :- use_module(lc_bib).
 :- use_module(lc_refs).
 :- use_module(lc_config).
+:- use_module(lc_variables).
 
 %!  completion_context(+Before, -Context) is semidet.
 %   Before is the paragraph up to the caret. Context is cite(Fragment), while
@@ -94,7 +95,8 @@ key_context(cite(F), F).
 key_context(ref(F), F).
 
 %!  choices(+Context, +Refs, -Choices)
-%   Refs come from the .bib file for cite(_), from ref_targets/2 for ref(_)
+%   Refs come from the .bib file for cite(_), from ref_targets/2 for ref(_), and
+%   are the author's variables for command(_)
 
 choices(cite(Fragment), Refs, Choices) :-
     search_words(Fragment, Words),
@@ -113,10 +115,13 @@ choices(ref(Fragment), Targets, Choices) :-
 
 %   Commands that start with the fragment, or environments whose name does.
 %   Those with the same capitals come first: \gamma and \Gamma both exist.
-%   There is nothing to suggest if the command is already complete.
+%   There is nothing to suggest if the command is already complete. The author's
+%   variables come before the commands of LaTeX.
 
-choices(command(Fragment), _, Choices) :-
-    latex_commands(Commands),
+choices(command(Fragment), Variables, Choices) :-
+    latex_commands(Commands0),
+    variable_commands(Variables, Own),
+    append(Own, Commands0, Commands),
     include(starts(Fragment), Commands, Same),
     string_lower(Fragment, Lower),
     include(starts_any_case(Lower), Commands, Any),

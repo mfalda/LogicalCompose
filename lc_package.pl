@@ -59,7 +59,8 @@ package(Zip, report(Names, Missing)) :-
           file_name_extension(Plain, tex, Tex),
           session_article(Article),
           session_article_doc(Doc, Rewritten, ArticleDoc),
-          export_tex(ArticleDoc, Bib, Article, Tex),
+          session_variables(Variables),
+          export_tex(ArticleDoc, Bib, Article, Variables, Tex),
           files_in(Dir, '', Names),
           zip_files(Zip, Dir, Names)
         ),

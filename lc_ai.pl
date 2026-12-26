@@ -35,6 +35,8 @@
 :- use_module(lc_bib).
 :- use_module(lc_syntax).
 :- use_module(lc_latex).
+:- use_module(lc_variables).
+:- use_module(lc_session).
 
 :- meta_predicate ai_ask(+, +, 0, -).
 
@@ -132,7 +134,8 @@ ai_article_question(Command, Doc0, Title, question(Command, article(Body), [Prom
     split_string(Body0, "\n", "", Lines0),
     exclude(node_comment, Lines0, Lines),
     atomic_list_concat(Lines, '\n', Body1),
-    trim(Body1, Body),
+    trim(Body1, Body2),
+    with_definitions(Body2, Body),
     config(ai, Command, Task),
     format(string(Prompt), "Title of the article: ~w~n~nThe article, in LaTeX:~n<<<~n~w~n>>>~n~n~w",
            [Title, Body, Task]).
@@ -247,11 +250,19 @@ article_part(Doc, Title, Id, Part) :-
     findall(S, ( member(I, Ids), memberchk(I, Block),
                  doc_node(Doc, I, node(_, _, _, S, _, _)), S \== "" ), Ss),
     atomic_list_concat(Ss, '\n\n', Text0),
-    (   Text0 == '' -> Text = '(no text yet)' ; Text = Text0 ),
+    (   Text0 == '' -> Text = '(no text yet)' ; with_definitions(Text0, Text) ),
     format(string(Part),
            "Title of the article: ~w~n~nIts parts, in order:~n~w~n~n\c
             The idea in question is \"~w\". Its text, in LaTeX:~n<<<~n~w~n>>>",
            [Title, Outline, Name, Text]).
+
+%   The model must know what the author's own commands stand for
+
+with_definitions(Text0, Text) :-
+    session_variables(Variables),
+    variables_behind(Variables, Text0, Used),
+    variables_tex(Used, Definitions),
+    string_concat(Definitions, Text0, Text).
 
 outline(Doc, Id, I, Line) :-
     doc_node(Doc, I, node(_, Kind, T, _, _, _)),

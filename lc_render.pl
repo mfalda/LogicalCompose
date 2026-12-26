@@ -18,15 +18,16 @@
 :- use_module(lc_latex).
 :- use_module(lc_bib).
 :- use_module(lc_article).
+:- use_module(lc_variables).
 
-%   Context is context(ProjectFile, BibFile, Article): the files may be none,
-%   and Article is as in lc_article.
+%   Context is context(ProjectFile, BibFile, Article, Variables): the files may be
+%   none, Article is as in lc_article and Variables as in lc_variables.
 
 %!  render_key(+Doc, +Context, -Key)
 %   The same key means the same images: moving a node without changing the
 %   order, for example, needs no new run.
 
-render_key(Doc, context(Project, Bib, Article), Key) :-
+render_key(Doc, context(Project, Bib, Article, Variables), Key) :-
     parts(Doc, Parts),
     (   Project \== none, project_preamble(Project, Pre), exists_file(Pre)
     ->  time_file(Pre, T1)
@@ -34,7 +35,7 @@ render_key(Doc, context(Project, Bib, Article), Key) :-
     ),
     (   Bib \== none, exists_file(Bib) -> time_file(Bib, T2) ; T2 = none ),
     Article = article(_, _, Template, _),
-    Key = key(Parts, Project, T1, Bib, T2, Template).
+    Key = key(Parts, Project, T1, Bib, T2, Template, Variables).
 
 parts(Doc, Parts) :-
     doc_order(Doc, Ids),
@@ -70,8 +71,8 @@ render_doc(Doc, Context, Width, Dir, Results) :-
 
 render_parts(Parts, Context, Width, Dir, Results) :-
     prepare(Context, Dir, Env, HasBib),
-    Context = context(_, _, Article),
-    attempt(6, Parts, Env, Article-HasBib, Dir, [], Failed),
+    Context = context(_, _, Article, Variables),
+    attempt(6, Parts, Env, s(Article, Variables, HasBib), Dir, [], Failed),
     include(shown(Failed), Parts, Shown),
     (   Shown == []
     ->  Pngs = []
@@ -79,7 +80,7 @@ render_parts(Parts, Context, Width, Dir, Results) :-
     ),
     results(Parts, Failed, Pngs, Results).
 
-prepare(context(Project, Bib, _), Dir, Env, HasBib) :-
+prepare(context(Project, Bib, _, _), Dir, Env, HasBib) :-
     directory_file_path(Dir, 'preamble.tex', Copy),
     (   Project \== none, project_preamble(Project, Pre), exists_file(Pre)
     ->  copy_file(Pre, Copy)
@@ -104,12 +105,12 @@ prepare(context(Project, Bib, _), Dir, Env, HasBib) :-
 path_separator(Sep) :-
     (   current_prolog_flag(windows, true) -> Sep = ';' ; Sep = ':' ).
 
-attempt(N, Parts, Env, HasBib, Dir, Failed0, Failed) :-
+attempt(N, Parts, Env, Settings, Dir, Failed0, Failed) :-
     include(shown(Failed0), Parts, Shown),
     (   Shown == []
     ->  Failed = Failed0
     ;   directory_file_path(Dir, 'view.tex', Tex),
-        view_tex(Parts, Failed0, HasBib, Dir, S),
+        view_tex(Parts, Failed0, Settings, Dir, S),
         write_file(Tex, S),
         latexmk(Dir, 'view.tex', '.', Env, Status, Log),
         (   Status == exit(0)
@@ -117,7 +118,7 @@ attempt(N, Parts, Env, HasBib, Dir, Failed0, Failed) :-
         ;   log_error(Log, Tex, Id, Msg),
             (   N > 1, Id > 0, \+ memberchk(Id-_, Failed0)
             ->  N1 is N-1,
-                attempt(N1, Parts, Env, HasBib, Dir, [Id-Msg|Failed0], Failed)
+                attempt(N1, Parts, Env, Settings, Dir, [Id-Msg|Failed0], Failed)
             ;   findall(I-Msg, member(part(I, _, _, _), Shown), Rest),
                 append(Failed0, Rest, Failed)
             )
@@ -131,7 +132,7 @@ shown(_, part(_, text, Text, _)) :-
 shown(Failed, part(Id, _, _, _)) :-
     \+ memberchk(Id-_, Failed).
 
-view_tex(Parts, Failed, Article-HasBib, Dir, S) :-
+view_tex(Parts, Failed, s(Article, Variables, HasBib), Dir, S) :-
     include(shown(Failed), Parts, Shown),
     maplist(part_tex, Shown, Bodies),
     atomic_list_concat(Bodies, Body),
@@ -141,11 +142,12 @@ view_tex(Parts, Failed, Article-HasBib, Dir, S) :-
     ),
     floats_in_place(Floats),
     class_tex(Article, Class),
+    variables_tex(Variables, Definitions),
     format(string(S),
            "~w\\input{preamble.tex}~n\\usepackage[active,tightpage]{preview}~n\c
-            \\setlength\\PreviewBorder{4pt}~n~w\\begin{document}~n\c
+            \\setlength\\PreviewBorder{4pt}~n~w~w\\begin{document}~n\c
             \\typeout{lc-width=\\the\\columnwidth}~n~w~w\\end{document}~n",
-           [Class, Floats, Body, Refs]).
+           [Class, Floats, Definitions, Body, Refs]).
 
 %   A float is not allowed in a preview: figures and tables stay where they
 %   are written. All the kinds of float of LaTeX go through \@xfloat.

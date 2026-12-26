@@ -374,6 +374,30 @@ click(F, X-Y, Button) :- drag(F, X-Y, X-Y, Button, 0.05).
 faded(P, Ids) :-
     order(O), findall(I, ( member(I, O), get(P, node, I, N), get(N, faded, @on) ), Is), sort(Is, Ids).
 
+%   Variables: the window, the list after "\", the sign on the nodes
+
+gui_test(variables, F) :-
+    send(F, edit_variables), get(F, hypered, variables, D), serve(0.2),
+    fields(D, "npat", 0, "12%"), send(D, save), session_variables([]),   % a comment: refused
+    fields(D, "npat", 0, "120"), send(D, save),
+    send(D, empty), fields(D, "pair", 2, "(#1, #2)"), send(D, save),
+    session_variables(Vs), Vs == [variable("npat", 0, "120"), variable("pair", 2, "(#1, #2)")],
+    type_in_box(F, "\\npa", E), listed(F, L), L == ["\\npat{}   120"], key(F, return),
+    text_of(3, S1), S1 == "\\npat{}",
+    type(E, " \\pai"), key(F, return), type(E, "a"), text_of(3, S2), S2 == "\\npat{} \\pair{a}{}",
+    get(F, canvas, P), get(P, node, 2, N2), \+ get(N2, member, variables, _),               % null control
+    send(F, show_only, none), get(P, node, 3, N), get(N, member, variables, V), at(P, V, 4, 4, At), click(F, At), serve(0.2),
+    get(D, editing, "npat"), get(D, idea, 3),
+    fields(D, "people", 0, "120"), send(D, save), text_of(3, S3), S3 == "\\people{} \\pair{a}{}",
+    send(D, remove), text_of(3, S4), S4 == "120 \\pair{a}{}",
+    send(D, edit, pair), send(D, remove), session_variables([_]),        % in use, with arguments
+    send(D, destroy).
+
+fields(D, Name, N, Def) :-
+    get(D, member, name, NI), send(NI, selection, Name),
+    get(D, member, arguments, M), send(M, selection, N),
+    get(D, member, definition, DI), send(DI, selection, Def).
+
 %   What the AI writes, without asking it
 
 gui_test(questions_from_the_first, F) :- % and one list at a time, across both panels

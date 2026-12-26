@@ -28,6 +28,7 @@
 :- use_module(lc_bib).
 :- use_module(lc_config).
 :- use_module(lc_latex).
+:- use_module(lc_variables).
 
 :- dynamic
     found/3,                        % pdf or view, Doc, Problems
@@ -109,6 +110,15 @@ live(Doc, problem(warning, A, Msg)) :-      % the author's reason, or none, clea
     arrow_why(Doc, A-B, _, why(Text, doubt)),
     doc_node(Doc, B, node(_, _, Title, _, _, _)),
     format(string(Msg), "Arrow to \"~w\". AI: ~w", [Title, Text]).
+live(Doc, problem(warning, Id, Msg)) :-
+    session_variables(Variables),
+    Variables \== [],
+    Doc = doc(Nodes, _, _),
+    member(node(Id, Kind, Title, Text, _, _), Nodes),
+    (   lost_blank(Variables, Kind, Text, Name)
+    ;   Kind \== text, lost_blank(Variables, text, Title, Name)    % that of a text is a comment
+    ),
+    format(string(Msg), "LaTeX drops the blank after \\~w: write \\~w{}", [Name, Name]).
 live(Doc, problem(warning, Id, "Another abstract: they are printed together")) :-
     doc_order(Doc, Ids),
     findall(I, ( member(I, Ids), doc_node(Doc, I, node(_, abstract, _, _, _, _)) ), [_|More]),

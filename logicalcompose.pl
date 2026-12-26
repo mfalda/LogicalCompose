@@ -37,6 +37,7 @@
 :- use_module(lc_render).
 :- use_module(lc_refs).
 :- use_module(lc_article).
+:- use_module(lc_variables).
 :- use_module(lc_ai).
 :- use_module(library(filesex)).
 
@@ -234,6 +235,19 @@ proposal(N, Grey:bool) :->
     ),
     send(B, fill, colour(Colour)).
 
+variables(N, Values:string*) :->
+    "Under the number, a sign to click if the idea uses variables: their values"::
+    ( get(N, member, variables, Old) -> send(Old, destroy) ; true ),
+    (   Values == @nil
+    ->  true
+    ;   px(5, X), px(22, Y),
+        send(N, display, new(T, text('x=')), point(X, Y)),
+        send(T, name, variables),
+        send(T, background, '#dbe7f5'),
+        send(T, colour, '#1f5fa8'),
+        send(T, help_message, tag, Values)
+    ).
+
 border(N, Colour:[colour]) :->
     "Coloured border of an idea that needs attention, @default for none"::
     get(N, member, border, M),
@@ -265,10 +279,18 @@ fade(N) :->
     send(B, shadow, 0),
     send(N, proposal, @off),
     get(N, member, title, T), send(T, colour, '#b8b8b8'),
-    get(N, member, rank, R),  send(R, colour, '#b8b8b8').
+    get(N, member, rank, R),  send(R, colour, '#b8b8b8'),
+    (   get(N, member, variables, V)
+    ->  send(V, colour, '#b8b8b8'), send(V, background, '#fafafa')
+    ;   true
+    ).
 
 event(N, Ev:event) :->
-    (   send(Ev, is_a, ms_middle_down)      % a click_gesture gives up if the mouse
+    (   send(Ev, is_a, ms_left_down),
+        get(N, member, variables, V),
+        send(Ev, inside, V)
+    ->  send(N?frame, edit_variables, N?ident)
+    ;   send(Ev, is_a, ms_middle_down)      % a click_gesture gives up if the mouse
     ->  send(N?frame, links_of, N?ident)    % moves 5 pixels: pressing a wheel does
     ;   send(@lc_node_double_click, event, Ev)
     ->  true
@@ -1388,6 +1410,7 @@ draw(P, Doc:prolog) :->
              send(C, hide) )),              % behind the nodes
     send(P, slot, refs, none),
     send(P, draw_refs, Doc),
+    forall(member(Id, Ids), send(P, show_variables, Doc, Id)),
     send(P, slot, tints, []),               % the new nodes have no border
     send(P, show_tints),
     keep_in_sight(P, Pos),
@@ -1397,6 +1420,7 @@ retitle(P, Doc:prolog, Id:int) :->
     node_name(Doc, Id, T),
     get(P, node, Id, N),
     send(N, title, T),
+    send(P, show_variables, Doc, Id),
     send(P, show_tints),
     get(P, refs, Refs),
     send(P, draw_refs, Doc),
@@ -1421,6 +1445,17 @@ show_tints(P) :->
                  ;   send(N, border, @default)
                  ) ))
     ;   true
+    ).
+
+show_variables(P, Doc:prolog, Id:int) :->
+    "A sign on the node, if the idea uses some"::
+    get(P, node, Id, N),
+    idea_variables(Doc, Id, Used),
+    (   Used == []
+    ->  send(N, variables, @nil)
+    ;   maplist(variable_line, Used, Lines),
+        atomic_list_concat(Lines, '\n', Values),
+        send(N, variables, Values)
     ).
 
 draw_refs(P, Doc:prolog) :->
@@ -1746,8 +1781,9 @@ drag(G, Ev:event) :->
 
 :- pce_end_class(lc_pan_gesture).
 
-render_context(context(Project, Bib, Article)) :-
+render_context(context(Project, Bib, Article, Variables)) :-
     session_article(Article),
+    session_variables(Variables),
     (   session_file(Project) -> true ; Project = none ),
     (   session_bib(Bib) -> true ; Bib = none ).
 
@@ -2420,6 +2456,208 @@ accept(D) :->
     session_set_article(article(Title, Authors, Template, Keywords)).
 
 :- pce_end_class(lc_article_dialog).
+
+
+%   The variables, see lc_variables, that are in the title or text of an idea, and
+%   those that they are made of
+
+idea_variables(Doc, Id, Used) :-
+    session_variables(Variables),
+    (   Variables \== [], doc_node(Doc, Id, node(_, _, Title, Text, _, _))
+    ->  atomic_list_concat([Title, '\n', Text], Both0),
+        atom_string(Both0, Both),
+        variables_behind(Variables, Both, Used)
+    ;   Used = []
+    ).
+
+variable_line(variable(Name, N, Def), Line) :-
+    findall(A, ( between(1, N, I), format(string(A), "{#~d}", [I]) ), As),
+    atomics_to_string(As, Args),
+    split_string(Def, "\n", " \t\r", Ls),
+    atomic_list_concat(Ls, ' ', D),
+    format(string(Line), "\\~w~w = ~w", [Name, Args, D]).
+
+:- pce_begin_class(lc_variables_dialog, dialog, "The author's variables").
+
+variable(editing, prolog := none, get, "Name of the one in the fields").
+variable(idea,    int*,           get, "Its variables stand out").
+
+initialise(D) :->
+    send_super(D, initialise, 'Variables'),
+    send(D, append, label(hint, 'Write \\name{} in the texts: the list after \\ suggests it.')),
+    send(D, append, new(B, list_browser(@default, 80, 9))),
+    send(B, name, variables),
+    send(B, select_message, message(D, edit, @arg1?key)),
+    send(B, style, used, style(font := bold)),
+    send(D, append, new(NI, text_item(name, ''))),
+    send(NI, label, 'Name:  \\'),
+    send(NI, length, 25),
+    send(D, append, new(M, menu(arguments, cycle))),
+    send(M, label, 'Arguments:'),
+    forall(between(0, 9, I), send(M, append, I)),
+    send(D, append, new(DI, text_item(definition, ''))),
+    send(DI, label, 'Stands for:'),
+    send(DI, length, 60),
+    send(D, append, button(save, message(D, save))),
+    send(D, append, button(new, message(D, empty))),
+    send(D, append, button(delete, message(D, remove))),
+    send(D, append, button(close, message(D, destroy))),
+    send(D, append, new(R, label(reporter)), next_row),
+    send(R, length, 60),
+    send(D, default_button, save),
+    send(D, resize_message, @nil),
+    listen(D, lc(document(_)), send(D, fill)),
+    listen(D, lc(text(_, _)), send(D, fill)),
+    send(D, empty).
+
+unlink(D) :->
+    unlisten(D),
+    send_super(D, unlink).
+
+show_idea(D, Id:[int]) :->
+    "Those of the idea in bold, and the first one in the fields"::
+    ( Id == @default -> send(D, slot, idea, @nil) ; send(D, slot, idea, Id) ),
+    send(D, fill),
+    (   Id \== @default,
+        session_doc(Doc),
+        idea_variables(Doc, Id, [variable(Name, _, _)|_])
+    ->  title(Doc, Id, T),
+        send(D, edit, Name),
+        send(D, report, status, 'In bold: those in "%s"', T)
+    ;   true
+    ).
+
+fill(D) :->
+    "The list, also after an Undo"::
+    get(D, member, variables, B),
+    session_variables(Vs),
+    session_doc(Doc),
+    (   get(D, idea, Id), Id \== @nil -> idea_variables(Doc, Id, Used) ; Used = [] ),
+    send(B, clear),
+    forall(member(V, Vs),
+           ( V = variable(Name, _, _),
+             variable_line(V, Line),
+             session_variable_uses(Name, Uses),
+             include(integer, Uses, Ideas),
+             length(Ideas, N),
+             ( N =:= 0 -> Where = "not used" ; N =:= 1 -> Where = "in 1 idea"
+             ; format(string(Where), "in ~d ideas", [N]) ),
+             format(string(Label), "~w     (~w)", [Line, Where]),
+             ( memberchk(V, Used) -> Style = used ; Style = @default ),
+             send(B, append, dict_item(Name, Label, @nil, Style)) )),
+    get(D, editing, Now),
+    (   Now \== none, memberchk(variable(Now, _, _), Vs)
+    ->  atom_string(Key, Now),
+        get(B, member, Key, Item),
+        send(B, selection, Item),
+        send(B, normalise, Item)
+    ;   send(D, slot, editing, none)
+    ).
+
+edit(D, Name0:name) :->
+    "Put a variable in the fields"::
+    atom_string(Name0, Name),
+    session_variables(Vs),
+    memberchk(variable(Name, N, Def), Vs),
+    send(D, slot, editing, Name),
+    send(?(D, member, name), selection, Name),
+    send(?(D, member, arguments), selection, N),
+    send(?(D, member, definition), selection, Def),
+    get(D, member, variables, B),
+    send(B, selection, Name0),
+    send(D, report, status, '').
+
+empty(D) :->
+    "Empty fields, for a new one"::
+    send(D, slot, editing, none),
+    send(?(D, member, name), selection, ''),
+    send(?(D, member, arguments), selection, 0),
+    send(?(D, member, definition), selection, ''),
+    send(D, fill),
+    send(?(D, member, variables), selection, @nil),
+    send(D, report, status, ''),
+    send(D, keyboard_focus, ?(D, member, name)).
+
+save(D) :->
+    "Add the variable in the fields, or change the selected one"::
+    send(D, commit_texts),
+    get(D, editing, Old),
+    get(?(D, member, name), selection, V1), plain_text(V1, Name0),
+    split_string(Name0, "", " \t\\", [Name]),
+    get(?(D, member, arguments), selection, N),
+    get(?(D, member, definition), selection, V2), plain_text(V2, Def0),
+    split_string(Def0, "", " \t", [Def]),
+    Variable = variable(Name, N, Def),
+    session_variables(Vs),
+    preamble_text(Preamble),
+    (   memberchk(Variable, Vs), Old == Name
+    ->  send(D, report, status, 'Nothing has changed')
+    ;   variable_problem(Variable, Old, Vs, Preamble, Message)
+    ->  send(D, report, warning, '%s', Message)
+    ;   session_end_edit,
+        ( memberchk(variable(Old, N0, _), Vs) -> true ; N0 = N ),
+        session_set_variable(Old, Variable, Result),
+        (   Result == ok
+        ->  send(D, slot, editing, Name),
+            send(D, fill),
+            session_variable_uses(Name, Uses),
+            (   N0 \== N, Uses \== []
+            ->  send(D, report, warning,
+                     'Saved, but \\%s is already in use: check its arguments there', Name)
+            ;   Old \== none, Old \== Name
+            ->  send(D, report, status, 'Now \\%s, also in the texts', Name)
+            ;   send(D, report, status, 'Saved')
+            )
+        ;   send(D, refused, Old, Result)
+        )
+    ).
+
+remove(D) :->
+    "Delete the selected one; its value takes its place in the texts"::
+    send(D, commit_texts),
+    get(D, editing, Old),
+    (   Old == none
+    ->  send(D, report, status, 'Select a variable first')
+    ;   session_end_edit,
+        session_variable_uses(Old, Uses),
+        session_set_variable(Old, none, Result),
+        (   Result == ok
+        ->  send(D, empty),
+            (   Uses == []
+            ->  send(D, report, status, 'Deleted \\%s', Old)
+            ;   send(D, report, status, 'Deleted \\%s: its value is now in the texts. Undo brings it back', Old)
+            )
+        ;   send(D, refused, Old, Result)
+        )
+    ).
+
+commit_texts(D) :->
+    "What is being written in the main window is not lost"::
+    ( get(D, hypered, main_window, F) -> send(F, commit) ; true ).
+
+refused(D, Name:name, Why:prolog) :->
+    (   Why == article
+    ->  send(D, report, warning,
+             '\\%s is in File > Title and authors, which Undo does not cover: change it there first', Name)
+    ;   Why == arguments
+    ->  send(D, report, warning,
+             '\\%s has arguments and is still in use: take it out of the texts first', Name)
+    ;   Why = proposal(Id),
+        session_doc(Doc),
+        title(Doc, Id, T),
+        send(D, report, warning,
+             '\\%s is in a passage in grey of "%s": accept it or put the original back first', Name, T)
+    ).
+
+:- pce_end_class(lc_variables_dialog).
+
+%   The preamble that the .tex will have
+
+preamble_text(Preamble) :-
+    (   session_file(File), project_preamble(File, Pre), exists_file(Pre)
+    ->  read_file_to_string(Pre, Preamble, [encoding(utf8)])
+    ;   default_preamble(Preamble)
+    ).
 
                 /*******************************
                 *         PAGES OF THE PDF     *
@@ -3135,6 +3373,19 @@ edit_article(F) :->
     new(D, lc_article_dialog),
     send(D, transient_for, F),
     send(D, open_centered, F?area?center).
+
+edit_variables(F, Id:[int]) :->
+    "The author's commands, in a window; those used in idea Id stand out"::
+    send(F, commit),
+    session_end_edit,
+    (   get(F, hypered, variables, D)
+    ->  send(D, expose)
+    ;   new(D, lc_variables_dialog),
+        new(_, partof_hyper(F, D, variables, main_window)),
+        send(D, transient_for, F),
+        send(D, open_centered, F?area?center)
+    ),
+    send(D, show_idea, Id).
 
 article_changed(F) :->
     send(F, update_label),
@@ -4455,7 +4706,7 @@ references(F, Context:prolog, Refs:prolog) :<-
     ->  session_doc(Doc),
         ref_targets(Doc, Refs)
     ;   Context \= cite(_)
-    ->  Refs = []
+    ->  session_variables(Refs)
     ;   session_bib(Bib),
         catch(bib_refs(Bib, Refs, _), Error, true),
         (   var(Error)
@@ -4527,7 +4778,8 @@ export(F) :->
     session_article_doc(Doc),
     (   session_bib(Bib) -> true ; Bib = none ),
     session_article(Article),
-    catch(export_tex(Doc, Bib, Article, Tex), Error, true),
+    session_variables(Variables),
+    catch(export_tex(Doc, Bib, Article, Variables, Tex), Error, true),
     (   var(Error)
     ->  send(F, report, status, 'Created %s', Tex)
     ;   send(F, report_error, '.tex not created', Error),

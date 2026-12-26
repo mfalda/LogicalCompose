@@ -24,6 +24,9 @@
             session_set_bib/1,      % +BibFile
             session_article/1,      % -Article, see lc_article
             session_set_article/1,  % +Article
+            session_variables/1,    % -Variables, see lc_variables
+            session_variable_uses/2,    % +Name, -Uses
+            session_set_variable/3, % +Old, +Variable, -Result
             session_do/2,           % +Action, -Result
             session_edit/4,         % +Id, +Kind, +Title, +Text
             session_end_edit/0,
@@ -50,16 +53,18 @@
 :- use_module(lc_refs).
 :- use_module(lc_article).
 :- use_module(lc_transitions).
+:- use_module(lc_variables).
 
 :- dynamic
     doc/1,                          % current document
     past/1,                         % previous states, most recent first, each
-                                    % Doc-Rewritten
+                                    % (Doc/Variables)-Rewritten
     future/1,                       % states undone, most recent first
     file/1,
     dirty/0,
     bib/1,                          % absolute path of the .bib file
     article/1,                      % as in lc_article
+    variables/1,                    % as in lc_variables, by name
     editing/1,                      % node being typed in
     read_after/2,                   % Id, Neighbour when it was last read
     proposal/1,                     % Id, maybe of an idea that Undo removed
@@ -70,6 +75,8 @@ session_file(F)  :- file(F), !.
 session_dirty    :- dirty, !.
 session_bib(F)   :- bib(F), !.
 session_article(A) :- ( article(A0) -> A = A0 ; no_article(A) ).
+
+session_variables(Vs) :- ( variables(Vs0) -> Vs = Vs0 ; Vs = [] ).
 
 session_reset :-
     empty_doc(Doc),
@@ -83,14 +90,16 @@ start(Doc) :-
 session_number(N) :-
     flag(lc_session_number, N, N).
 
-%   Marks is a list of reread(Id, Neighbour), proposal(Id) and
-%   rewritten(Id, Start, New, Old), as stored in the file. Version 7 had no
+%   Marks is a list of reread(Id, Neighbour), proposal(Id), variable(Name,
+%   Arguments, Definition) and rewritten(Id, Start, New, Old), as stored in the file. Version 7 had no
 %   Start: it is the first place with that text.
 
 start(Doc, Marks) :-
     flag(lc_session_number, N, N+1),
-    forall(member(G, [past(_), future(_), file(_), dirty, bib(_), article(_), editing(_), read_after(_, _), proposal(_), rewritten(_, _, _, _)]), retractall(G)),
+    forall(member(G, [past(_), future(_), file(_), dirty, bib(_), article(_), variables(_), editing(_), read_after(_, _), proposal(_), rewritten(_, _, _, _)]), retractall(G)),
     forall(member(proposal(Id), Marks), assertz(proposal(Id))),
+    findall(variable(N1, A, D), member(variable(N1, A, D), Marks), Variables),
+    set_variables(Variables),
     convlist(stored_passage(Doc), Marks, Rewritten),
     set_passages(Rewritten),
     forall(member(reread(Id, Before), Marks), assertz(read_after(Id, Before))),
@@ -168,6 +177,11 @@ passages(Rewritten, Id, Passages) :-
     sort(Pairs0, Pairs),
     group_pairs_by_key(Pairs, Groups),
     member(Id-Passages, Groups).
+
+set_variables(Variables0) :-
+    sort(1, @<, Variables0, Variables),     % a name twice only if written by hand
+    retractall(variables(_)),
+    assertz(variables(Variables)).
 
 set_passages(Rewritten) :-
     retractall(rewritten(_, _, _, _)),
@@ -285,13 +299,20 @@ change(Old, New) :-
 
 change(Old, New, Rewritten) :-
     rewritten_now(Rs0),
-    asserta(past(Old-Rs0)),
+    push_past(Old, Rs0),
+    now(New, Rewritten).
+
+push_past(Doc, Rewritten) :-
+    session_variables(Vs),
+    asserta(past((Doc/Vs)-Rewritten)),
     retractall(future(_)),
-    retractall(editing(_)),
+    retractall(editing(_)).
+
+now(Doc, Rewritten) :-
     set_passages(Rewritten),
-    set_doc(New),
+    set_doc(Doc),
     set_dirty,
-    broadcast(lc(document(New))).
+    broadcast(lc(document(Doc))).
 
 %!  session_do(+Action, -Result) is semidet.
 %
@@ -417,6 +438,80 @@ set_text(Id-Text, D0, D) :-
     doc_node(D0, Id, node(_, Kind, Title, _, _, _)),
     update_node(D0, Id, Kind, Title, Text, D).
 
+%!  session_variable_uses(+Name, -Uses)
+%
+%   Uses is a list, in text order, of the Ids of the ideas with \Name in the
+%   title or in the text; then article, if it is in "Title and authors",
+%   variable(Other) for each definition with it, and proposal(Id) for a grey
+%   passage.
+
+session_variable_uses(Name, Uses) :-
+    session_doc(Doc),
+    doc_order(Doc, Ids),
+    V = [variable(Name, 0, "")],
+    findall(Id, ( member(Id, Ids), doc_node(Doc, Id, node(_, _, T, S, _, _)),
+                  once(( member(X, [T, S]), variables_used(V, X, [_]) )) ), InDoc),
+    session_article(article(Title, Authors, _, Keywords)),
+    findall(X, ( X = Title ; member(author(A, B, C), Authors), member(X, [A, B, C])
+               ; member(X, Keywords) ), Xs),
+    ( member(X, Xs), variables_used(V, X, [_]) -> InArticle = [article] ; InArticle = [] ),
+    session_variables(Variables),
+    findall(variable(O), ( member(variable(O, _, D), Variables), variables_used(V, D, [_]) ), InOthers),
+    findall(proposal(Id), ( rewritten(Id, _, New, Old),
+                            once(( member(X, [New, Old]), variables_used(V, X, [_]) )) ), InGrey0),
+    sort(InGrey0, InGrey),
+    append([InDoc, InArticle, InOthers, InGrey], Uses).
+
+%!  session_set_variable(+Old, +Variable, -Result)
+%
+%   One "Undo" step. Old is the name of an existing variable, or none for a new
+%   one; Variable may be none, to delete the old one. If Old gets another name,
+%   it changes in all the ideas and definitions; if it is deleted, its value
+%   takes its place there. Result is ok, or article, proposal(Id) or arguments if
+%   that would leave a use behind: in "Title and authors", which is not part of
+%   "Undo", in a passage not yet accepted, or with arguments. The caller has
+%   checked Variable with variable_problem/5.
+
+session_set_variable(Old, Variable, Result) :-
+    session_variables(Variables0),
+    ( Old == none -> Uses = [], Rest = Variables0
+    ; once(select(variable(Old, N, Value), Variables0, Rest)), session_variable_uses(Old, Uses)
+    ),
+    (   Variable = variable(Old, _, _)
+    ->  Change = same
+    ;   Variable = variable(New, _, _)
+    ->  Change = rename_in(Old, New)
+    ;   Change = value_in(Old, Value)
+    ),
+    (   Change \== same, member(Result, [article, proposal(_)]), memberchk(Result, Uses)
+    ->  true
+    ;   Variable == none, N > 0, Uses \== []
+    ->  Result = arguments
+    ;   Result = ok,
+        session_doc(Doc0),
+        (   Change == same
+        ->  Doc = Doc0, Variables1 = Rest
+        ;   include(integer, Uses, Ids),
+            foldl(change_in(Change), Ids, Doc0, Doc),
+            maplist(change_definition(Change), Rest, Variables1)
+        ),
+        ( Variable == none -> Variables = Variables1 ; Variables = [Variable|Variables1] ),
+        rewritten_now(Rs0),
+        follow(Doc0, Doc, Rs0, Rs),
+        push_past(Doc0, Rs0),
+        set_variables(Variables),
+        now(Doc, Rs)
+    ).
+
+change_in(Change, Id, Doc0, Doc) :-
+    doc_node(Doc0, Id, node(_, _, Title0, Text0, _, _)),
+    call(Change, Title0, Title),
+    call(Change, Text0, Text),
+    replace_node(Id-(Title-Text), Doc0, Doc).
+
+change_definition(Change, variable(Name, N, D0), variable(Name, N, D)) :-
+    call(Change, D0, D).
+
 %!  session_edit(+Id, +Kind, +Title, +Text)
 %   A series of changes to the same node counts as a single "Undo" step,
 %   until session_end_edit/0 or another action.
@@ -434,7 +529,8 @@ session_edit(Id, Kind, Title, Text) :-
         ->  true
         ;   retractall(editing(_)),
             assertz(editing(Id)),
-            asserta(past(Doc-Rs0))
+            session_variables(Vs),
+            asserta(past((Doc/Vs)-Rs0))
         ),
         retractall(future(_)),
         follow(Doc, New, Rs0, Rs),
@@ -455,7 +551,8 @@ session_undo :-
     !,
     session_doc(Now),
     rewritten_now(Rs),
-    asserta(future(Now-Rs)),
+    session_variables(Vs),
+    asserta(future((Now/Vs)-Rs)),
     go_to(State).
 
 %   Any other change empties what Redo could bring back
@@ -465,11 +562,13 @@ session_redo :-
     !,
     session_doc(Now),
     rewritten_now(Rs),
-    asserta(past(Now-Rs)),
+    session_variables(Vs),
+    asserta(past((Now/Vs)-Rs)),
     go_to(State).
 
-go_to(Doc-Rewritten) :-
+go_to((Doc/Variables)-Rewritten) :-
     retractall(editing(_)),
+    set_variables(Variables),
     set_passages(Rewritten),
     set_doc(Doc),
     set_dirty,
@@ -517,11 +616,13 @@ session_save_copy(File, Doc, Rewritten, Bib0) :-
     ),
     findall(reread(Id, Before), marked(Id, Before), Marks),
     findall(proposal(Id), ( proposal(Id), once(doc_node(Doc, Id, _)) ), Proposals),
-    append([Settings, Marks, Proposals, Rewritten], Facts),
+    session_variables(Variables),
+    append([Settings, Variables, Marks, Proposals, Rewritten], Facts),
     save_doc(File, Doc, Facts).
 
 is_mark(reread(_, _)).
 is_mark(proposal(_)).
+is_mark(variable(_, _, _)).
 is_mark(rewritten(_, _, _)).
 is_mark(rewritten(_, _, _, _)).
 
