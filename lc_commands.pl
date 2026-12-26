@@ -138,6 +138,8 @@ fill_commands(F, D) :-
     forall(member(Menu, [file, edit, insert, view, ai, help]),
            ( new(P, popup(Menu)),
              ( Menu == ai -> send(P, label, 'AI') ; true ),
+             send(P, slot, accelerator_font, normal),   % @nil by default: no shortcuts
+             send(P, accelerator_colour, @default),     % as the label, also on blue
              send(MB, append, P),
              fill_menu(F, Menu, P) )),
     tool_size,
