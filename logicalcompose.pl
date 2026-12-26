@@ -2498,12 +2498,12 @@ initialise(D) :->
     send(D, append, new(DI, text_item(definition, ''))),
     send(DI, label, 'Stands for:'),
     send(DI, length, 60),
+    send(D, append, new(R, label(reporter)), next_row),
+    send(R, length, 60),
     send(D, append, button(save, message(D, save))),
     send(D, append, button(new, message(D, empty))),
     send(D, append, button(delete, message(D, remove))),
     send(D, append, button(close, message(D, destroy))),
-    send(D, append, new(R, label(reporter)), next_row),
-    send(R, length, 60),
     send(D, default_button, save),
     send(D, resize_message, @nil),
     listen(D, lc(document(_)), send(D, fill)),
@@ -4257,6 +4257,22 @@ refused(F, Result:prolog) :->
     title(Doc, A, TA), title(Doc, B, TB),
     send(F, report, warning,
          'Move cancelled: "%s" must come before "%s"', TA, TB).
+
+about(F) :->
+    "Name, short description, author and licence"::
+    new(D, dialog('About LogicalCompose')),
+    send(D, append, label(name, 'LogicalCompose', font(helvetica, bold, 16))),
+    send(D, append, label(description, 'An editor for people who write articles in LaTeX and want to\n\
+settle the logic before the prose: a graph of the ideas and the\n\
+text of the article, kept in step.')),
+    send(D, append, label(author, 'Author: Marco Falda')),
+    send(D, append, label(licence, 'Copyright (C) 2026 Marco Falda. Free software, without any\n\
+warranty, under the GNU General Public License, version 3 only.')),
+    send(D, append, button(close, message(D, destroy))),
+    send(D, default_button, close),
+    send(D, resize_message, @nil),
+    send(D, transient_for, F),
+    send(D, open_centered, F?area?center).
 
 show_help(F) :->
     panel_size(700, 640, Size),

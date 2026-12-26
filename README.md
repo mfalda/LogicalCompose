@@ -14,7 +14,8 @@ arrow in the way is shown in red.
 
 ## What it does
 
-- Sections, sub-sections, texts, figures, tables, equations and an abstract
+- Sections, sub-sections, texts, figures, tables, equations and an abstract, in one
+  piece or in parts such as Methods and Results
 - Title, authors and keywords, written as the class of the journal wants them
 - Solid arrows for precedence, dotted ones for any other relation, with labels
   and, if you want, the reason why each arrow is there

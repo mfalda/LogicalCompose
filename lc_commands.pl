@@ -86,6 +86,7 @@ command(ai,     stop_ai,             'Stop the answer',           -).
 command(ai,     -,                   -,                           -).
 command(ai,     choose_model,        'Choose the model...',       -).
 command(help,   show_help,           'Quick guide',               'F1').
+command(help,   about,               'About LogicalCompose',      -).
 
 :- prolog_load_context(directory, Dir),
    atom_concat(Dir, '/icons', Icons),
