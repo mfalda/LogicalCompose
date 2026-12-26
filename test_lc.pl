@@ -557,6 +557,11 @@ test(broken_line) :-                        % null control: these are one line
     line_79("C:/", A), log_doc([A, at("paper.tex:~d: Undefined control sequence.")], Ps),
     assertion(Ps == [problem(error, 2, "Undefined control sequence.")]),
     line_79("C:/pa", B), log_doc([B, at("per.tex:~d: Undefined control sequence.")], Qs), assertion(Qs == Ps).
+test(problems_of_another_project, Ps == []) :-      % neither has a file
+    session_reset, session_do(add(text, "X", "A text.", 0-0), ok(1)), session_doc(D),
+    problems_compiled(D, [problem(error, 0, "in the preamble")]),
+    problems(Qs), assertion(Qs == [problem(error, 0, "in the preamble")]),
+    session_reset, session_do(add(text, "X", "A text.", 0-0), ok(1)), problems(Ps).
 test(known_problem) :-                      % the whole name, not a part of it
     Live = [problem(warning, 1, "Refers to fig:a, but nothing has that label"),
             problem(warning, 1, "kahn is not in the .bib file")],
@@ -906,8 +911,13 @@ test(begin, F == ["\\begin{itemize}\n  \\item \n\\end{itemize}"-14]) :-
 test(capitals, F == ["\\gamma"-0, "\\Gamma"-0]) :- commands, typed("$\\g", F).
 test(already_complete, F == []) :- commands, typed("\\item", F0), F0 = [_|_],
     ini("[commands: x]\n\\alpha = a\n"), typed("\\alpha", F).
+test(command_in_options) :-         % the last backslash is in the brackets
+    forall(member(T-C, ["\\cite[p.\\ 5]{kahn"-cite("kahn"), "\\citep[see \\emph{x}]{a, ka"-cite("ka"),
+                        "\\cref{a} \\cite[\\S 2][\\& ff.]{k"-cite("k"), "\\cite[see \\em"-command("em"),
+                        "\\cite{\\em"-command("em")]),
+           ( completion_context(T, C0) -> assertion(C0 == C) ; assertion(T == found) )).
 test(no_context) :-                 % null control
-    forall(member(T, ["abc", "a\\\\", "\\\\ite", "\\item x", "\\begin{a}"]),
+    forall(member(T, ["\\cite{a} \\emph{x", "\\cite[\\S]{a} \\&", "\\cite{\\& b", "abc", "a\\\\", "\\\\ite", "\\item x", "\\begin{a}"]),
            assertion(\+ completion_context(T, _))).
 
 :- end_tests(config).

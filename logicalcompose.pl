@@ -1388,6 +1388,7 @@ draw_refs(P, Doc:prolog) :->
 
 open_list(P, Id:int, Choices:prolog) :->
     "Open a list under the idea; the choice goes to the frame"::
+    ( get(P, target_list, Old) -> send(Old, destroy) ; true ),
     new(L, lc_popup(P, Choices, 40, 16)),
     send(L, name, targets),
     get(P, node, Id, N),
@@ -1644,16 +1645,22 @@ render_context(context(Project, Bib, Article)) :-
     (   session_file(Project) -> true ; Project = none ),
     (   session_bib(Bib) -> true ; Bib = none ).
 
-render_in_background(P, Doc, Context, W, Key) :-
+render_in_background(P, N, Doc, Context, W, Key) :-
     catch(( render_doc(Doc, Context, W, Dir, Files), Result = done(Dir, Files) ),
           E, Result = exception(E)),
-    in_pce_thread(finish_render(P, Key, Result)).
+    in_pce_thread(finish_render(P, N, Key, Result)).
 
 redraw_panel(P) :-
     (   object(P) -> send(P, redraw) ; true ).
 
-finish_render(P, Key, Result) :-
-    (   object(P) -> send(P, rendered, Key, Result) ; true ).
+finish_render(P, N, Key, Result) :-
+    (   \+ object(P)
+    ->  true
+    ;   session_number(N)
+    ->  send(P, rendered, Key, Result)
+    ;   ( Result = done(Dir, _) -> delete_folder(Dir) ; true ),
+        send(P, other_project)
+    ).
 
 load_image(Id-image(File), Id-image(Image)) :-
     !,
@@ -1687,6 +1694,7 @@ variable(images, prolog := none, get, "images(List of Id-Result), see lc_render"
 variable(busy,   bool := @off,   get, "LaTeX is running").
 variable(font,   font,           get, "Font of the editors: gives the width").
 variable(rendered_doc, prolog := none, get, "Document given to LaTeX").
+variable(project, prolog := none, get, "session_number/1 of the images").
 variable(tints,  prolog := none, get, "The colours shown, see tints/1").
 variable(stale,  bool := @off,   get, "To be redrawn when the title is written").
 variable(settle, timer*,         get, "Runs while the width is changing").
@@ -1699,6 +1707,7 @@ initialise(P) :->
     get(E, font, Font),
     send(P, slot, font, Font),
     free(E),
+    listen(P, lc(bibliography), send(P, render)),
     listen(P, lc(document(Doc)), send(P, draw, Doc)),
     listen(P, lc(text(Doc, Id)), send(P, retitle, Doc, Id)),
     listen(P, lc(marks), send(P, show_tints)),
@@ -1780,6 +1789,13 @@ show_tints(P) :->
 
 draw(P, Doc:prolog) :->
     "Recreate the boxes from the document"::
+    session_number(N),
+    (   get(P, project, N)
+    ->  true
+    ;   send(P, slot, project, N),
+        send(P, slot, shown, none),         % the ideas have the same numbers
+        send(P, slot, images, none)
+    ),
     get(P?visible, position, Pos),
     send(P, clear),
     doc_order(Doc, Ids),
@@ -1828,7 +1844,8 @@ render(P) :->
         send(P, slot, rendered_doc, Doc),
         send(P?frame, report, progress, 'Rendering ...'),
         W is W0-4,
-        thread_create(render_in_background(P, Doc, Context, W, Key), _, [detached(true)])
+        session_number(N),
+        thread_create(render_in_background(P, N, Doc, Context, W, Key), _, [detached(true)])
     ;   true
     ).
 
@@ -1855,6 +1872,11 @@ rendered(P, Key:prolog, Result:prolog) :->
     ->  send(P, redraw)                     % starts again if something changed
     ;   true
     ).
+
+other_project(P) :->
+    "LaTeX has ended, but for the project that was open before"::
+    send(P, slot, busy, @off),
+    send(P, render).
 
 redraw(P) :->
     "Not while a title is being written: its field would be lost"::
@@ -1897,6 +1919,7 @@ close_title(P) :->
 
 open_list(P, Id:int, Choices:prolog) :->
     "Open a list under the header of a box; the choice goes to the frame"::
+    ( get(P, target_list, Old) -> send(Old, destroy) ; true ),
     get(P, box, Id, B),
     get(B, member, title, T),
     get(B, x, BX), get(B, y, BY), get(T, x, TX),
@@ -3127,8 +3150,6 @@ ask_ai(F) :->
     ->  ai_choices(Id, Choices),
         send(P, reveal, Id),
         send(P, open_list, Id, Choices),
-        get(P, target_list, L),
-        send(L, go, 1),
         send(F, report, status, 'Choose a question; Escape cancels')
     ;   get(P, selection, edge(_, _))
     ->  send(F, explain_arrows)
@@ -4407,9 +4428,10 @@ pdf(F) :->
     config(pdf, zoom, Zoom),
     Inch is 96*Zoom/100,
     px(Inch, Dpi),
-    thread_create(compile_in_background(F, Tex, Doc, Dpi), _, [detached(true)]).
+    session_number(N),
+    thread_create(compile_in_background(F, N, Tex, Doc, Dpi), _, [detached(true)]).
 
-compile_in_background(F, Tex, Doc, Dpi) :-
+compile_in_background(F, N, Tex, Doc, Dpi) :-
     tmp_file(logicalcompose, Files),
     make_directory(Files),
     catch(( compile_tex(Tex, Files, Result, logs(Log, BibLog)),
@@ -4423,9 +4445,13 @@ compile_in_background(F, Tex, Doc, Dpi) :-
     ;   Last = none,
         delete_folder(Files)
     ),
-    in_pce_thread(finish_compile(F, Doc, Result, Problems, Last)).
+    in_pce_thread(finish_compile(F, N, Doc, Result, Problems, Last)).
 
-finish_compile(F, Doc, Result, Problems, Last) :-
+finish_compile(_, N, _, _, _, Last) :-      % the PDF of that project is in its folder
+    \+ session_number(N),
+    !,
+    ( Last = last_pdf(Files, _, _, _) -> delete_folder(Files) ; true ).
+finish_compile(F, _, Doc, Result, Problems, Last) :-
     (   Last = last_pdf(Files, Dpi, Pages, _)
     ->  new_last_pdf(Files, Dpi, Pages, Doc)
     ;   true

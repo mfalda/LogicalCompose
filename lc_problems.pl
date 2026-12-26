@@ -31,7 +31,7 @@
 
 :- dynamic
     found/3,                        % pdf or view, Doc, Problems
-    found_for/1,                    % project file of the above, or none
+    found_for/1,                    % session_number/1 of the above
     current/1.                      % last list sent to the listeners
 
 %!  problems(-Problems)
@@ -154,12 +154,12 @@ run(Run, Doc, Ps) :-
     refresh.
 
 forget_other_project :-
-    (   session_file(File) -> true ; File = none ),
-    (   found_for(File)
+    session_number(N),
+    (   found_for(N)
     ->  true
     ;   retractall(found(_, _, _)),
         retractall(found_for(_)),
-        assertz(found_for(File))
+        assertz(found_for(N))
     ).
 
 refresh :-

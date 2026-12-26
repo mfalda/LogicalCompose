@@ -18,6 +18,7 @@
           [ session_reset/0,
             session_doc/1,          % -Doc
             session_file/1,         % -File, fails if there is none
+            session_number/1,       % -N, another one for each project opened
             session_dirty/0,
             session_bib/1,          % -BibFile, fails if there is none
             session_set_bib/1,      % +BibFile
@@ -77,11 +78,17 @@ session_reset :-
 start(Doc) :-
     start(Doc, []).
 
+%   To tell whether what ends in the background is still about this project
+
+session_number(N) :-
+    flag(lc_session_number, N, N).
+
 %   Marks is a list of reread(Id, Neighbour), proposal(Id) and
 %   rewritten(Id, Start, New, Old), as stored in the file. Version 7 had no
 %   Start: it is the first place with that text.
 
 start(Doc, Marks) :-
+    flag(lc_session_number, N, N+1),
     forall(member(G, [past(_), future(_), file(_), dirty, bib(_), article(_), editing(_), read_after(_, _), proposal(_), rewritten(_, _, _, _)]), retractall(G)),
     forall(member(proposal(Id), Marks), assertz(proposal(Id))),
     convlist(stored_passage(Doc), Marks, Rewritten),

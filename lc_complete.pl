@@ -26,11 +26,11 @@
 completion_context(Before, Context) :-
     string_codes(Before, Cs),
     reverse(Cs, Rev),
-    append(RevTail, [0'\\|Rev1], Rev),      % the last backslash
-    !,
-    even_backslashes(Rev1),                 % "\\" is a line break
-    reverse(RevTail, Tail),
-    phrase(context(Context), Tail).
+    append(RevTail, [0'\\|Rev1], Rev),      % the last backslash first: the others
+    even_backslashes(Rev1),                 % may have it in their brackets.
+    reverse(RevTail, Tail),                 % "\\" is a line break
+    phrase(context(Context), Tail),
+    !.
 
 even_backslashes([0'\\|Cs]) :-
     !,
@@ -58,7 +58,7 @@ context(Context) -->
       ) },
     ( "*" -> [] ; [] ), options, "{",
     rest(Codes),
-    { \+ memberchk(0'}, Codes),
+    { \+ memberchk(0'}, Codes), \+ memberchk(0'\\, Codes),
       string_codes(S, Codes),
       split_string(S, ",", "", Keys),
       last(Keys, F0),

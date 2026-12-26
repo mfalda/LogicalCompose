@@ -11,6 +11,7 @@
 :- use_module(library(pce)).
 :- use_module(lc_model).
 :- use_module(lc_session).
+:- use_module(lc_problems).
 :- use_module(logicalcompose).
 
 :- initialization(check, main).
@@ -336,6 +337,69 @@ gui_test(command_then_reference, F) :-    % \cite opens the references at once
 gui_test(line_break_keeps_return, F) :-   % null control: "\\" and Return
     type_in_box(F, "a\\\\", _), no_list(F), key(F, return),
     text_of(3, S), S == "a\\\\\n".
+
+%   The id of a key is its character; 1 is for Ctrl, 2 for Shift
+
+gui_test(zoom_keys, _) :-                 % US: Shift and "="; Italian: "+" alone
+    forall(member(K-Id-Shift, ['Ctrl++'-0'+ -0, 'Ctrl++'-0'+ -2, 'Ctrl++'-0'= -0, 'Ctrl++'-0'= -2,
+                               'Ctrl+-'-0'- -0, 'Ctrl+S'-19-0, 'Ctrl+Shift+S'-19-2, 'Ctrl+0'-0'0-0]),
+           once(lc_commands:key(K, Id, 1, Shift))),
+    \+ lc_commands:key('Ctrl+S', 19, 1, 2), \+ lc_commands:key('Ctrl++', 0'+, 0, 0).
+
+%   What the AI writes, without asking it
+
+gui_test(questions_from_the_first, F) :-  % and one list at a time
+    get(F, canvas, P), send(F, select, node(3)),
+    send(F, ask_ai), send(F, ask_ai), serve(0.1),
+    get(P?graphicals, find_all, message(@arg1, instance_of, lc_popup), Ls), get(Ls, size, 1),
+    get(P, target_list, L), get(L, current, 1),
+    send(P, target_key, L, close), \+ get(P, target_list, _).
+
+gui_test(new_passage_is_grey, F) :-       % in its place, with its label
+    write_in(3, "One. \\label{l}"),
+    send(F, new_passage, 3, place(end, "One."), "One. \\label{l}", "", none), serve(0.1),
+    text_of(3, S), S == "One. \\label{l}\n\nOne. \\label{l}",
+    get(F?texts, box, 3, B), get(B, member, body, E),
+    get(E?text_buffer, find_all_fragments, message(@arg1?style, equal, passage), Fs),
+    chain_list(Fs, [Fr]), get(Fr, start, 14), get(Fr, length, 16).
+
+write_in(Id, S) :-
+    session_doc(D), doc_node(D, Id, node(_, K, T, _, _, _)),
+    session_edit(Id, K, T, S), session_end_edit.
+
+%   LaTeX ends when another project is open: as if it had been started before
+
+gui_test(pdf_of_another_project, F) :-
+    session_doc(D), session_number(N), Before is N-1, problems(Ps),
+    tmp_file(lc, Dir), make_directory(Dir),
+    Found = [problem(error, 0, "in the preamble")],
+    logicalcompose:finish_compile(F, Before, D, failed(0, "x"), Found, last_pdf(Dir, 96, [], D)),
+    problems(Ps), \+ exists_directory(Dir), \+ get(F, pdf_view, _),
+    logicalcompose:finish_compile(F, N, D, failed(0, "x"), Found, none),      % control
+    problems(Qs), memberchk(problem(error, 0, "in the preamble"), Qs),
+    logicalcompose:finish_compile(F, N, D, failed(0, "x"), [], none).
+
+gui_test(view_of_another_project, F) :-
+    get(F, texts, P), session_number(N), Before is N-1,
+    get(P, images, Images), send(P, slot, busy, @on),
+    tmp_file(lc, Dir), make_directory(Dir),
+    logicalcompose:finish_render(P, Before, key, done(Dir, [3-failed("x")])),
+    get(P, images, Images), get(P, busy, @off), \+ exists_directory(Dir).
+
+gui_test(view_with_another_bib, F) :-     % LaTeX runs again
+    get(F, texts, P),
+    ignore(session_bib(Old)),
+    with_bib(( send(P, mode, view), ready(P), get(P, shown, Key) )),
+    with_bib(( get(P, busy, @on), ready(P), get(P, shown, Key1) )),
+    send(P, mode, edit),
+    ( nonvar(Old) -> session_set_bib(Old) ; true ),
+    Key1 \== Key.
+
+ready(P) :-
+    get_time(T0), End is T0+90,
+    repeat,
+    serve(0.2),
+    ( get(P, busy, @off) -> ! ; get_time(T), T > End, !, fail ).
 
 %   Also in the graph: a paragraph that follows something else has a border
 gui_test(moved_text_is_marked, F) :-

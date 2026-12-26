@@ -231,10 +231,12 @@ key(Key, Id, 0, 2) :-
     atom(Id),
     upcase_atom(Id, Up),
     atom_concat('Shift+', Up, Key).
+key(Key, Id, 1, _) :-                       % "+" may be Shift and "=", or alone
+    memberchk(Id-Key, [0'+ -'Ctrl++', 0'= -'Ctrl++', 0'- -'Ctrl+-']).
 key(Key, Id, 1, Shift) :-
     integer(Id),
     (   Shift =:= 0 -> Prefix = 'Ctrl+' ; Prefix = 'Ctrl+Shift+' ),
     atom_concat(Prefix, Letter, Key),
     atom_length(Letter, 1),
     char_code(Letter, C),
-    (   ( char_type(Letter, digit) ; memberchk(Letter, [+, -]) ) -> Id =:= C ; Id =:= C - 0'@ ).
+    (   char_type(Letter, digit) -> Id =:= C ; Id =:= C - 0'@ ).
