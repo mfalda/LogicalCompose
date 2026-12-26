@@ -272,10 +272,6 @@ replaced(Text0, S, L, New, Text) :-
     sub_string(Text0, _, A, 0, After),
     atomics_to_string([Before, New, After], Text).
 
-atomics_to_string(Parts, Text) :-
-    atomic_list_concat(Parts, A),
-    atom_string(A, Text).
-
 without(Id, Doc0, Doc) :-
     delete_node(Doc0, Id, Doc).
 

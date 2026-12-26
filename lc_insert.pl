@@ -77,10 +77,6 @@ image_title(File, Title) :-
         string_concat(Capital, Rest, Title)
     ).
 
-atomics_to_string(Parts, Separator, String) :-
-    atomic_list_concat(Parts, Separator, Atom),
-    atom_string(Atom, String).
-
 %!  table_text(+Cells, +Rows, +Columns, -Text)
 %
 %   Cells has a line for each row; the cells are separated by Tabs, as when

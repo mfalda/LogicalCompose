@@ -191,10 +191,6 @@ refs([ref(Key, Names, Year, Title, Search)-Abstract|Rs]) -->
 refs(Rs) --> [_], !, refs(Rs).
 refs([]) --> [].
 
-atomics_to_string(Parts, Sep, S) :-
-    atomic_list_concat(Parts, Sep, A),
-    atom_string(A, S).
-
 names([N|Ns]) --> field("N", N), !, names(Ns).
 names([]) --> [].
 

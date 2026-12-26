@@ -3233,7 +3233,7 @@ whys_done(F, Error:prolog) :->
         ( Missing > 0 -> format(string(Left), ", ~d not answered", [Missing]) ; Left = "" ),
         (   ( Error == none ; Error == stopped )
         ->  End = ""
-        ;   ( ai_error(Error, E) -> true ; message_to_string(Error, E) ),
+        ;   ( ai_error(Error, E) -> true ; one_line_message(Error, E) ),
             format(string(End), ". ~w", [E])
         ),
         format(string(Msg), "AI answer ready: ~d arrows explained, ~d doubtful~w. See the list with Shift+F4~w",
@@ -4328,18 +4328,13 @@ references(F, Context:prolog, Refs:prolog) :<-
     ).
 
 report_error(F, What:name, Error:prolog) :->
-    message_to_string(Error, S),
+    one_line_message(Error, S),
     send(F, report, error, '%s: %s', What, S).
 
-message_to_string(Error, S) :-
-    message_to_codes(Error, S0),
+one_line_message(Error, S) :-
+    message_to_string(Error, S0),
     split_string(S0, "\n", " ", Ls),
     atomic_list_concat(Ls, ' ', S).
-
-message_to_codes(Error, S) :-
-    phrase(prolog:translate_message(Error), Lines),
-    with_output_to(string(S),
-                   print_message_lines(current_output, '', Lines)).
 
 save(F) :->
     (   session_file(File)
