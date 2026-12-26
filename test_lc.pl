@@ -776,6 +776,15 @@ test(conclusions_answer) :-
     lc_ai:article_part_answer(conclusions, "10", "## Conclusioni\n\nIl 10% e il 10\\%.", article(Items, Note)),
     assertion(Note == ""),
     assertion(Items == [item(section, "Conclusioni", ""), item(text, "Conclusioni", "Il 10\\% e il 10\\%.")]).
+test(abstract_answer, [forall(member(T-A, ["This paper presents a new method\nfor graphs.  It works." - same,
+                                           "Abstract\nIt works." - "It works.", "**Abstract**\n\nIt works." - "It works.",
+                                           "## Un titolo\nIt works." - "It works."]))]) :-
+    ( A == same -> S = T ; S = A ),
+    lc_ai:article_part_answer(abstract, "", T, article(Items, _)),
+    assertion(Items == [item(abstract, "Abstract", S)]).
+test(marks_around_an_answer, all(S == ["x\ny", "A line that is long\ny", "x"])) :-
+    member(T, ["```latex\nx\ny\n```", "```A line that is long\ny```", "<<<x>>>"]),
+    lc_ai:without_marks(T, S).
 test(proposals_together) :-                 % one Undo step; the heading takes its text along
     one_idea, session_doc(D0), session_article_doc(A0),
     session_do(propose_all([item(section, "C", "", 40-500), item(text, "C", "x", 300-600)]), ok(Id)),

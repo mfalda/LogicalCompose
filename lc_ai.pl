@@ -454,7 +454,11 @@ article_part_answer(Command, Body, Text0, article(Items, Note)) :-
     without_marks(Text1, Text2),
     foldl(without_command, ["\\begin{abstract}", "\\end{abstract}"], Text2, Text3),
     trim(Text3, Text4),
-    (   first_heading(Text4, Heading, Text5) -> true ; Heading = "Conclusions", Text5 = Text4 ),
+    (   first_heading(Text4, Heading, Text5),
+        ( Command == abstract -> abstract_heading(Text4, Heading) ; true )
+    ->  true
+    ;   Heading = "Conclusions", Text5 = Text4
+    ),
     escape_percent(Text5, Text),
     Text \== "",
     (   Command == abstract
@@ -484,6 +488,18 @@ first_heading(Text0, Heading, Text) :-
     \+ sub_string(Heading, _, 1, 0, "."),
     sub_string(Text0, _, A, 0, Text1),
     trim(Text1, Text).
+
+%   The abstract was asked for without a heading: a short first line may be
+%   just its first words
+
+abstract_heading(Text, _) :-
+    member(Mark, ["#", "\\section"]),
+    string_concat(Mark, _, Text),
+    !.
+abstract_heading(_, Heading) :-
+    string_lower(Heading, Name),
+    memberchk(Name, ["abstract", "summary", "sommario", "riassunto", "résumé",
+                     "zusammenfassung", "resumen", "resumo"]).
 
 %   In LaTeX, what follows a bare % would vanish
 
@@ -559,8 +575,8 @@ without_marks(S0, S) :-
     string_concat(Open, S1, S0),
     string_concat(S2, Close, S1),
     !,
-    (   Open == "```", once(sub_string(S2, B, _, A, "\n"))     % ```latex
-    ->  B < 10, sub_string(S2, _, A, 0, S3)
+    (   Open == "```", once(sub_string(S2, B, _, A, "\n")), B < 10     % ```latex
+    ->  sub_string(S2, _, A, 0, S3)
     ;   S3 = S2
     ),
     trim(S3, S).
