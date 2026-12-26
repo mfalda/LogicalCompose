@@ -74,6 +74,10 @@ mouse(F, Type, X, Y, Button) :-
                       attribute(state, St)))),
     serve(0.05).
 
+%   The wheel is pressed, and the mouse moves a little
+
+shaky_click(F, X-Y, Button) :- X1 is X+9, Y1 is Y+7, drag(F, X-Y, X1-Y1, Button, 0.05).
+
 drag(F, X0-Y0, X1-Y1, Button, Hold) :-
     mouse(F, mouse_motion, X0, Y0, Button),
     mouse(F, mouse_button_down, X0, Y0, Button),
@@ -358,7 +362,7 @@ gui_test(linked_ideas, F) :-
     at_node(F, 3, At), click(F, At, middle), get(P, selection, node(3)), faded(P, Far),
     Is = [Near|_], send(F, select, node(Near)), faded(P, Far1), Far1 \== Far,   % it follows
     at_node(F, 3, At2), click(F, At2, middle), faded(P, Far),
-    click(F, At2, middle), faded(P, []), get(P, selection, node(3)),
+    shaky_click(F, At2, middle), faded(P, []), get(P, selection, node(3)),
     send(F, toggle_links), faded(P, Far), send(F, select_none), faded(P, []),
     send(F, toggle_links), faded(P, []), send(F, select, node(3)), faded(P, []).
 

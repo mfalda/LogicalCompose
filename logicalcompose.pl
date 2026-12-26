@@ -74,10 +74,6 @@ open_window(F) :-
               new(click_gesture(left, '', double,
                                 message(@receiver?frame, go_to_box,
                                         @receiver?ident)))).
-:- pce_global(@lc_node_middle_click,
-              new(click_gesture(middle, '', single,
-                                message(@receiver?frame, links_of,
-                                        @receiver?ident)))).
 :- pce_global(@lc_ref_link, new(link(reference, reference, line(0,0,0,0,second)))).
 :- pce_global(@lc_ref_click,
               new(click_gesture(left, '', single,
@@ -272,9 +268,9 @@ fade(N) :->
     get(N, member, rank, R),  send(R, colour, '#b8b8b8').
 
 event(N, Ev:event) :->
-    (   send(@lc_node_double_click, event, Ev)
-    ->  true
-    ;   send(@lc_node_middle_click, event, Ev)
+    (   send(Ev, is_a, ms_middle_down)      % a click_gesture gives up if the mouse
+    ->  send(N?frame, links_of, N?ident)    % moves 5 pixels: pressing a wheel does
+    ;   send(@lc_node_double_click, event, Ev)
     ->  true
     ;   send(@lc_move, event, Ev)
     ->  true
