@@ -112,7 +112,7 @@ tool(new_node,         'tool/pencil.svg',     'New idea (Ctrl+I)').
 tool(new_figure,       'figure.svg',         'New figure from an image file, or another image for the selected one').
 tool(new_table,        'table.svg',          'New table: its rows and columns, or its cells').
 tool(auto_layout,      'tool/distribute.svg', 'Auto layout (Ctrl+L)').
-tool(toggle_links,     'links.svg',          'Highlight the ideas and arrows linked to the selected idea (Shift+F9, or middle click)').
+tool(toggle_links,     'links.svg',          'Highlight the ideas and arrows linked to the selected idea (Shift+F9, or double-click the idea)').
 tool(toggle_view,      state(edit),          '').
 tool(show_in_pdf,      'show-pdf.svg',       'Show the selected idea in the PDF (Ctrl+J)').
 tool(toggle_problems,  'sign_alert.svg',      'Show or hide the errors and warnings (F4)').

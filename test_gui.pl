@@ -74,10 +74,6 @@ mouse(F, Type, X, Y, Button) :-
                       attribute(state, St)))),
     serve(0.05).
 
-%   The wheel is pressed, and the mouse moves a little
-
-shaky_click(F, X-Y, Button) :- X1 is X+9, Y1 is Y+7, drag(F, X-Y, X1-Y1, Button, 0.05).
-
 drag(F, X0-Y0, X1-Y1, Button, Hold) :-
     mouse(F, mouse_motion, X0, Y0, Button),
     mouse(F, mouse_button_down, X0, Y0, Button),
@@ -351,7 +347,7 @@ gui_test(zoom_keys, _) :-                 % US: Shift and "="; Italian: "+" alon
            once(lc_commands:key(K, Id, 1, Shift))),
     \+ lc_commands:key('Ctrl+S', 19, 1, 2), \+ lc_commands:key('Ctrl++', 0'+, 0, 0).
 
-%   Middle click: 3 has arrows with some ideas; the others fade
+%   Double click: 3 has arrows with some ideas; the others fade
 
 gui_test(linked_ideas, F) :-
     get(F, canvas, P), session_doc(D), D = doc(_, As, _), doc_refs(D, Refs, _),
@@ -359,17 +355,23 @@ gui_test(linked_ideas, F) :-
                ; member(ref(A, B, _), Refs), ends(A, B, 3, I) ), Is0), sort(Is0, Is),
     order(O), subtract(O, [3|Is], Far0), sort(Far0, Far), Is \== [], Far \== [],
     faded(P, []),                         % null control
-    at_node(F, 3, At), click(F, At, middle), get(P, selection, node(3)), faded(P, Far),
+    at_node(F, 3, At), click(F, At), faded(P, []), serve(0.6),   % one click only selects
+    double_click(F, At), get(P, selection, node(3)), faded(P, Far),
+    get(F?texts, box, 3, B), get(B, y, Y), get(F?texts?visible, y, Y0), abs(Y-Y0) < 60,
     Is = [Near|_], send(F, select, node(Near)), faded(P, Far1), Far1 \== Far,   % it follows
-    at_node(F, 3, At2), click(F, At2, middle), faded(P, Far),
-    shaky_click(F, At2, middle), faded(P, []), get(P, selection, node(3)),
+    at_node(F, 3, At2), double_click(F, At2), faded(P, Far),        % it stays on
+    send(F, toggle_links), faded(P, []), get(P, selection, node(3)),
     send(F, toggle_links), faded(P, Far), send(F, select_none), faded(P, []),
     send(F, toggle_links), faded(P, []), send(F, select, node(3)), faded(P, []).
 
 ends(X, I, X, I).
 ends(I, X, X, I).
 
-click(F, X-Y, Button) :- drag(F, X-Y, X-Y, Button, 0.05).
+double_click(F, X-Y) :-
+    mouse(F, mouse_motion, X, Y, left),
+    forall(member(E, [mouse_button_down, mouse_button_up, mouse_button_down, mouse_button_up]),
+           mouse(F, E, X, Y, left)),
+    serve(0.2).
 
 faded(P, Ids) :-
     order(O), findall(I, ( member(I, O), get(P, node, I, N), get(N, faded, @on) ), Is), sort(Is, Ids).

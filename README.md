@@ -23,7 +23,7 @@ arrow in the way is shown in red.
   typing; figures from an image file, tables from the cells of a spreadsheet
 - Variables: a number or a name written once and used everywhere, or your own LaTeX
   commands with arguments; a sign on the nodes that use them
-- What is linked to an idea, highlighted with a middle click
+- What is linked to an idea, highlighted with a double click
 - The paragraphs whose neighbour changed are marked, to be read again
 - LaTeX, PDF and Turtle (RDF) output; errors of LaTeX traced to their idea
 - A window with the PDF: double-click a place to go to its text, and back
@@ -71,7 +71,7 @@ From a command line:
 | F2 | Label and reason of the selected arrow |
 | Ctrl+D | Arrow solid or dotted |
 | F10 | Variables |
-| Shift+F9, or middle click | Highlight what is linked to an idea |
+| Shift+F9, or double-click it | Highlight what is linked to an idea |
 | F7 | Edit the texts, or see them rendered |
 | F5 | Create the PDF |
 | Ctrl+J | Show the selected idea in the PDF |

@@ -290,8 +290,6 @@ event(N, Ev:event) :->
         get(N, member, variables, V),
         send(Ev, inside, V)
     ->  send(N?frame, edit_variables, N?ident)
-    ;   send(Ev, is_a, ms_middle_down)      % a click_gesture gives up if the mouse
-    ->  send(N?frame, links_of, N?ident)    % moves 5 pixels: pressing a wheel does
     ;   send(@lc_node_double_click, event, Ev)
     ->  true
     ;   send(@lc_move, event, Ev)
@@ -4011,7 +4009,8 @@ box_clicked(F, Id:int) :->
     send(P, reveal, Id).
 
 go_to_box(F, Id:int) :->
-    "Double-click on a node: its text box goes to the top, ready to write"::
+    "Double-click on a node: its text box goes to the top, ready to write, and what
+     is linked to the node is highlighted"::
     send(F, select, node(Id)),
     get(F, texts, Texts),
     send(Texts, show_box, Id, top),
@@ -4021,17 +4020,8 @@ go_to_box(F, Id:int) :->
         get(B, member, body, E),
         send(Texts, keyboard_focus, E)
     ;   true
-    ).
-
-links_of(F, Id:int) :->
-    "Middle click on a node: what is linked to it; again on the same one: no more"::
-    get(F, canvas, P),
-    (   get(P, selection, node(Id))
-    ->  true
-    ;   send(F, select, node(Id)),
-        send(P, slot, show_links, @off)
     ),
-    send(F, toggle_links).
+    ( get(F?canvas, show_links, @off) -> send(F, toggle_links) ; true ).
 
 toggle_links(F) :->
     "Until no idea is selected; meanwhile it follows the selected one"::
