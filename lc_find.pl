@@ -10,6 +10,7 @@
             replace_hits/5          % +Doc, +Hits, +New, -Changes, -Count
           ]).
 :- use_module(library(pce)).
+:- use_module(library(hyper)).
 :- use_module(library(lists)).
 :- use_module(library(apply)).
 :- use_module(library(solution_sequences)).
@@ -100,12 +101,12 @@ pieces([S-E|Ps], From, T, New, [Before, New|More]) :-
 
 :- pce_begin_class(lc_find_dialog, dialog, "Find and replace in all the texts").
 
-variable(owner, frame, get, "The window with the graph").
-variable(at,    prolog := none, get, "Last place found").
+variable(at, prolog := none, get, "Last place found").
 
 initialise(D, F:frame, Find:[char_array]) :->
     send_super(D, initialise, 'Find and replace'),
-    send(D, slot, owner, F),
+    new(_, partof_hyper(F, D, find_dialog, owner)),
+    send(D, transient_for, F),
     send(D, append, new(TI, text_item(find))),
     send(TI, label, 'Find:'),
     send(TI, length, 40),
@@ -144,6 +145,9 @@ event(D, Ev:event) :->
 
 close(D) :->
     send(D, destroy).
+
+owner(D, F:frame) :<-
+    get(D, hypered, owner, F).
 
 value(D, Name:name, Text:prolog) :<-
     get(D, member, Name, TI),

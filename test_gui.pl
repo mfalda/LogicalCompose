@@ -400,6 +400,27 @@ fields(D, Name, N, Def) :-
     get(D, member, arguments, M), send(M, selection, N),
     get(D, member, definition, DI), send(DI, selection, Def).
 
+%   Secondary windows and dialogs: one of each, destroyed with their owner
+
+gui_test(secondary_windows_hypered, F) :-
+    send(F, show_latex), send(F, show_latex),
+    get(F, hypered, latex_window, L),
+    send(F, edit_article), send(F, edit_article),
+    get(F, hypered, article_dialog, AD),
+    send(F, new_table), send(F, new_table),
+    get(F, hypered, table_dialog, TD),
+    send(F, edit_arrow, 1, 3, solid), get(F, hypered, arrow_dialog, Ar1),
+    send(F, edit_arrow, 1, 3, solid), get(F, hypered, arrow_dialog, Ar1),
+    send(F, edit_arrow, 1, 2, solid), get(F, hypered, arrow_dialog, Ar2),
+    Ar2 \== Ar1, \+ object(Ar1),
+    get(F?canvas, arrow, 1, 2, solid, C),
+    send(C, show_label, 'test'), get(C, label_text, Lab),
+    send(C, destroy), \+ object(Lab),
+    session_doc(Doc), send(F?canvas, draw, Doc),
+    forall(member(W, [L, AD, TD, Ar2]), send(W, destroy)),
+    forall(member(R, [latex_window, article_dialog, table_dialog, arrow_dialog]),
+           \+ get(F, hypered, R, _)).
+
 %   What the AI writes, without asking it
 
 gui_test(questions_from_the_first, F) :- % and one list at a time, across both panels

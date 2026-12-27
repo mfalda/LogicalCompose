@@ -425,25 +425,26 @@ style_link(dotted, @lc_relation, dotted).
 :- pce_begin_class(lc_arrow, connection, "Solid: precedence; dotted: other relation").
 
 variable(style, {solid,dotted}, get, "Style in the document").
-variable(label_text, text*, get, "Its label, if it has one").
 
 initialise(C, From:lc_node, To:lc_node, Style:{solid,dotted}) :->
     style_link(Style, Link, Texture),
     send_super(C, initialise, From, To, Link),
     send(C, slot, style, Style),
     send(C, texture, Texture),
-    (   Style == dotted -> send(C, pen, 2) ; true ),     % too faint otherwise
+    ( Style == dotted -> send(C, pen, 2) ; true ), % too faint otherwise
     send(C, arrows, second).
 
 show_label(C, Label:string, Why:[string]) :->
     "A text that stays at the middle of the arrow"::
     get(C, device, P),
     new(T, lc_arrow_label(C, Label)),
-    send(C, slot, label_text, T),
     ( Why == @default -> true ; send(T, help_message, tag, Why) ),
     send(T, background, C?window?background),
     send(P, display, T),
     new(_, constraint(C, T, identity(center))).
+
+label_text(C, T:lc_arrow_label) :<-
+    get(C, hypered, label_text, T).
 
 highlight(C, Colour:name) :->
     send(C, colour, Colour),
@@ -468,8 +469,6 @@ event(C, Ev:event) :->
 
 :- pce_begin_class(lc_ref_arrow, connection, "A reference in the text: see lc_refs").
 
-variable(label_text, text*, get, "Its label").
-
 initialise(C, From:lc_node, To:lc_node) :->
     send_super(C, initialise, From, To, @lc_ref_link),
     send(C, texture, dotted),
@@ -479,12 +478,15 @@ initialise(C, From:lc_node, To:lc_node) :->
 show_label(C) :->
     get(C, device, G),
     new(T, text(ref)),
-    send(C, slot, label_text, T),
+    new(_, partof_hyper(C, T, label_text, arrow)),
     send(T, name, ref_label),
     send(T, colour, '#8a8a8a'),
     send(T, background, C?window?background),
     send(G, display, T),
     new(_, constraint(C, T, identity(center))).
+
+label_text(C, T:text) :<-
+    get(C, hypered, label_text, T).
 
 event(C, Ev:event) :->
     (   send(@lc_ref_click, event, Ev)
@@ -510,24 +512,23 @@ show_linked(C) :-
 
 fade_arrow(C) :-
     send(C, colour, '#dcdcdc'),
-    (   get(C, label_text, T), T \== @nil
-    ->  send(T, colour, '#c8c8c8')
-    ;   true
+    ( get(C, label_text, T)
+    -> send(T, colour, '#c8c8c8')
+    ; true
     ).
 
 
 :- pce_begin_class(lc_arrow_label, text, "Label of an arrow; a click acts on the arrow").
 
-variable(arrow, lc_arrow, get, "Arrow it belongs to").
-
 initialise(T, C:lc_arrow, Label:string) :->
     send_super(T, initialise, Label),
-    send(T, slot, arrow, C),
+    new(_, partof_hyper(C, T, label_text, arrow)),
     send(T, colour, '#444444').
 
+arrow(T, C:lc_arrow) :<- get(T, hypered, arrow, C).
 from(T, N:lc_node) :<- get(T?arrow, from, N).
-to(T, N:lc_node)   :<- get(T?arrow, to, N).
-style(T, S:name)   :<- get(T?arrow, style, S).
+to(T, N:lc_node) :<- get(T?arrow, to, N).
+style(T, S:name) :<- get(T?arrow, style, S).
 
 event(T, Ev:event) :->
     (   send(@lc_arrow_click, event, Ev)
@@ -1567,8 +1568,7 @@ draw_refs(P, Doc:prolog) :->
     ;   send(P, slot, refs, refs(Refs)),
         get(P, graph, G),
         send(G?graphicals, for_all,
-             if(or(message(@arg1, instance_of, lc_ref_arrow),
-                   @arg1?name == ref_label),
+             if(message(@arg1, instance_of, lc_ref_arrow),
                 message(@arg1, destroy))),
         doc_edges(Doc, Solid),
         forall(( member(ref(A, B, _), Refs),    % a solid arrow is enough
@@ -1766,7 +1766,7 @@ mark_links(P, Id:int) :->
            )),
     get(P, node, Id, Node),
     send(Node, expose),
-    forall(( member(C, Linked), get(C, label_text, T), T \== @nil ), send(T, expose)).
+    forall(( member(C, Linked), get(C, label_text, T) ), send(T, expose)).
 
 warn_path(P, Ids:prolog) :->
     "Mark the arrows along a path in red"::
@@ -2534,8 +2534,10 @@ problem_text(Doc, Ids, Why, Id, Msg, Label) :-
 
 no_template('As in the preamble file').
 
-initialise(D) :->
+initialise(D, F:frame) :->
     send_super(D, initialise, 'Title and authors'),
+    new(_, partof_hyper(F, D, article_dialog, main_window)),
+    send(D, transient_for, F),
     session_article(article(Title, Authors, Template, Keywords)),
     keywords_text(Keywords, KeywordsText),
     send(D, append, new(TI, text_item(title, Title))),
@@ -2607,8 +2609,10 @@ variable_line(variable(Name, N, Def), Line) :-
 variable(editing, prolog := none, get, "Name of the one in the fields").
 variable(idea,    int*,           get, "Its variables stand out").
 
-initialise(D) :->
+initialise(D, F:frame) :->
     send_super(D, initialise, 'Variables'),
+    new(_, partof_hyper(F, D, variables, main_window)),
+    send(D, transient_for, F),
     send(D, append, label(hint, 'Write \\name{} in the texts: the list after \\ suggests it.')),
     send(D, append, new(B, list_browser(@default, 80, 9))),
     send(B, name, variables),
@@ -2758,7 +2762,10 @@ remove(D) :->
 
 commit_texts(D) :->
     "What is being written in the main window is not lost"::
-    ( get(D, hypered, main_window, F) -> send(F, commit) ; true ).
+    ( get(D, main_window, F) -> send(F, commit) ; true ).
+
+main_window(D, F:frame) :<-
+    get(D, hypered, main_window, F).
 
 refused(D, Name:name, Why:prolog) :->
     (   Why == article
@@ -2820,9 +2827,9 @@ variable(files,      name,           get, "Folder of the last PDF").
 variable(resolution, int,            get, "Pixels for each inch").
 variable(loaded,     chain := new(chain), get, "Pages with an image").
 
-initialise(V, F:lc_frame, Files:name, Dpi:int, Pages:prolog) :->
+initialise(V, Files:name, Dpi:int, Pages:prolog) :->
     Pages = [page(_, W, H)|_],
-    px(40, Margins),                        % and the scroll bar
+    px(40, Margins), % and the scroll bar
     VW is W+Margins, VH is H+Margins,
     get(@display, size, size(_, DH)),
     Height is min(VH, DH*3//4),
@@ -2831,7 +2838,7 @@ initialise(V, F:lc_frame, Files:name, Dpi:int, Pages:prolog) :->
     send(V, background, grey85),
     send(V, recogniser,
          click_gesture(left, '', double,
-                       message(V, clicked, F, ?(@event, position, V)))),
+                       message(V, clicked, ?(@event, position, V)))),
     send(V, show, Files, Dpi, Pages).
 
 show(V, Files:name, Dpi:int, Pages:prolog) :->
@@ -2854,15 +2861,16 @@ loaded(V, P:lc_pdf_page) :->
     ;   true
     ).
 
-clicked(V, F:lc_frame, Pos:point) :->
+clicked(V, Pos:point) :->
     "Double-click: go to the text of that place"::
-    (   get(V, find, Pos, message(@arg1, instance_of, lc_pdf_page), P)
-    ->  get(V, resolution, Dpi),
+    ( get(V, find, Pos, message(@arg1, instance_of, lc_pdf_page), P),
+        get(V?frame, hypered, main_window, F)
+    -> get(V, resolution, Dpi),
         object(Pos, point(MX, MY)),
         get(P?area, position, point(PX, PY)),
         X is (MX-PX)*72/Dpi, Y is (MY-PY)*72/Dpi,
         send(F, pdf_clicked, P?page, X, Y)
-    ;   true
+    ; true
     ).
 
 show_place(V, Place:prolog) :->
@@ -2918,8 +2926,10 @@ delete_folder(Dir) :-
 
 variable(next, prolog, get, "What to do then: ask(Id, Command) or none").
 
-initialise(D, Models:prolog, Next:prolog) :->
+initialise(D, F:frame, Models:prolog, Next:prolog) :->
     send_super(D, initialise, 'Model for the AI'),
+    new(_, partof_hyper(F, D, model_dialog, main_window)),
+    send(D, transient_for, F),
     send(D, slot, next, Next),
     length(Models, N),
     Rows is max(4, min(15, N)),
@@ -2944,14 +2954,17 @@ initialise(D, Models:prolog, Next:prolog) :->
 
 accept(D) :->
     get(D, member, models, B),
-    (   get(B, selection, Item), Item \== @nil
-    ->  get(Item, key, Model),
+    ( get(B, selection, Item), Item \== @nil
+    -> get(Item, key, Model),
         get(D, next, Next),
-        get(D?frame, transient_for, F),
+        get(D, main_window, F),
         send(D, destroy),
         send(F, model_chosen, Model, Next)
-    ;   send(D, report, warning, 'Choose a model')
+    ; send(D, report, warning, 'Choose a model')
     ).
+
+main_window(D, F:frame) :<-
+    get(D, hypered, main_window, F).
 
 :- pce_end_class(lc_model_dialog).
 
@@ -3111,8 +3124,10 @@ article_places(doc(Ns, _, _), Items0, Items) :-
 
 variable(arrow, prolog, get, "a(From, To, Style)").
 
-initialise(D, Arrow:prolog) :->
+initialise(D, F:frame, Arrow:prolog) :->
     send_super(D, initialise, 'Arrow'),
+    new(_, partof_hyper(F, D, arrow_dialog, main_window)),
+    send(D, transient_for, F),
     send(D, slot, arrow, Arrow),
     Arrow = a(A, B, Style),
     session_doc(Doc),
@@ -3164,9 +3179,12 @@ accept(D, Mine:bool) :->
     ->  Why = same
     ;   Why = why(Text, author)
     ),
-    get(D?frame, transient_for, F),
+    get(D, main_window, F),
     send(D, destroy),
     send(F, arrow_written, Arrow, Label, Why).
+
+main_window(D, F:frame) :<-
+    get(D, hypered, main_window, F).
 
 :- pce_end_class(lc_arrow_dialog).
 
@@ -3232,8 +3250,10 @@ free_place(Doc, Id, X-Y) :-
 
 :- pce_begin_class(lc_table_dialog, dialog, "Rows and columns, or cells, of a table").
 
-initialise(D) :->
+initialise(D, F:frame) :->
     send_super(D, initialise, 'Table'),
+    new(_, partof_hyper(F, D, table_dialog, main_window)),
+    send(D, transient_for, F),
     send(D, append, new(R, int_item(rows, 3, @default, 1, 100))),
     send(R, label, 'Rows, with the heading:'),
     send(D, append, new(C, int_item(columns, 3, @default, 1, 26))),
@@ -3255,9 +3275,12 @@ accept(D) :->
     get(D, member, columns, CI), get(CI, selection, Columns),
     integer(Rows), integer(Columns),
     table_text(Cells, Rows, Columns, Text),
-    get(D?frame, transient_for, F),
+    get(D, main_window, F),
     send(D, destroy),
     send(F, insert_table, Text).
+
+main_window(D, F:frame) :<-
+    get(D, hypered, main_window, F).
 
 :- pce_end_class(lc_table_dialog).
 
@@ -3404,8 +3427,6 @@ find(F) :->
         ;   Text = @default
         ),
         new(D, lc_find_dialog(F, Text)),
-        new(_, partof_hyper(F, D, find_dialog, owner)),
-        send(D, transient_for, F),
         get(F, area, area(X, Y, W, _)),
         get(D?frame, size, size(DW, _)),
         px(60, Down),
@@ -3495,19 +3516,19 @@ toggle_height(_F, B:lc_problem_list) :->
 edit_article(F) :->
     "Title, authors and template, in a window"::
     send(F, commit),
-    new(D, lc_article_dialog),
-    send(D, transient_for, F),
-    send(D, open_centered, F?area?center).
+    ( get(F, hypered, article_dialog, D)
+    -> send(D?frame, expose)
+    ; new(D, lc_article_dialog(F)),
+        send(D, open_centered, F?area?center)
+    ).
 
 edit_variables(F, Id:[int]) :->
     "The author's commands, in a window; those used in idea Id stand out"::
     send(F, commit),
     session_end_edit,
-    (   get(F, hypered, variables, D)
-    ->  send(D, expose)
-    ;   new(D, lc_variables_dialog),
-        new(_, partof_hyper(F, D, variables, main_window)),
-        send(D, transient_for, F),
+    ( get(F, hypered, variables, D)
+    -> send(D?frame, expose)
+    ; new(D, lc_variables_dialog(F)),
         send(D, open_centered, F?area?center)
     ),
     send(D, show_idea, Id).
@@ -3819,11 +3840,11 @@ choose_model(F) :->
 
 models_known(F, Models:prolog, Next:prolog) :->
     "Next is ask(Id, Command) if a question was waiting for the model"::
-    (   Models == []
-    ->  send(F, report, warning, 'AI: Ollama has no model that can write text')
-    ;   send(F, report, status, ''),
-        new(D, lc_model_dialog(Models, Next)),
-        send(D, transient_for, F),
+    ( Models == []
+    -> send(F, report, warning, 'AI: Ollama has no model that can write text')
+    ; send(F, report, status, ''),
+        ( get(F, hypered, model_dialog, Old) -> send(Old, destroy) ; true ),
+        new(D, lc_model_dialog(F, Models, Next)),
         send(D, open_centered, F?area?center)
     ).
 
@@ -4266,9 +4287,11 @@ insert_image(F, File0:name) :->
 new_table(F) :->
     "Ask for the rows and columns, in a window"::
     send(F, commit),
-    new(D, lc_table_dialog),
-    send(D, transient_for, F),
-    send(D, open_centered, F?area?center).
+    ( get(F, hypered, table_dialog, D)
+    -> send(D?frame, expose)
+    ; new(D, lc_table_dialog(F)),
+        send(D, open_centered, F?area?center)
+    ).
 
 insert_table(F, Text:prolog) :->
     "In the selected table, if it is empty; else a new one"::
@@ -4408,36 +4431,44 @@ refused(F, Result:prolog) :->
 
 about(F) :->
     "Name, short description, author and licence"::
-    new(D, dialog('About LogicalCompose')),
-    send(D, append, label(name, 'LogicalCompose', font(helvetica, bold, 16))),
-    send(D, append, label(description, 'An editor for people who write articles in LaTeX and want to\n\
+    ( get(F, hypered, about_dialog, D)
+    -> send(D?frame, expose)
+    ; new(D, dialog('About LogicalCompose')),
+        new(_, partof_hyper(F, D, about_dialog, main_window)),
+        send(D, append, label(name, 'LogicalCompose', font(helvetica, bold, 16))),
+        send(D, append, label(description, 'An editor for people who write articles in LaTeX and want to\n\
 settle the logic before the prose: a graph of the ideas and the\n\
 text of the article, kept in step.')),
-    send(D, append, label(author, 'Author: Marco Falda')),
-    send(D, append, label(licence, 'Copyright (C) 2026 Marco Falda. Free software, without any\n\
+        send(D, append, label(author, 'Author: Marco Falda')),
+        send(D, append, label(licence, 'Copyright (C) 2026 Marco Falda. Free software, without any\n\
 warranty, under the GNU General Public License, version 3 only.')),
-    send(D, append, button(close, message(D, destroy))),
-    send(D, default_button, close),
-    send(D, resize_message, @nil),
-    send(D, transient_for, F),
-    send(D, open_centered, F?area?center).
+        send(D, append, button(close, message(D, destroy))),
+        send(D, default_button, close),
+        send(D, resize_message, @nil),
+        send(D, transient_for, F),
+        send(D, open_centered, F?area?center)
+    ).
 
 show_help(F) :->
-    panel_size(700, 640, Size),
-    Size = size(W, _),
-    px(150, KeyWidth), px(60, Margins),
-    TableWidth is W-Margins,
-    guide_html(TableWidth, KeyWidth, HTML),
-    new(H, frame('LogicalCompose - Quick guide')),
-    send(H, append, new(V, doc_window)),
-    send(V, size, Size),
-    send(V, background, white),
-    send(V?parbox, alignment, left),
-    new(Mode, doc_mode),
-    send(Mode, alignment, left),
-    send(V, show, HTML, Mode),
-    send(H, transient_for, F),
-    send(H, open).
+    ( get(F, hypered, help_window, H)
+    -> send(H, expose)
+    ; panel_size(700, 640, Size),
+        Size = size(W, _),
+        px(150, KeyWidth), px(60, Margins),
+        TableWidth is W-Margins,
+        guide_html(TableWidth, KeyWidth, HTML),
+        new(H, frame('LogicalCompose - Quick guide')),
+        new(_, partof_hyper(F, H, help_window, main_window)),
+        send(H, append, new(V, doc_window)),
+        send(V, size, Size),
+        send(V, background, white),
+        send(V?parbox, alignment, left),
+        new(Mode, doc_mode),
+        send(Mode, alignment, left),
+        send(V, show, HTML, Mode),
+        send(H, transient_for, F),
+        send(H, open)
+    ).
 
 pdf_view(F, V:lc_pdf_view) :<-
     get(F, hypered, pdf_window, H),
@@ -4446,18 +4477,25 @@ pdf_view(F, V:lc_pdf_view) :<-
 open_pdf_window(F) :->
     "Show the last PDF; open the window, if there is none"::
     last_pdf(Files, Dpi, Pages, _),
-    (   get(F, pdf_view, V)
-    ->  ( get(V, files, Files) -> true ; send(V, show, Files, Dpi, Pages) )
-    ;   new(H, frame('LogicalCompose - PDF')),
+    ( get(F, pdf_view, V)
+    -> ( get(V, files, Files) -> true ; send(V, show, Files, Dpi, Pages) )
+    ; new(H, frame('LogicalCompose - PDF')),
         send(H, append, new(D, dialog)),
         send(D, append, label(hint, 'Double-click: go to that text. \
 From a text to its place here: Ctrl+J.')),
         send(D, append, new(B, button(open, message(F, open_in_program))), right),
         send(B, label, 'Open with the PDF program'),
-        send(new(lc_pdf_view(F, Files, Dpi, Pages)), below, D),
+        send(new(lc_pdf_view(Files, Dpi, Pages)), below, D),
         new(_, partof_hyper(F, H, pdf_window, main_window)),
         send(H, open)
     ).
+
+close_project_windows(F) :->
+    "Dialogs and PDF of the project that is closing"::
+    send(F, close_pdf_window),
+    forall(( member(Role, [article_dialog, arrow_dialog]),
+             get(F, hypered, Role, D) ),
+           send(D, destroy)).
 
 close_pdf_window(F) :->
     "The last PDF is of another article"::
@@ -4522,10 +4560,14 @@ pdf_clicked(F, Page:int, X:num, Y:num) :->
 show_latex(F) :->
     "The generated LaTeX, in a window that updates by itself"::
     send(F, commit),
-    new(L, frame('LogicalCompose - LaTeX')),
-    send(L, append, new(_, lc_preview)),
-    send(L, transient_for, F),
-    send(L, open).
+    ( get(F, hypered, latex_window, L)
+    -> send(L, expose)
+    ; new(L, frame('LogicalCompose - LaTeX')),
+        new(_, partof_hyper(F, L, latex_window, main_window)),
+        send(L, append, new(_, lc_preview)),
+        send(L, transient_for, F),
+        send(L, open)
+    ).
 
 connect_nodes(F, A:int, B:int) :->
     send(F, commit),
@@ -4661,9 +4703,14 @@ edit_selected_arrow(F) :->
 edit_arrow(F, A:int, B:int, Style:name) :->
     "Its label and its reason, in a window"::
     send(F, select_edge, A, B, Style),
-    new(D, lc_arrow_dialog(a(A, B, Style))),
-    send(D, transient_for, F),
-    send(D, open_centered, F?area?center).
+    Arrow = a(A, B, Style),
+    ( get(F, hypered, arrow_dialog, Old),
+        get(Old, arrow, Arrow)
+    -> send(Old?frame, expose)
+    ; ( get(F, hypered, arrow_dialog, Old1) -> send(Old1, destroy) ; true ),
+        new(D, lc_arrow_dialog(F, Arrow)),
+        send(D, open_centered, F?area?center)
+    ).
 
 arrow_written(F, Arrow:prolog, Text:prolog, Why:prolog) :->
     "A label from logicalcompose.ini also sets the style"::
@@ -4795,14 +4842,14 @@ quit(F) :->
     ).
 
 new_project(F) :->
-    (   send(F, ok_to_discard)
-    ->  session_reset,
+    ( send(F, ok_to_discard)
+    -> session_reset,
         send(F, forget_question), send(F?ai_bar, close),
-        send(F, close_pdf_window),
+        send(F, close_project_windows),
         send(F?canvas, slot, zoom, 1),
         send(F, show_only, none),
         send(F, report, status, 'New project')
-    ;   true
+    ; true
     ).
 
 open_project(F) :->
@@ -4857,14 +4904,14 @@ ask_file(F, Which, Kind, Ext, File) :-
 
 load(F, File:name) :->
     catch(session_load(File), Error, true),
-    (   var(Error)
-    ->  send(F, forget_question), send(F?ai_bar, close),
-        send(F, close_pdf_window),
+    ( var(Error)
+    -> send(F, forget_question), send(F?ai_bar, close),
+        send(F, close_project_windows),
         send(F?canvas, slot, zoom, 1),
         send(F, show_only, none),
         send(F?canvas, scroll_to, point(0, 0)),
         ignore(send(F, report_refs))
-    ;   send(F, report_error, 'File not opened', Error)
+    ; send(F, report_error, 'File not opened', Error)
     ).
 
 %   --- references ---
