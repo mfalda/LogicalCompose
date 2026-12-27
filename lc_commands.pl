@@ -16,6 +16,7 @@
 :- use_module(library(pce_image)).
 :- use_module(library(lists)).
 :- use_module(library(apply)).
+:- use_module(lc_canvas, [px/2]).
 
 %   command(Menu, Method, Label, Shortcut). Method "-" is a separator.
 %   Shortcut is shown in the menu; Canc is handled by the graph, because in
@@ -153,8 +154,8 @@ fill_commands(F, D) :-
 %   Row of buttons, all of the same height, with a line where the menu changes
 
 add_tool(F, TB, Menu-Method, Menu0-X0, Menu-X) :-
-    logicalcompose:px(30, H),
-    logicalcompose:px(6, Gap),
+    px(30, H),
+    px(6, Gap),
     (   Menu == Menu0
     ->  X1 = X0
     ;   LX is X0+Gap-2,                         % 2 already follow each button
@@ -215,7 +216,7 @@ submenu(selected_kind, fill_kinds).
 %   The images are 24 pixels: scale them with the display, as the fonts
 
 tool_size :-
-    logicalcompose:px(24, S),
+    px(24, S),
     get(@pce, convert, tool_button, class, Class),
     send(Class, class_variable_value, size, size(S, S)).
 
