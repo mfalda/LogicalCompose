@@ -452,11 +452,11 @@ gui_test(pdf_of_another_project, F) :-
     session_doc(D), session_number(N), Before is N-1, problems(Ps),
     tmp_file(lc, Dir), make_directory(Dir),
     Found = [problem(error, 0, "in the preamble")],
-    logicalcompose:finish_compile(F, Before, D, failed(0, "x"), Found, last_pdf(Dir, 96, [], D)),
+    lc_pdf:finish_compile(F, Before, D, failed(0, "x"), Found, last_pdf(Dir, 96, [], D)),
     problems(Ps), \+ exists_directory(Dir), \+ get(F, pdf_view, _),
-    logicalcompose:finish_compile(F, N, D, failed(0, "x"), Found, none),      % control
+    lc_pdf:finish_compile(F, N, D, failed(0, "x"), Found, none), % control
     problems(Qs), memberchk(problem(error, 0, "in the preamble"), Qs),
-    logicalcompose:finish_compile(F, N, D, failed(0, "x"), [], none).
+    lc_pdf:finish_compile(F, N, D, failed(0, "x"), [], none).
 
 gui_test(view_of_another_project, F) :-
     get(F, texts, P), session_number(N), Before is N-1,
