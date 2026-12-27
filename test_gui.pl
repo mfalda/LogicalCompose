@@ -462,7 +462,7 @@ gui_test(view_of_another_project, F) :-
     get(F, texts, P), session_number(N), Before is N-1,
     get(P, images, Images), send(P, slot, busy, @on),
     tmp_file(lc, Dir), make_directory(Dir),
-    logicalcompose:finish_render(P, Before, key, done(Dir, [3-failed("x")])),
+    lc_texts:finish_render(P, Before, key, done(Dir, [3-failed("x")])),
     get(P, images, Images), get(P, busy, @off), \+ exists_directory(Dir).
 
 gui_test(view_with_another_bib, F) :-     % LaTeX runs again
