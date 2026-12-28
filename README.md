@@ -121,6 +121,7 @@ nine of them.
 | F9 | Show or hide the arrows of `\ref` |
 | F6 | LaTeX source of the whole article |
 | F7 | Edit the texts, or see them rendered |
+| Shift+F7 | Text box as high as the panel, or as its text |
 | F5 | Create the PDF |
 | Ctrl+J | Show the selected idea in the PDF |
 | F4 | Show or hide the errors and warnings |

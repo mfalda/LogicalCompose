@@ -608,3 +608,56 @@ gui_test(new_from_blueprint, F) :-
     send(F, select, node(10)), send(F, toggle_links), serve(0.1),
     size_file(File, Size), time_file(File, Time),
     send(F, load, 'example.lcp'), session_doc(D0).
+
+%   A box as high as the panel: only the headers of its neighbours are in sight
+
+full_box(F, Id) :-
+    get(F, texts, T), get(T, full, Id), get(T, visible, area(_, VY, _, VH)),
+    get(T, boxes, Boxes), append(Before, [B|After], Boxes), get(B, ident, Id), !,
+    get(B, y, Y), get(B, height, H), H > VH-180,
+    (   last(Before, P) -> get(P, y, PY), get(P, height, PH), PY >= VY, PY+PH < Y, PH < 60 ; Y >= VY ),
+    (   After = [N|_] -> get(N, y, NY), NY >= Y+H, NY < VY+VH, NY+60 > VY+VH ; Y+H =< VY+VH ).
+
+no_full_box(F, Heights) :-
+    get(F, texts, T), get(T, full, none), heights(F, Heights).
+
+heights(F, Hs) :-
+    get(F, texts, T), get(T, boxes, Bs), findall(H, ( member(B, Bs), get(B, height, H) ), Hs).
+
+wheel(F, B, Y, Notches) :-               % over box B, Y below its top
+    get(F, texts, T), get(B, y, BY), get(T?visible, y, VY), WY is BY-VY+Y,
+    new(Ev, event(wheel, T, 100, WY)), R is Notches*15, send(Ev, slot, rotation, R),
+    ignore(send(T, post_event, Ev)), serve(0.1).
+
+click_sign(F, Id) :-
+    get(F, texts, T), get(T, box, Id, B), get(B, member, full_sign, S),
+    at(T, S, 5, 5, P), click(F, P), serve(0.1).
+
+gui_test(full_height, F) :-
+    longer, get(F, texts, T), send(T, show_box, 3, near), serve(0.1), heights(F, Hs),
+    no_full_box(F, Hs),                   % null control
+    click_sign(F, 3), full_box(F, 3), get(F?canvas, selection, node(3)),
+    get(T, box, 3, B), get(B, member, body, E), get(T, keyboard_focus, E),
+    type(E, "abc"), full_box(F, 3), text_of(3, "abc"),
+    session_undo, serve(0.1), full_box(F, 3), heights(F, Hs1), Hs1 \== Hs,
+    click_sign(F, 3), no_full_box(F, Hs),
+    order(O), O = [First|_], last(O, Last),
+    forall(member(I, [First, Last, 3]),
+           ( send(F, select, node(I)), send(F, toggle_full), serve(0.1), full_box(F, I) )),
+    send(T, show_box, 3, top), full_box(F, 3),
+    send(T, show_box, First, near), no_full_box(F, Hs).
+
+gui_test(wheel_ends_full_height, F) :-
+    longer, get(F, texts, T), heights(F, Hs), send(F, select, node(3)),
+    forall(member(Y, [10, 300]),          % on the title, on a text all in sight
+           ( send(F, toggle_full), full_box(F, 3), get(T, box, 3, B0), get(T?visible, y, V0),
+             wheel(F, B0, Y, -1), no_full_box(F, Hs), get(T?visible, y, V1), V1 \== V0 )),
+    send(T, scroll_to, point(0, 0)), get(T, box, 1, B1), wheel(F, B1, 60, -1),
+    get(T?visible, y, V2), V2 > 0,        % over a text the panel scrolls
+    send(F, toggle_full), get(T, box, 3, B), get(B, member, body, E),
+    numlist(1, 90, Ns), atomic_list_concat(Ns, '\n', Long), send(E, contents, Long),
+    send(B, edited), send(E, caret, 0), serve(0.1), full_box(F, 3),
+    get(E?text_image, start, S0), wheel(F, B, 300, -3), full_box(F, 3), get(E?text_image, start, S1), S1 > S0,
+    send(F, toggle_full), get(E?text_image, start, 0), get(T, full, none),
+    send(F, toggle_full), send(F, toggle_view), serve(0.2), get(T, full, none),
+    send(F, toggle_full), get(T, full, none), send(F, toggle_view).

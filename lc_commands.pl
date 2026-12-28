@@ -76,6 +76,7 @@ command(view,   -,                   -,                           -).
 command(view,   toggle_refs,         'Show / hide ref arrows',    'F9').
 command(view,   toggle_links,        'Highlight what is linked to the idea', 'Shift+F9').
 command(view,   toggle_view,         'Edit / rendered text',      'F7').
+command(view,   toggle_full,         'Text box as high as the panel', 'Shift+F7').
 command(view,   toggle_problems,     'Show / hide errors and warnings', 'F4').
 command(view,   toggle_arrows,       'Show / hide arrows and reasons', 'Shift+F4').
 command(view,   show_in_pdf,         'Show in the PDF',           'Ctrl+J').

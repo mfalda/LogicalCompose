@@ -257,11 +257,13 @@ typed(E, Id:'event|event_id') :->
     ).
 
 event(E, Ev:event) :->
-    "Leaving the editor closes the suggestions"::
+    "Leaving the editor closes the suggestions. The wheel scrolls the panel, unless
+     a part of the text is hidden"::
     (   send(Ev, is_a, deactivate_keyboard_focus)
     ->  send(E, close_suggestions)
     ;   true
     ),
+    \+ ( send(Ev, is_a, wheel), get(E?device, fits, @on) ),
     send_super(E, event, Ev).
 
 %   Suggestions at the caret: see lc_complete and lc_popup
@@ -771,7 +773,15 @@ selected(B, Val:bool) :->
     ).
 
 event(B, Ev:event) :->
-    ( on_note_sign(B, Ev)
+    ( on_sign(B, full_sign, Ev),
+      ( send(Ev, is_a, ms_left_down) ; send(Ev, is_a, ms_left_up) )
+    -> ( send(Ev, is_a, ms_left_down)
+       -> get(B, ident, Id),
+          send(B?frame, box_clicked, Id),
+          send(B?window, toggle_full, Id)
+       ; true
+       )
+    ; on_note_sign(B, Ev)
     -> ( send(Ev, is_a, ms_left_down)
        -> get(B, ident, Id),
           send(B?frame, toggle_note, Id)
@@ -798,14 +808,53 @@ event(B, Ev:event) :->
 :- pce_end_class(lc_box).
 
 on_note_sign(B, Ev) :-
-    get(B, member, note_sign, NS),
-    get(NS, displayed, @on),
-    send(Ev, inside, NS).
+    on_sign(B, note_sign, Ev).
+
+on_sign(B, Name, Ev) :-
+    get(B, member, Name, Sign),
+    get(Sign, displayed, @on),
+    send(Ev, inside, Sign).
+
+%   The sign at the bottom right of a box: one sheet, or two when the box has the
+%   whole height of the panel, as on the windows
+
+:- pce_begin_class(lc_full_sign, figure, "Give a box the height of the panel, or take it back").
+
+initialise(S) :->
+    send_super(S, initialise),
+    send(S, name, full_sign),
+    px(16, W), px(4, A), px(6, C), px(8, L), px(6, M),
+    send(S, display, new(F, box(W, W))),
+    send(F, fill, colour('#e6ebf2')),
+    send(F, colour, '#8a94a3'),
+    send(S, display, new(Back, box(M, M)), point(C, A)),
+    send(Back, name, back),
+    send(S, display, new(Front, box(L, L)), point(A, A)),
+    send(Front, name, front),
+    forall(member(G, [Back, Front]),
+           ( send(G, colour, '#1f5fa8'), send(G, fill, colour(white)) )),
+    send(S, full, @off).
+
+full(S, Full:bool) :->
+    get(S, member, back, Back),
+    get(S, member, front, Front),
+    px(4, A), px(6, C), px(8, L), px(6, M),
+    send(Back, displayed, Full),
+    (   Full == @on
+    ->  send(Front, set, A, C, M, M),
+        send(S, help_message, tag, 'Back to the height of its text (Shift+F7)')
+    ;   send(Front, set, A, A, L, L),
+        send(S, help_message, tag, 'As high as the panel (Shift+F7)')
+    ).
+
+:- pce_end_class(lc_full_sign).
 
 
 :- pce_begin_class(lc_edit_box, lc_box, "An idea as a text box").
 
 variable(rows,  int := 0, get, "Rows shown").
+variable(fits,  bool := @on, get, "All the text is shown").
+variable(full,  int := 0, get, "Height to take in the panel; 0: that of the text").
 
 header_height(H) :- px(26, H).
 
@@ -836,7 +885,27 @@ initialise(B, Id:int, Kind:name, Title:string, Text:string, Rank:int) :->
     send(E, colour_syntax),
     send(E, size, size(Cols, 2)),
     draw_header(B, Font, Kind, Title, Rank),
+    send(B, display, new(_, lc_full_sign)),
     ignore(send(B, fit)).
+
+full(B, Full:int) :->
+    "Take this height, or with 0 that of the text"::
+    send(B, slot, full, Full),
+    send(B, slot, rows, 0),
+    ignore(send(B, fit)),
+    get(B, member, full_sign, S),
+    (   Full =:= 0
+    ->  send(S, full, @off),
+        get(B, member, body, E),
+        send(E, scroll_to, 0)               % all the text is in view again
+    ;   send(S, full, @on)
+    ).
+
+folded(B, Folded:bool) :->
+    "Show only the header"::
+    get(Folded, negate, Shown),
+    forall(member(Name, [body, full_sign]),
+           ( get(B, member, Name, G), send(G, displayed, Shown) )).
 
 text(B, Text:prolog) :<-
     get(B, member, body, E),
@@ -857,7 +926,7 @@ show_passages(B) :->
     ).
 
 fit(B) :->
-    "Fit the height to the number of rows; fail if unchanged"::
+    "Fit the height to the number of rows, or to the panel; fail if unchanged"::
     get(B, text, Text),
     get(B, member, body, E),
     get(E, font, Font),
@@ -868,11 +937,25 @@ fit(B) :->
     split_string(Text, "\n", "", Lines),
     maplist(line_rows(Font, Free), Lines, Rs),
     sum_list(Rs, Rows0),
-    Rows is max(2, Rows0+1),                % margins: otherwise the last one is hidden
+    header_height(HH),
+    get(B, full, Full),
+    (   Full =:= 0
+    ->  Rows is max(2, Rows0+1)             % margins: otherwise the last one is hidden
+    ;   get(Font, height, FH),
+        Rows is max(2, floor((Full-HH)/FH))
+    ),
+    ( Rows > Rows0 -> Fits = @on ; Fits = @off ),
+    send(B, slot, fits, Fits),
     \+ get(B, rows, Rows),
     send(B, slot, rows, Rows),
-    header_height(HH),
-    send(E, set, 0, HH, Cols, Rows).
+    send(E, set, 0, HH, Cols, Rows),
+    get(E, area, area(_, _, EW, EH)),
+    get(B, member, full_sign, S),
+    get(E?scroll_bar, width, BW),
+    px(3, Gap),
+    get(S, width, SW), get(S, height, SH),
+    X is EW-BW-SW-Gap, Y is HH+EH-SH-Gap,
+    send(S, position, point(X, Y)).
 
 %   Rows taken by a paragraph wrapped between words, in a width in pixels
 line_rows(Font, Width, Line, Rows) :-
@@ -882,7 +965,8 @@ line_rows(Font, Width, Line, Rows) :-
 
 stack_box(B, Y0, Y) :-
     send(B, position, point(8, Y0)),
-    get(B, height, H),
+    get(B, height, H0),
+    (   send(B, instance_of, lc_edit_box), get(B, full, Full) -> H is max(H0, Full) ; H = H0 ),
     Y is Y0+H+10.
 
 word_rows(Font, Width, Blank, Word, R0-X0, R-X) :-
@@ -1011,6 +1095,7 @@ initialise(B, Id:int, Kind:name, Title:string, Rank:int, Font:font, What:prolog)
 verify(G, Ev:event) :->
     send_super(G, verify, Ev),
     on_header(Ev),
+    get(Ev?window, full, none),             % its neighbours are out of sight
     send(Ev?receiver, expose).
 
 terminate(G, Ev:event) :->
@@ -1081,6 +1166,7 @@ variable(project, prolog := none, get, "session_number/1 of the images").
 variable(tints,  prolog := none, get, "The colours shown, see tints/1").
 variable(stale,  bool := @off,   get, "To be redrawn when the title is written").
 variable(settle, timer*,         get, "Runs while the width is changing").
+variable(full,   'int|name' := none, get, "Idea whose box has the whole height").
 
 initialise(P) :->
     panel_size(680, 560, Size),
@@ -1112,7 +1198,8 @@ resize(P) :->
         retractall(room_for_boxes(_)),
         assertz(room_for_boxes(Room)),
         box_columns(Font, _, W),
-        (   W =:= W0 -> true ; send(P, new_width, W) )
+        (   W =:= W0 -> true ; send(P, new_width, W) ),
+        send(P, fill)
     ;   true
     ).
 
@@ -1180,6 +1267,7 @@ draw(P, Doc:prolog) :->
     (   get(P, project, N)
     ->  true
     ;   send(P, slot, project, N),
+        send(P, slot, full, none),
         send(P, slot, shown, none),         % the ideas have the same numbers
         send(P, slot, images, none)
     ),
@@ -1195,6 +1283,7 @@ draw(P, Doc:prolog) :->
     send(P, slot, tints, []),               % the new boxes are white
     send(P, show_tints),
     keep_scroll(P, Pos),
+    send(P, fill),
     send(P, render).
 
 new_box(P, Id:int, Kind:name, Title:string, Text:string, Rank:int) :->
@@ -1434,6 +1523,77 @@ stack(P) :->
     foldl(stack_box, Boxes, 8, _),
     send(P, make_room).
 
+%   One box can take the height of the panel: above it there is only the header of
+%   the box before, below it that of the next one. To scroll the panel, or to go to
+%   another idea, gives it back the height of its text.
+
+toggle_full(P, Id:int) :->
+    "While editing: give a box the height of the panel, or take it back"::
+    send(P, close_fields),
+    (   get(P, full, Id)
+    ->  send(P, leave_full)
+    ;   send(P, leave_full),
+        send(P, slot, full, Id),
+        send(P, fill)
+    ),
+    get(P, box, Id, B),
+    get(B, member, body, E),
+    send(P?frame, keyboard_focus, P),
+    send(P, keyboard_focus, E).
+
+fill(P) :->
+    "Lay out the box with the whole height, if there is one"::
+    (   get(P, full, Id), Id \== none
+    ->  (   get(P, mode, edit),
+            get(P, boxes, Boxes),
+            append(Before, [B|After], Boxes), get(B, ident, Id)
+        ->  header_height(HH),
+            (   last(Before, Prev)
+            ->  send(Prev, folded, @on), Above is HH+18
+            ;   Prev = B, Above = 8
+            ),
+            ( After == [] -> Below = 8 ; Below is HH+10 ),
+            get(P?visible, height, VH),
+            Full is max(1, VH-Above-Below),
+            send(B, full, Full),
+            send(P, stack),
+            get(Prev, y, Y), Top is Y-8,
+            send(P, scroll_to, point(0, Top))
+        ;   send(P, slot, full, none)       % deleted, or seen as LaTeX renders it
+        )
+    ;   true
+    ).
+
+leave_full(P, Except:[int]) :->
+    "Every box as high as its text, unless the high one is Except"::
+    get(P, full, Id),
+    (   ( Id == none ; Id == Except )
+    ->  true
+    ;   send(P, slot, full, none),
+        send(P, close_suggestions),
+        get(P, box, Id, B),
+        get(B, y, Y0), get(P?visible, y, VY),
+        send(B, full, 0),
+        get(P, boxes, Boxes),
+        forall(member(O, Boxes), send(O, folded, @off)),
+        send(P, stack),
+        get(B, y, Y1),
+        Y is max(0, Y1-(Y0-VY)),            % its header stays where it is
+        send(P, scroll_to, point(0, Y)),
+        get(B, member, body, E),
+        (   get(P, keyboard_focus, E)
+        ->  get(E, caret_area, area(_, CY, _, CH)),
+            send(P, show_part, CY, CH)
+        ;   true
+        )
+    ).
+
+scroll_vertical(P, Direction:{forwards,backwards,goto}, Unit:{page,file,line},
+                Amount:int, Force:[bool]) :->
+    "From the wheel or the scroll bar"::
+    send(P, leave_full),
+    send_super(P, scroll_vertical, Direction, Unit, Amount, Force).
+
 make_room(P) :->
     "Empty space at the end, so that the last box can scroll to the top"::
     (   get(P, member, room, R)
@@ -1453,7 +1613,7 @@ make_room(P) :->
 show_part(P, Y:int, H:int) :->
     "Scroll until the line at Y is well inside the window"::
     get(P?visible, x, X), get(P?visible, y, VY), get(P?visible, height, VH),
-    (   Y-H >= VY, Y+2*H =< VY+VH
+    (   ( \+ get(P, full, none) ; Y-H >= VY, Y+2*H =< VY+VH )
     ->  true
     ;   NewY is max(0, Y-VH//3),
         send(P, close_suggestions),
@@ -1462,6 +1622,7 @@ show_part(P, Y:int, H:int) :->
 
 show_box(P, Id:int, Where:{near,top}) :->
     "Scroll to a box: to the top, or only as much as it takes to see it"::
+    send(P, leave_full, Id),
     send(P, make_room),                     % the window may have a new size
     get(P, box, Id, B),
     get(B, y, BY), get(B, height, H),
@@ -1471,7 +1632,7 @@ show_box(P, Id:int, Where:{near,top}) :->
     ->  Y = Top
     ;   Y is max(VY, Bottom-VH)
     ),
-    (   Y =:= VY
+    (   ( Y =:= VY ; get(P, full, Id) )
     ->  true
     ;   send(P, close_suggestions),
         send(P, scroll_to, point(X, Y))

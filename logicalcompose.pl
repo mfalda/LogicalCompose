@@ -415,7 +415,8 @@ show_hit(F, Hit:prolog) :->
     get(F, texts, Texts),
     send(F, forget_cursor),
     (   Field == text, get(Texts, mode, edit)
-    ->  get(Texts, box, Id, B),
+    ->  send(Texts, leave_full, Id),
+        get(Texts, box, Id, B),
         get(B, member, body, E),
         send(Texts, keyboard_focus, E),
         send(E, selection, S, End, active),
@@ -1704,6 +1705,16 @@ toggle_view(F) :->
     get(F, tool_bar, TB),
     show_state(TB, toggle_view, Mode),
     (   Mode == edit -> send(F, report, status, '') ; true ).
+
+toggle_full(F) :->
+    "Text box of the selected idea: as high as the panel, or as its text"::
+    get(F, texts, Texts),
+    (   \+ get(Texts, mode, edit)
+    ->  send(F, report, status, 'Only while editing the texts: press F7')
+    ;   get(F?canvas, selection, node(Id))
+    ->  send(Texts, toggle_full, Id)
+    ;   send(F, report, status, 'Select an idea first')
+    ).
 
 toggle_style(F) :->
     "Style of the selected arrow or, if none is selected, of the next ones"::
