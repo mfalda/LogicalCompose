@@ -20,6 +20,7 @@ arrow in the way is shown in red.
 - Sections, sub-sections, texts, figures, tables, equations and an abstract, in one
   piece or in parts such as Methods and Results
 - Title, authors and keywords, written as the class of the journal wants them
+- Notes on the ideas, for you only: they are never printed
 - Solid arrows for precedence, dotted ones for any other relation, with labels
   and, if you want, the reason why each arrow is there
 - Arrows from the text too: `@{supported by}{4}` in an idea draws an arrow from idea
@@ -107,6 +108,7 @@ six of them.
 | Ctrl+Space | Suggestions for a command, a citation or a `\ref` |
 | Ctrl+F, F3 | Find and replace, find next |
 | F2 | Label and reason of the selected arrow |
+| Shift+F2 | Note of the selected idea |
 | Ctrl+D | Arrow solid or dotted |
 | F10 | Variables |
 | Shift+F9, or double-click it | Highlight what is linked to an idea |

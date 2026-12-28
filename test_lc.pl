@@ -1229,3 +1229,59 @@ test(rest) :-
            ( link_rest(C, A, L, N), assertion(L-N == R) )).
 
 :- end_tests(links).
+
+:- begin_tests(notes).
+
+test(note_of_an_idea) :-
+    D0 = doc([node(2, figure, "Fig", "x", 0, 60), node(1, text, "A", "a", 0, 0)],
+             [arrow(1, 2, solid, "")], [2-"fig:1"]),
+    set_note(D0, 1, "Why does it matter?\n- First point", D1),
+    set_note(D1, 2, "Redraw with sharper labels.", D2),
+    assertion(valid_doc(D2)),
+    assertion(\+ set_note(D0, 99, "x", _)),
+    assertion(doc_label(D2, 2, "fig:1")),
+    assertion(\+ doc_label(D2, 1, _)),
+    assertion(node_note(D2, 1, "Why does it matter?\n- First point")),
+    assertion(node_note(D2, 2, "Redraw with sharper labels.")),
+    doc_body(D2, Body),
+    assertion(\+ sub_string(Body, _, _, _, "Why does it matter")),
+    assertion(\+ sub_string(Body, _, _, _, "sharper labels")),
+    doc_triples(D2, 'http://example.org/lc#', Triples),
+    assertion(\+ ( member(rdf(_, _, literal(Lit)), Triples),
+                   atom(Lit), sub_atom(Lit, _, _, _, 'Why does it matter') )),
+    tmp_file_stream(File, O, [encoding(utf8), extension(lcp)]), close(O),
+    call_cleanup(( save_doc(File, D2), load_doc(File, D3) ), delete_file(File)),
+    assertion(D3 == D2),
+    delete_node(D2, 2, D4),
+    assertion(\+ node_note(D4, 2, _)),
+    assertion(node_note(D4, 1, "Why does it matter?\n- First point")),
+    set_note(D4, 1, "", D5),
+    assertion(\+ node_note(D5, _, _)).
+
+test(old_examples_open_without_notes) :-
+    source_file(lc_model:empty_doc(_), Here),
+    file_directory_name(Here, Dir),
+    forall(member(Name, ['example.lcp', 'example-article.lcp']),
+           ( directory_file_path(Dir, Name, Path),
+             load_doc(Path, Doc),
+             assertion(valid_doc(Doc)),
+             assertion(\+ node_note(Doc, _, _)) )).
+
+test(session_note_undo_redo) :-
+    session_reset,
+    session_do(add(text, "Intro", 0-0), ok(1)),
+    session_doc(D0),
+    session_do(note(1, "State the gap clearly."), ok),
+    session_doc(D1),
+    assertion(node_note(D1, 1, "State the gap clearly.")),
+    session_undo,
+    session_doc(D2),
+    assertion(D2 == D0),
+    session_redo,
+    session_doc(D3),
+    assertion(D3 == D1),
+    session_do(note(1, ""), ok),
+    session_doc(D4),
+    assertion(D4 == D0).
+
+:- end_tests(notes).

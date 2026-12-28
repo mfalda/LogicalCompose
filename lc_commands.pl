@@ -47,6 +47,7 @@ command(edit,   -,                   -,                           -).
 command(edit,   edit_variables,      'Variables...',              'F10').
 command(edit,   -,                   -,                           -).
 command(edit,   selected_kind,       'Kind of idea',              -).
+command(edit,   edit_selected_note,  'Note of the idea...',       'Shift+F2').
 command(edit,   -,                   -,                           -).
 command(edit,   edit_selected_arrow, 'Label and reason of the arrow...', 'F2').
 command(edit,   toggle_style,        'Solid / dotted arrow',      'Ctrl+D').

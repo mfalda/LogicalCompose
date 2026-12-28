@@ -92,6 +92,99 @@ line_written(F, Subject, Text) :-
     ;   true
     ).
 
+:- pce_begin_class(lc_note_editor, editor, "Write a note on an idea, under its header").
+
+variable(ident, int, get, "Identifier of the idea").
+variable(old, prolog, get, "Note when the field opened").
+variable(done, bool := @off, get, "Already accepted or cancelled").
+
+initialise(E, Id:int, Old:prolog, Note:string, Columns:int, Rows:int) :->
+    send_super(E, initialise, @default, Columns, Rows),
+    send(E, slot, ident, Id),
+    send(E, slot, old, Old),
+    send(E, wrap, word),
+    send(E, background, colour('#fffbe0')),
+    send(E, contents, Note),
+    send(E, caret, @default).
+
+note_text(E, Text:prolog) :<-
+    "What was typed, without blank lines at the ends"::
+    get(E?contents, value, V),
+    text_to_string(V, Raw),
+    clean_note(Raw, Text).
+
+typed(E, Id:'event|event_id') :->
+    ( popup_key(Id, close)
+    -> send(E, finish, @default)
+    ; ctrl_return(Id)
+    -> get(E, contents, S),
+       send(E, finish, S)
+    ; send_super(E, typed, Id)
+    ).
+
+event(E, Ev:event) :->
+    "Leaving the field accepts"::
+    ( send(Ev, is_a, deactivate_keyboard_focus),
+      get(E, contents, S)
+    -> send(E, finish, S)
+    ; true
+    ),
+    send_super(E, event, Ev).
+
+finish(E, Contents:[char_array]) :->
+    "@default cancels"::
+    ( get(E, done, @on)
+    -> true
+    ; send(E, slot, done, @on),
+      get(E, ident, Id),
+      get(E, frame, F),
+      ( Contents == @default
+      -> Text = cancelled
+      ; send(E, contents, Contents),
+        get(E, note_text, Text)
+      ),
+      in_pce_thread(note_written(F, Id, Text))
+    ).
+
+:- pce_end_class(lc_note_editor).
+
+note_written(F, Id, Text) :-
+    ( object(F) -> send(F, note_written, Id, Text) ; true ).
+
+clean_note(Raw, Text) :-
+    split_string(Raw, "\n", "\r", Lines0),
+    maplist(trim_end_line, Lines0, Lines1),
+    drop_blank_ends(Lines1, Lines2),
+    reverse(Lines2, Lines3),
+    drop_blank_ends(Lines3, Lines4),
+    reverse(Lines4, Lines),
+    atomic_list_concat(Lines, '\n', Atom),
+    atom_string(Atom, Text).
+
+trim_end_line(S0, S) :-
+    string_codes(S0, Cs0),
+    reverse(Cs0, Rs0),
+    drop_spaces(Rs0, Rs),
+    reverse(Rs, Cs),
+    string_codes(S, Cs).
+
+drop_spaces([C|Cs], Rest) :-
+    memberchk(C, [32, 9]),
+    !,
+    drop_spaces(Cs, Rest).
+drop_spaces(Cs, Cs).
+
+drop_blank_ends([""|Ls], Rest) :-
+    !,
+    drop_blank_ends(Ls, Rest).
+drop_blank_ends(Ls, Ls).
+
+ctrl_return(Ev) :-
+    object(Ev),
+    get(Ev, buttons, Buttons),
+    Buttons /\ 1 =:= 1,
+    return_key(Ev).
+
 
                 /*******************************
                 *       EDITABLE FIELDS        *
@@ -604,25 +697,48 @@ label(B, Label:string) :->
     "The \\label of a figure, a table or an equation, at the right of the header"::
     get(B, member, label, L),
     send(L, string, Label),
+    send(B, fit_header).
+
+note(B, Note:string*) :->
+    "The sign of a note on the idea, at the right of the header"::
+    get(B, member, note_sign, NS),
+    ( Note == @nil
+    -> send(NS, displayed, @off)
+    ; send(NS, displayed, @on),
+      send(NS, help_message, tag, Note)
+    ),
+    send(B, fit_header).
+
+fit_header(B) :->
     get(B, member, header, H),
     get(H, width, W),
-    get(L, width, LW),
     px(8, Gap),
-    X is W-LW-Gap,
-    send(L, x, X),
+    get(B, member, label, L),
+    get(L, width, LW),
+    ( LW > 0
+    -> LX is W-LW-Gap,
+       send(L, x, LX),
+       Right0 = LX
+    ; Right0 = W
+    ),
+    get(B, member, note_sign, NS),
+    ( get(NS, displayed, @on)
+    -> get(NS, width, NW),
+       NX is Right0-NW-Gap,
+       send(NS, x, NX),
+       Right = NX
+    ; Right = Right0
+    ),
     get(B, member, title, T),
     get(T, x, TX),
-    TW is max(Gap, X-TX-Gap),
+    TW is max(Gap, Right-TX-Gap),
     send(T, margin, TW, clip).
 
 new_width(B, W:int) :->
     "The panel is wider or narrower; the label comes after this"::
     get(B, member, header, H),
     send(H, width, W),
-    get(B, member, title, T),
-    px(44, Rest),
-    TW is W-Rest,
-    send(T, margin, TW, clip),
+    send(B, fit_header),
     (   get(B, member, paper, P)            % LaTeX draws its image again later
     ->  send(P, width, W)
     ;   send(B, slot, rows, 0),
@@ -652,21 +768,36 @@ selected(B, Val:bool) :->
     ).
 
 event(B, Ev:event) :->
-    (   send(@lc_header_double_click, event, Ev)
-    ->  true
-    ;   send(@lc_box_right_click, event, Ev)
-    ->  true
-    ;   send(@lc_box_drag, event, Ev)
-    ->  true
-    ;   (   send(Ev, is_a, ms_left_down)
-        ->  get(B, ident, Id),
-            send(B?frame, box_clicked, Id)
-        ;   true
-        ),
-        send_super(B, event, Ev)
+    ( on_note_sign(B, Ev)
+    -> ( send(Ev, is_a, ms_left_down)
+       -> get(B, ident, Id),
+          send(B?frame, toggle_note, Id)
+       ; send(Ev, is_a, ms_left_up)
+       -> true
+       ; send(@lc_box_right_click, event, Ev)
+       -> true
+       ; send_super(B, event, Ev)
+       )
+    ; send(@lc_header_double_click, event, Ev)
+    -> true
+    ; send(@lc_box_right_click, event, Ev)
+    -> true
+    ; send(@lc_box_drag, event, Ev)
+    -> true
+    ; ( send(Ev, is_a, ms_left_down)
+      -> get(B, ident, Id),
+         send(B?frame, box_clicked, Id)
+      ; true
+      ),
+      send_super(B, event, Ev)
     ).
 
 :- pce_end_class(lc_box).
+
+on_note_sign(B, Ev) :-
+    get(B, member, note_sign, NS),
+    get(NS, displayed, @on),
+    send(Ev, inside, NS).
 
 
 :- pce_begin_class(lc_edit_box, lc_box, "An idea as a text box").
@@ -815,6 +946,11 @@ draw_header(B, Font, Kind, Title, Rank) :-
     title_font(Kind, T),
     TW is W-Rest,
     send(T, margin, TW, clip),
+    send(B, display, new(NS, text(' note ')), point(X2, Y)),
+    send(NS, name, note_sign),
+    send(NS, background, '#fff3b0'),
+    send(NS, colour, '#5c4500'),
+    send(NS, displayed, @off),
     send(B, display, new(L, text('')), point(X2, Y)),
     send(L, name, label),
     send(L, colour, '#555555').
@@ -972,7 +1108,11 @@ new_width(P, W:int) :->
     forall(member(B, Boxes),
            ( send(B, new_width, W),
              get(B, ident, Id),
-             (   doc_node(Doc, Id, _) -> send(P, show_label, Doc, Id) ; true ) )),
+             ( doc_node(Doc, Id, _)
+             -> send(P, show_label, Doc, Id),
+                send(P, show_note, Doc, Id)
+             ; true
+             ) )),
     send(P, stack),
     (   Top == none
     ->  true
@@ -1030,7 +1170,8 @@ draw(P, Doc:prolog) :->
     forall(nth1(Rank, Ids, Id),
            ( doc_node(Doc, Id, node(Id, K, T, S, _, _)),
              send(P, new_box, Id, K, T, S, Rank),
-             send(P, show_label, Doc, Id) )),
+             send(P, show_label, Doc, Id),
+             send(P, show_note, Doc, Id) )),
     send(P, stack),
     send(P, slot, tints, []),               % the new boxes are white
     send(P, show_tints),
@@ -1107,14 +1248,14 @@ other_project(P) :->
     send(P, render).
 
 redraw(P) :->
-    "Not while a title is being written: its field would be lost"::
-    (   get(P, title_editor, _)
-    ->  send(P, slot, stale, @on)
-    ;   send(P, slot, stale, @off),
-        session_doc(Doc),
-        send(P, draw, Doc),
-        get(P?frame?canvas, selection, Sel),
-        send(P, mark, Sel)
+    "Not while a title or a note is being written: its field would be lost"::
+    ( ( get(P, title_editor, _) ; get(P, note_editor, _) )
+    -> send(P, slot, stale, @on)
+    ; send(P, slot, stale, @off),
+      session_doc(Doc),
+      send(P, draw, Doc),
+      get(P?frame?canvas, selection, Sel),
+      send(P, mark, Sel)
     ).
 
 edit_title(P, Id:int, Title:string) :->
@@ -1143,6 +1284,42 @@ close_title(P) :->
     (   get(P, stale, @on)
     ->  in_pce_thread(redraw_panel(P))      % a box may be handling a click
     ;   true
+    ).
+
+edit_note(P, Id:int, Note:string) :->
+    "Open a field for the note under the header of a box"::
+    send(P?frame?canvas, close_list),
+    send(P, close_fields),
+    send(P, show_box, Id, near),
+    get(P, box, Id, B),
+    get(B, x, BX), get(B, y, BY),
+    header_height(HH),
+    get(P?font, avg_char_width, CW),
+    box_width(W),
+    px(12, Margin), px(2, Down),
+    Columns is max(24, integer((W-2*Margin)/CW)-3),
+    Free is max(20, Columns-2),
+    get(Note, value, V),
+    text_to_string(V, Old),
+    note_rows(Free, Old, Rows),
+    new(E, lc_note_editor(Id, Old, Note, Columns, Rows)),
+    send(E, name, note_editor),
+    X is BX+Margin, Y is BY+HH+Down,
+    send(P, display, E, point(X, Y)),
+    send(P, normalise, E),
+    send(P?frame, keyboard_focus, P),
+    send(P, keyboard_focus, E).
+
+note_editor(P, E:lc_note_editor) :<-
+    get(P, member, note_editor, E).
+
+close_note(P) :->
+    get(P, note_editor, E),
+    send(E, slot, done, @on),
+    send(E, destroy),
+    ( get(P, stale, @on)
+    -> in_pce_thread(redraw_panel(P))
+    ; true
     ).
 
 open_list(P, Id:int, Choices:prolog) :->
@@ -1194,22 +1371,25 @@ close_suggestions(P) :->
     ).
 
 close_fields(P) :->
-    "A click elsewhere: close the lists, accept the title"::
+    "A click elsewhere: close the lists, accept the title and the note"::
     send(P, close_suggestions),
-    (   get(P, target_list, L) -> send(L, destroy) ; true ),
-    (   get(P, title_editor, E), get(E, contents, S) -> send(E, finish, S) ; true ).
+    ( get(P, target_list, L) -> send(L, destroy) ; true ),
+    ( get(P, title_editor, E), get(E, contents, S) -> send(E, finish, S) ; true ),
+    ( get(P, note_editor, N), get(N, contents, S1) -> send(N, finish, S1) ; true ).
 
 event(P, Ev:event) :->
     ( send(Ev, is_a, button),
-        send(Ev, is_down)
+      send(Ev, is_down)
     -> send(P?frame?canvas, close_list),
-        ( \+ ( member(Name, [suggestions, kinds, title_editor]),
-               get(P, member, Name, G),
-               send(Ev, inside, G) )
-        -> send(P?frame, settle_links),
-           send(P, close_fields)
-        ; true
-        )
+       ( ( member(Name, [suggestions, kinds, title_editor, note_editor]),
+           get(P, member, Name, G),
+           send(Ev, inside, G)
+         ; clicking_open_note_sign(P, Ev)
+         )
+       -> true
+       ; send(P?frame, settle_links),
+         send(P, close_fields)
+       )
     ; true
     ),
     (   get(P, target_list, L),
@@ -1281,6 +1461,7 @@ retitle(P, Doc:prolog, Id:int) :->
     get(P, box, Id, B),
     send(B, title, T),
     send(P, show_label, Doc, Id),
+    send(P, show_note, Doc, Id),
     send(P, show_tints),
     send(P, render).
 
@@ -1291,6 +1472,14 @@ show_label(P, Doc:prolog, Id:int) :->
     ;   Label = ""
     ),
     send(B, label, Label).
+
+show_note(P, Doc:prolog, Id:int) :->
+    get(P, box, Id, B),
+    ( node_note(Doc, Id, Text)
+    -> note_lines(Text, Lines),
+       send(B, note, Lines)
+    ; send(B, note, @nil)
+    ).
 
 caret_place(P, Place:prolog) :<-
     "caret(Id, Caret, Text) of the box with the keyboard; none if there is none"::
@@ -1346,3 +1535,17 @@ drop_before(P, B:lc_box, Before:prolog) :<-
     ).
 
 :- pce_end_class(lc_text_panel).
+
+note_rows(_, "", 5) :- !.
+note_rows(Cols, Note, Rows) :-
+    split_string(Note, "\n", "\r", Lines),
+    maplist(line_rows(Cols), Lines, Rs),
+    sum_list(Rs, Rows0),
+    Rows is min(14, max(5, Rows0+1)).
+
+clicking_open_note_sign(P, Ev) :-
+    send(Ev, is_a, ms_left_down),
+    get(P, note_editor, E),
+    get(E, ident, Id),
+    get(P, box, Id, B),
+    on_note_sign(B, Ev).

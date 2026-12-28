@@ -348,6 +348,7 @@ now(Doc, Rewritten) :-
 %                                Why is why(Text, By), or same
 %   whys(List)                   ok; a list of why(A-B, Style, Text, By), the
 %                                reasons of arrows; those gone are left out
+%   note(Id, Text) ok; a note on an idea, "" removes it
 %   replace(Changes)             ok; a list of Id-(Title-Text)
 %   arrange(Positions)           ok; fails if the text order would change
 %   write_links                  ok; writes in the texts all the arrows that
@@ -523,6 +524,7 @@ act(change_arrow(E, S0, S, L, Why), D, R) :-
     ;   R = R0
     ).
 act(whys(Whys), D0, ok(D))          :- foldl(add_why, Whys, D0, D).
+act(note(Id, Text), D0, ok(D)) :- set_note(D0, Id, Text, D).
 act(replace(Changes), D0, ok(D))    :- foldl(replace_node, Changes, D0, D).
 act(arrange(Ps), D, ok(New))        :- arrange(D, Ps, New).
 act(write_links, D, ok(D)).

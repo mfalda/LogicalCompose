@@ -546,3 +546,26 @@ gui_test(no_link_in_an_address, F) :-     % null control
     session_doc(doc(_, As, _)),
     type_in_box(F, "me@", E), no_list(F), type(E, "site.org {@{}l@{}}"), no_list(F),
     session_doc(doc(_, As1, _)), As1 == As.
+
+gui_test(note_popup_in_text_box, F) :-
+    get(F?texts, box, 3, B0), get(B0, member, note_sign, NS0), get(NS0, displayed, @off),
+    get(F?canvas, node, 3, N0), \+ get(N0, member, note, _),
+    send(F, select, node(3)),
+    send(F, edit_selected_note),
+    get(F?texts, note_editor, NE1),
+    send(NE1, contents, 'First question.\nSecond question.  \n\n'),
+    send(F, toggle_note, 3),
+    \+ get(F?texts, note_editor, _),
+    session_doc(D1), node_note(D1, 3, "First question.\nSecond question."),
+    get(F?texts, box, 3, B1), get(B1, member, note_sign, NS1), get(NS1, displayed, @on),
+    get(F?canvas, node, 3, N1), get(N1, member, note, _),
+    send(F, toggle_note, 3),
+    get(F?texts, note_editor, NE2),
+    send(NE2, contents, 'Discarded change'),
+    send(NE2, typed, 'ESC'), serve(0.1),
+    \+ get(F?texts, note_editor, _),
+    session_doc(D2), node_note(D2, 3, "First question.\nSecond question."),
+    send(F, undo), serve(0.1),
+    session_doc(D3), \+ node_note(D3, 3, _),
+    get(F?texts, box, 3, B2), get(B2, member, note_sign, NS2), get(NS2, displayed, @off),
+    get(F?canvas, node, 3, N2), \+ get(N2, member, note, _).

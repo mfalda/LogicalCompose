@@ -487,6 +487,7 @@ commit(F) :->
     ;   true
     ),
     send(F, take_title),
+    send(F, take_note),
     send(F, settle_links).
 
 settle_links(F) :->
@@ -555,12 +556,69 @@ title_written(F, Text:prolog) :->
     ),
     send(F, report, status, '').
 
+take_note(F) :->
+    "The note being written under the header of a box, if there is one"::
+    get(F, texts, Texts),
+    ( get(Texts, note_editor, E)
+    -> get(E, ident, Id),
+       get(E, old, Old),
+       get(E, note_text, Note),
+       send(Texts, close_note),
+       ( Note \== Old
+       -> get(Texts, caret_place, Place),
+          session_end_edit,
+          ignore(session_do(note(Id, Note), _)),
+          send(Texts, put_caret, Place)
+       ; true
+       )
+    ; true
+    ).
+
+note_written(F, Id:int, Text:prolog) :->
+    ( get(F?texts, note_editor, E),
+      get(E, ident, Id)
+    -> ( Text == cancelled
+       -> send(F?texts, close_note)
+       ; send(F, commit)
+       ),
+       send(F, report, status, '')
+    ; true
+    ).
+
+toggle_note(F, Id:int) :->
+    ( get(F?texts, note_editor, E),
+      get(E, ident, Id)
+    -> send(F, take_note),
+       send(F, report, status, '')
+    ; send(F, edit_note, Id)
+    ).
+
+edit_selected_note(F) :->
+    ( get(F?texts, note_editor, _)
+    -> send(F, take_note),
+       send(F, report, status, '')
+    ; get(F?canvas, selection, node(Id))
+    -> send(F, edit_note, Id)
+    ; send(F, report, status, 'Select an idea first')
+    ).
+
+edit_note(F, Id:int) :->
+    "Open the note of an idea under its header"::
+    send(F, select, node(Id)),
+    session_doc(Doc),
+    ( node_note(Doc, Id, Note) -> true ; Note = "" ),
+    send(F?texts, edit_note, Id, Note),
+    send(F, report, status,
+         'Note, not printed in the article. Click elsewhere or Ctrl+Return to keep it; Escape cancels').
+
 list_choice(F, What:prolog) :->
     "From a list opened with open_list"::
     (   What = connect(A, B, Target)
     ->  send(F, connect_with_ref, A, B, Target)
     ;   What = kind(Id, Kind)
     ->  send(F, change_kind, Id, Kind)
+    ; What = note(Id)
+    -> send(F, edit_note, Id)
     ;   What = reread(Id)
     ->  send(F, reread, Id)
     ;   What = accept(Id)
@@ -579,11 +637,12 @@ choose_kind(F, Panel:{canvas,texts}, Id:int) :->
     session_doc(Doc),
     doc_node(Doc, Id, node(_, Kind, _, _, _, _)),
     findall(choice(Name, kind(Id, K), 0), kind_name(K, Name), Kinds),
+    Note = [choice("Note...", note(Id), 0)],
     session_marks(Marks),
     findall(choice("Transition read again", reread(Id), 0),
             memberchk(Id, Marks), Marked),
     ai_choices(Id, AI),
-    append([Kinds, Marked, AI], Choices),
+    append([Kinds, Note, Marked, AI], Choices),
     get(F, member, Panel, P),
     send(P, open_list, Id, Choices),
     get(P, target_list, L),

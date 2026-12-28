@@ -12,6 +12,7 @@
             idea_name/3,
             idea_variables/3,
             variable_line/2,
+            note_lines/2,
             tints/1,
             new_tints/2,
             links/6,
@@ -191,9 +192,16 @@ title(N, Title:string) :->
     get(Title, value, S),
     label_lines(T?font, TW, S, Lines),
     send(T, string, Lines),
+    send(N, fit_height).
+
+fit_height(N) :->
+    get(N, member, title, T),
     get(T, height, H0),
-    px(40, Min), px(10, Pad),
-    H is max(Min, H0+Pad),
+    px(40, Min), px(10, Pad), px(5, SX), px(22, SY0),
+    HT is max(Min, H0+Pad),
+    findall(G, ( member(Name, [variables, note]), get(N, member, Name, G) ), Signs),
+    foldl(place_sign(SX), Signs, SY0, SY),
+    ( Signs = [_, _|_] -> px(2, End), H is max(HT, SY+End) ; H = HT ),
     get(N, member, frame, B),
     send(B, height, H),
     px(1, I), MH is H-2*I,
@@ -215,15 +223,30 @@ proposal(N, Grey:bool) :->
 variables(N, Values:string*) :->
     "Under the number, a sign to click if the idea uses variables: their values"::
     ( get(N, member, variables, Old) -> send(Old, destroy) ; true ),
-    (   Values == @nil
-    ->  true
-    ;   px(5, X), px(22, Y),
-        send(N, display, new(T, text('x=')), point(X, Y)),
-        send(T, name, variables),
-        send(T, background, '#dbe7f5'),
-        send(T, colour, '#1f5fa8'),
-        send(T, help_message, tag, Values)
-    ).
+    ( Values == @nil
+    -> true
+    ; px(5, X), px(22, Y),
+      send(N, display, new(T, text('x=')), point(X, Y)),
+      send(T, name, variables),
+      send(T, background, '#dbe7f5'),
+      send(T, colour, '#1f5fa8'),
+      send(T, help_message, tag, Values)
+    ),
+    send(N, fit_height).
+
+note(N, Note:string*) :->
+    "Under the number, a sign to click if the idea has a note"::
+    ( get(N, member, note, Old) -> send(Old, destroy) ; true ),
+    ( Note == @nil
+    -> true
+    ; px(5, X), px(22, Y),
+      send(N, display, new(T, text(' n ')), point(X, Y)),
+      send(T, name, note),
+      send(T, background, '#fff3b0'),
+      send(T, colour, '#5c4500'),
+      send(T, help_message, tag, Note)
+    ),
+    send(N, fit_height).
 
 border(N, Colour:[colour]) :->
     "Coloured border of an idea that needs attention, @default for none"::
@@ -257,17 +280,25 @@ fade(N) :->
     send(N, proposal, @off),
     get(N, member, title, T), send(T, colour, '#b8b8b8'),
     get(N, member, rank, R),  send(R, colour, '#b8b8b8'),
-    (   get(N, member, variables, V)
-    ->  send(V, colour, '#b8b8b8'), send(V, background, '#fafafa')
-    ;   true
+    ( get(N, member, variables, V)
+    -> send(V, colour, '#b8b8b8'), send(V, background, '#fafafa')
+    ; true
+    ),
+    ( get(N, member, note, Nt)
+    -> send(Nt, colour, '#b8b8b8'), send(Nt, background, '#fafafa')
+    ; true
     ).
 
 event(N, Ev:event) :->
-    (   send(Ev, is_a, ms_left_down),
-        get(N, member, variables, V),
-        send(Ev, inside, V)
-    ->  send(N?frame, edit_variables, N?ident)
-    ;   send(@lc_node_double_click, event, Ev)
+    ( send(Ev, is_a, ms_left_down),
+      get(N, member, variables, V),
+      send(Ev, inside, V)
+    -> send(N?frame, edit_variables, N?ident)
+    ; send(Ev, is_a, ms_left_down),
+      get(N, member, note, Nt),
+      send(Ev, inside, Nt)
+    -> send(N?frame, edit_note, N?ident)
+    ; send(@lc_node_double_click, event, Ev)
     ->  true
     ;   send(@lc_move, event, Ev)
     ->  true
@@ -644,7 +675,9 @@ draw(P, Doc:prolog) :->
              send(C, hide) )),              % behind the nodes
     send(P, slot, refs, none),
     send(P, draw_refs, Doc),
-    forall(member(Id, Ids), send(P, show_variables, Doc, Id)),
+    forall(member(Id, Ids),
+           ( send(P, show_variables, Doc, Id),
+             send(P, show_note, Doc, Id) )),
     send(P, slot, tints, []),               % the new nodes have no border
     send(P, show_tints),
     keep_in_sight(P, Pos),
@@ -655,6 +688,7 @@ retitle(P, Doc:prolog, Id:int) :->
     get(P, node, Id, N),
     send(N, title, T),
     send(P, show_variables, Doc, Id),
+    send(P, show_note, Doc, Id),
     send(P, show_tints),
     get(P, refs, Refs),
     send(P, draw_refs, Doc),
@@ -690,6 +724,15 @@ show_variables(P, Doc:prolog, Id:int) :->
     ;   maplist(variable_line, Used, Lines),
         atomic_list_concat(Lines, '\n', Values),
         send(N, variables, Values)
+    ).
+
+show_note(P, Doc:prolog, Id:int) :->
+    "A sign on the node, if the idea has a note"::
+    get(P, node, Id, N),
+    ( node_note(Doc, Id, Text)
+    -> note_lines(Text, Lines),
+       send(N, note, Lines)
+    ; send(N, note, @nil)
     ).
 
 draw_refs(P, Doc:prolog) :->
@@ -1040,6 +1083,25 @@ variable_line(variable(Name, N, Def), Line) :-
 
 delete_folder(Dir) :-
     catch(delete_directory_and_contents(Dir), _, true).
+
+place_sign(X, G, Y0, Y) :-
+    send(G, position, point(X, Y0)),
+    get(G, height, GH),
+    px(2, Gap),
+    Y is Y0+GH+Gap.
+
+note_lines(Note, Lines) :-
+    split_string(Note, "\n", "\r", Paragraphs),
+    maplist(wrap_paragraph(64), Paragraphs, Wrapped),
+    atomic_list_concat(Wrapped, '\n', Lines).
+
+wrap_paragraph(Width, Paragraph, Line) :-
+    split_string(Paragraph, " ", " \t", Words),
+    ( Words == [""]
+    -> Line = ''
+    ; lines(Words, Width, Ls),
+      atomic_list_concat(Ls, '\n', Line)
+    ).
 
 %   The reason of an arrow, for the small window that opens over it
 

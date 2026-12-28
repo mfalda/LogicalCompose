@@ -11,7 +11,8 @@
               of a figure, a table, an equation or a section, a string. A node that was one before
               may keep its own, in case it becomes one again.
               Also (A-B)/Style-Why, the reason of an arrow: why(Text, By), where By
-              is author, ai (a proposal) or doubt (the AI found no good reason)
+              is author, ai (a proposal) or doubt (the AI found no good reason);
+              and note(Id)-Text, a note of the author on an idea, not printed.
       The solid arrows, as pairs A-B, are called edges below.
 
     Invariant: read from top to bottom (left to right at equal height), the
@@ -43,6 +44,8 @@
             doc_node/3,             % +Doc, ?Id, -Node
             doc_label/3,            % +Doc, ?Id, -Label
             set_label/4,            % +Doc0, +Id, +Label, -Doc
+            node_note/3, % +Doc, ?Id, -Text
+            set_note/4, % +Doc0, +Id, +Text, -Doc
             arrow_why/4,            % +Doc, ?A-B, ?Style, -Why
             set_why/5,              % +Doc0, +A-B, +Style, +Why, -Doc
             float_kind/1,           % ?Kind
@@ -70,6 +73,17 @@ doc_node(doc(Ns, _, _), Id, node(Id, K, T, X, Px, Py)) :-
 doc_label(doc(_, _, Ls), Id, Label) :-
     member(Id-Label, Ls),
     integer(Id).
+
+node_note(doc(_, _, Ls), Id, Text) :-
+    member(note(Id)-Text, Ls).
+
+%   Fails if there is no such node. An empty text removes the note.
+
+set_note(Doc0, Id, Text, doc(Ns, As, Ls)) :-
+    Doc0 = doc(Ns, As, _),
+    memberchk(node(Id, _, _, _, _, _), Ns),
+    set_label(Doc0, note(Id), "", doc(_, _, Ls0)),
+    ( Text == "" -> Ls = Ls0 ; ord_add_element(Ls0, note(Id)-Text, Ls) ).
 
 arrow_why(doc(_, _, Ls), E, Style, Why) :-
     member(E/Style-Why, Ls).
@@ -108,6 +122,7 @@ delete_node(doc(Ns0, Es0, Ls0), Id, doc(Ns, Es, Ls)) :-
     exclude(about(Id), Ls0, Ls).
 
 about(Id, Id-_).
+about(Id, note(Id)-_).
 about(Id, (Id-_)/_-_).
 about(Id, (_-Id)/_-_).
 
@@ -446,10 +461,12 @@ valid_doc(Doc) :-
     is_set(Keys),
     sort(1, @<, Ls, Ls),                    % ordered, one for each node
     forall(member(L, Ls),
-           (   L = (A-B)/Style-why(Text, By)
-           ->  memberchk(arrow(A, B, Style, _), As),
-               string(Text), Text \== "", memberchk(By, [author, ai, doubt])
-           ;   L = Id-Label, memberchk(Id, Is), string(Label), Label \== ""
+           ( L = (A-B)/Style-why(Text, By)
+           -> memberchk(arrow(A, B, Style, _), As),
+              string(Text), Text \== "", memberchk(By, [author, ai, doubt])
+           ; L = note(Id)-Text
+           -> memberchk(Id, Is), string(Text), Text \== ""
+           ; L = Id-Label, memberchk(Id, Is), string(Label), Label \== ""
            )),
     acyclic(Doc),
     \+ violated(Doc, _).
@@ -475,9 +492,10 @@ save_doc(File, Doc, Settings) :-
     atom_concat(File, '.tmp', Tmp),
     setup_call_cleanup(
         open(Tmp, write, Out, [encoding(utf8)]),
-        ( format(Out, '% LogicalCompose 9~n', []),
+        ( format(Out, '% LogicalCompose 10~n', []),
           format(Out, '% node(Id, Kind, Title), position(Id, X, Y), text(Id, LaTeX)~n', []),
           format(Out, '% label(Id, Label): the \\label of a figure, a table, an equation or a section~n', []),
+          format(Out, '% note(Id, Text): a note on an idea, not printed in the article~n', []),
           format(Out, '% arrow(From, To, Style, Label): a solid arrow means "From comes before To"~n', []),
           format(Out, '% why(From, To, Style, Text, By): the reason of an arrow, by author, ai or doubt~n', []),
           format(Out, '% variable(Name, Arguments, LaTeX): a command of the author~n~n', []),
@@ -492,8 +510,9 @@ doc_facts(Doc, Facts) :-
     Doc = doc(_, Arrows, _),
     doc_order(Doc, Ids),
     findall(F, ( member(Id, Ids),
-                 (   doc_node(Doc, Id, N), node_fact(N, F)
-                 ;   doc_label(Doc, Id, L), F = label(Id, L)
+                 ( doc_node(Doc, Id, N), node_fact(N, F)
+                 ; doc_label(Doc, Id, L), F = label(Id, L)
+                 ; node_note(Doc, Id, Note), F = note(Id, Note)
                  ) ), Fs),
     findall(why(A, B, Style, Text, By), arrow_why(Doc, A-B, Style, why(Text, By)), Whys),
     append([Fs, Arrows, Whys], Facts).
@@ -561,6 +580,7 @@ facts_doc(Facts, Doc) :-
     findall(arrow(A, B, S, L), member(arrow(A, B, S, L), Facts), As0),
     sort(As0, As),
     findall(I-L, ( member(label(I, L), Facts)
+                 ; member(note(I0, T0), Facts), I = note(I0), L = T0
                  ; member(why(A, B, S, T, By), Facts), I = (A-B)/S, L = why(T, By) ), Ls0),
     sort(Ls0, Ls),
     Doc0 = doc(Ns, As, Ls),
@@ -571,6 +591,7 @@ known_fact(node(_, _, _)).
 known_fact(position(_, _, _)).
 known_fact(text(_, _)).
 known_fact(label(_, _)).
+known_fact(note(_, _)).
 known_fact(arrow(_, _, _, _)).
 known_fact(why(_, _, _, _, _)).
 
