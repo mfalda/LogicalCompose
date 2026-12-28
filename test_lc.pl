@@ -972,6 +972,20 @@ test(why_of_an_arrow) :-                    % kept with the arrow, lost with it,
     call_cleanup(( save_doc(File, D2), load_doc(File, D3) ), delete_file(File)), assertion(D3 == D2),
     delete_node(D2, 1, D4), assertion(D4 == doc([node(2,text,"B","b",0,50)], [], [])),
     set_why(D1, 1-2, solid, why("", author), D5), assertion(D5 == D0).
+test(unblock_question, [nondet]) :-                   % section, note and linked texts, even with no text
+    session_reset,
+    D0 = doc([node(1,section,"Intro","",0,0), node(2,text,"Gap","Nobody measured it.",0,50),
+              node(3,text,"Aim","",0,100), node(4,text,"Far","Unrelated.",0,150)], [arrow(2,3,solid,"leads to")], []),
+    set_note(D0, 3, "Say why.", D),
+    ai_question(unblock, D, "A", 3, none, question(unblock, idea(_), [P], _)),
+    forall(member(S, ["section \"Intro\"", "Say why.", "Nobody measured it.", "leads to", "(no text yet)"]),
+           assertion(sub_string(P, _, _, _, S))),
+    assertion(\+ sub_string(P, _, _, _, "Unrelated.")).
+test(unblock_answer, S == "% ? Why?\n% ? Who?\n% > We saw [...] in 45 cases.\n% > It is [...].") :-   % nothing finished or made up
+    lc_ai:openings(idea("45 cases"),
+                   _{questions:["Why?", "", "Who?"],
+                     openings:["We saw [\u2026] in 45 cases.", "It works.", "In 46 cases, [...].", "It is ...."]},
+                   passage(S, "")).
 test(why_answers) :-
     lc_ai:answer(why, _{verdict:"clear", reason:"R."}, W1), assertion(W1 == why("R.", ai)),
     lc_ai:answer(why, _{verdict:"none", reason:"R."}, W2), assertion(W2 == why("No clear reason: R.", doubt)),

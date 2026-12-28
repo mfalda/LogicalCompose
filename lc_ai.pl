@@ -37,13 +37,15 @@
 :- use_module(lc_latex).
 :- use_module(lc_variables).
 :- use_module(lc_session).
+:- use_module(lc_links).
 
 :- meta_predicate ai_ask(+, +, 0, -).
 
 %   ai_command(Command, MenuText, ArrowLabel)
 %   The prompt of each command is in the [ai] section of the .ini. ArrowLabel
-%   is none for the one whose answer is not a new idea.
+%   is none for those whose answer is not a new idea.
 
+ai_command(unblock,  "AI: unblock this idea, with questions",         none).
 ai_command(points,   "AI: suggest points to discuss",                "suggests").
 ai_command(critique, "AI: counterarguments and logical weaknesses",  "attacked by").
 ai_command(rewrite,  "AI: rewrite the selected text, or all of it",  none).
@@ -103,9 +105,18 @@ check_status(Code, In) :-
 %!  ai_question(+Command, +Doc, +ArticleTitle, +Id, +About, -Question)
 %   Question is question(Command, About, Prompts, Schema). About is
 %   passage(Text), the one to rewrite; abstracts(Pairs), from bib_abstracts/2,
-%   where to look for evidence; or none. Schema is none if the answer is not JSON: LaTeX would
+%   where to look for evidence; or none. In the question, that of unblock is
+%   idea(Text), all that the model has been told. Schema is none if the answer is not JSON: LaTeX would
 %   have to double its backslashes there, and models forget it.
 
+ai_question(unblock, Doc, Title, Id, _, question(unblock, idea(Told), [Prompt], Schema)) :-
+    !,
+    config(ai, unblock, Task),
+    schema(unblock, Schema),
+    article_part(Doc, Title, Id, Part),
+    surroundings(Doc, Id, Around),
+    string_concat(Part, Around, Told),
+    format(string(Prompt), "~w~n~n~w", [Told, Task]).
 ai_question(Command, Doc, Title, Id, About, question(Command, About, Prompts, Schema)) :-
     config(ai, Command, Task),
     schema(Command, Schema),
@@ -226,6 +237,10 @@ group(Rest, _, [], Rest).
 schema(points, Schema)   :- list_schema([points], 2, Schema).
 schema(critique, Schema) :- list_schema([counterarguments, weaknesses], 0, Schema).
 schema(rewrite, none).
+schema(unblock, _{ type:object, required:[questions, openings],
+                   properties:_{questions:Questions, openings:Openings} }) :-
+    Questions = _{type:array, minItems:3, maxItems:3, items:_{type:string}},
+    Openings = _{type:array, minItems:2, maxItems:3, items:_{type:string}}.
 schema(evidence, _{type:object, required:[evidence], properties:_{evidence:List}}) :-
     List = _{type:array, items:Item},
     Item = _{ type:object, required:[key, quote, reason],
@@ -256,6 +271,30 @@ article_part(Doc, Title, Id, Part) :-
            "Title of the article: ~w~n~nIts parts, in order:~n~w~n~n\c
             The idea in question is \"~w\". Its text, in LaTeX:~n<<<~n~w~n>>>",
            [Title, Outline, Name, Text]).
+
+%   What is around an idea that may have no text yet: its headings, its note and
+%   the ideas at the other end of its arrows
+
+surroundings(Doc, Id, Text) :-
+    Doc = doc(_, Arrows, _),
+    doc_order(Doc, Ids),
+    findall(S, ( member(H, Ids), H \== Id, block(Doc, H, Block), memberchk(Id, Block),
+                 doc_node(Doc, H, node(_, Kind, T, _, _, _)),
+                 format(string(S), "It is in the ~w \"~w\".", [Kind, T]) ), Above),
+    findall(S, ( node_note(Doc, Id, Note),
+                 format(string(S), "A note of the author on it:~n<<<~n~w~n>>>", [Note]) ), Notes),
+    findall(S, ( member(arrow(A, B, _, Label), Arrows),
+                 (   B == Id -> Other = A, Way = "An arrow comes to it from"
+                 ;   A == Id -> Other = B, Way = "An arrow goes from it to"
+                 ),
+                 whole_idea(Doc, Other, Idea),
+                 ( Label == "" -> L = "" ; format(string(L), " (the arrow says \"~w\")", [Label]) ),
+                 format(string(S), "~w~w ~w", [Way, L, Idea]) ), Linked),
+    append([Above, Notes, Linked], Parts),
+    (   Parts == []
+    ->  Text = ""
+    ;   atomic_list_concat([""|Parts], '\n\n', Text)
+    ).
 
 %   The model must know what the author's own commands stand for
 
@@ -290,6 +329,9 @@ ai_ask(Model, question(Command, About, Prompts, Schema), Continue, Answer) :-
     ;   catch(maplist(json_answer, Texts, Dicts), _, fail),
         (   Command == evidence
         ->  evidence(About, Dicts, Answer)
+        ;   Command == unblock
+        ->  Dicts = [Dict],
+            openings(About, Dict, Answer)
         ;   Dicts = [Dict],
             answer(Command, Dict, Answer)
         )
@@ -302,12 +344,13 @@ json_answer(Text, Dict) :-
     atom_json_dict(Text, Dict, []),
     is_dict(Dict).
 
-%   A whole article may need more room than the setting gives: then the model is
+%   A whole article, or an idea with many arrows, may need more room than the setting gives: then the model is
 %   asked for as much as it takes, if it can. Two and a half letters for each
 %   token is more than LaTeX in English takes; the rest is for the answer. If
 %   it is still not enough, Ollama refuses the question: it does not cut it.
 
-context(article(_), Model, [Prompt], Context) :-
+context(About, Model, [Prompt], Context) :-
+    (   About = article(_) ; About = idea(_) ),
     !,
     config(ai, context, Usual),
     string_length(Prompt, L),
@@ -407,6 +450,37 @@ answer(critique, Dict, Answer) :-
         atom_string(A, Text),
         Answer = proposal("Counterarguments and weaknesses", Text)
     ).
+
+%   Questions, and openings of sentences to complete. All of them are comments of
+%   LaTeX, so that none can end up in the article by oversight. An opening with
+%   nothing to fill in is a finished sentence, and one with a number that the
+%   model has not been told is made up: neither is kept.
+
+openings(idea(Told), Dict, passage(Text, "")) :-
+    get_dict(questions, Dict, Questions0),
+    get_dict(openings, Dict, Openings0),
+    maplist(normalize, Questions0, Questions1),
+    exclude(==(""), Questions1, Questions),
+    Questions = [_|_],
+    numbers(Told, Known),
+    findall(O, ( member(O0, Openings0), normalize(O0, O1), opening(O1, Known, O) ), Openings),
+    findall(L, ( member(Q, Questions), string_concat("% ? ", Q, L) ), Ls1),
+    findall(L, ( member(O, Openings), string_concat("% > ", O, L) ), Ls2),
+    append(Ls1, Ls2, Ls),
+    atomic_list_concat(Ls, '\n', A),
+    atom_string(A, Text).
+
+opening(S0, Known, S) :-
+    atomic_list_concat(Parts, '…', S0),
+    atomic_list_concat(Parts, '...', S2),
+    (   once(sub_string(S2, _, _, _, "["))      % [...], or a hint such as [the method]
+    ->  S1 = S2
+    ;   atomic_list_concat([P|Ps], '...', S2), Ps = [_|_],
+        atomic_list_concat([P|Ps], '[...]', S1)
+    ),
+    numbers(S1, Ns),
+    subtract(Ns, Known, []),
+    cell_tex(S1, S).
 
 %   Only what can be checked is kept: the key is one of those asked about, and
 %   the quotation is in its abstract. Whether it really supports the idea, only a

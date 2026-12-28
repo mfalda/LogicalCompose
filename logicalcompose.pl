@@ -86,6 +86,21 @@ ai_choices(Id, Choices) :-
             ),
             Choices).
 
+%   The answer goes in the text of the idea, not in a new one
+
+in_place(rewrite).
+in_place(unblock).
+
+%   Here the model must not take its own proposals for the text of the author
+
+without_proposals(Command, Doc0, Id, Doc) :-
+    (   Command == unblock,
+        session_article_doc(Doc),
+        doc_node(Doc, Id, _)
+    ->  true
+    ;   Doc = Doc0
+    ).
+
 can_rewrite(Kind, Text) :-
     memberchk(Kind, [text, abstract, section, subsection]),
     \+ normalize_space(string(""), Text).
@@ -854,7 +869,7 @@ ask(F, Id:int, Command:name) :->
         ->  send(F, send_question, 0, Command-none, Model, Question, What)
         ;   send(F, report, warning, 'AI: the article has no text yet')
         )
-    ;   Command == rewrite, session_passages(Id, _)
+    ;   in_place(Command), session_passages(Id, _)
     ->  send(F, report, warning,
              'AI: this idea already has a new text in grey. Accept it, or put the original back')
     ;   Command == evidence, no_abstracts(Why)
@@ -866,13 +881,17 @@ ask(F, Id:int, Command:name) :->
         ;   Command == evidence
         ->  Place = none,
             session_bib(Bib), bib_abstracts(Bib, Pairs), About = abstracts(Pairs)
+        ;   Command == unblock
+        ->  doc_node(Doc, Id, node(_, _, _, Text0, _, _)),
+            Place = place(questions, Text0), About = none
         ;   Place = none, About = none
         ),
-        doc_without_links(Doc, PlainDoc),
+        without_proposals(Command, Doc, Id, Doc1),
+        doc_without_links(Doc1, PlainDoc),
         ai_question(Command, PlainDoc, Title, Id, About, Question),
         title(Doc, Id, T),
-        ai_command(Command, Text, _),
-        string_concat("AI: ", Name, Text),
+        ai_command(Command, MenuText, _),
+        string_concat("AI: ", Name, MenuText),
         format(string(What), "~w, about \"~w\"", [Name, T]),
         send(F, send_question, Id, Command-Place, Model, Question, What)
     ).
@@ -993,14 +1012,16 @@ new_passage(F, Id:int, Place:prolog, New0:prolog, Changes:prolog, Position:prolo
     doc_node(Doc, Id, node(_, _, _, Text, _, _)),
     Place = place(S0, Old),
     string_length(Old, L0),
-    (   S0 \== end,
+    (   integer(S0),
         (   sub_string(Text, S0, L0, _, Old) -> S = S0
         ;   once(sub_string(Text, S, L0, _, Old))
         )
     ->  L = L0, New = New0, Where = "the grey text replaces the selected one"
     ;   string_length(Text, S), L = 0,
-        string_concat("\n\n", New0, New),
-        (   S0 == end
+        ( S =:= 0 -> New = New0 ; string_concat("\n\n", New0, New) ),
+        (   S0 == questions
+        ->  Where = "questions and openings to complete are at the end, in grey, as comments"
+        ;   S0 == end
         ->  Where = "the new text is at the end, in grey"
         ;   Where = "the selected text has changed: the new one is at the end, in grey"
         )

@@ -68,6 +68,8 @@ parameter(ai,        timeout,          integer(5, 3600), 300).
 parameter(ai,        thinking,         word,        no).
 parameter(ai,        role,             line,
     'You help the author of a scientific article. Be concrete and brief.').
+parameter(ai,        unblock,          line,
+    'Ask three questions that help the author to write the idea in question, and give two openings of sentences with [...] to fill in. No facts.').
 parameter(ai,        points,           line,
     'Suggest from three to five points that the idea in question should discuss.').
 parameter(ai,        critique,         line,

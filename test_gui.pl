@@ -442,6 +442,12 @@ gui_test(new_passage_is_grey, F) :-       % in its place, with its label
     get(E?text_buffer, find_all_fragments, message(@arg1?style, equal, passage), Fs),
     chain_list(Fs, [Fr]), get(Fr, start, 14), get(Fr, length, 16).
 
+gui_test(questions_in_an_empty_idea, F) :-    % from its start, and nothing for LaTeX
+    write_in(3, ""), Q = "% ? Why?\n% > We saw [...].",
+    send(F, new_passage, 3, place(questions, ""), Q, "", none), serve(0.1),
+    text_of(3, S), S == Q, session_passages(3, [passage(0, Q, "")]),
+    session_do(put_back(3), ok), text_of(3, "").
+
 write_in(Id, S) :-
     session_doc(D), doc_node(D, Id, node(_, K, T, _, _, _)),
     session_edit(Id, K, T, S), session_end_edit.

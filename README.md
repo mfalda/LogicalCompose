@@ -138,6 +138,8 @@ ran on Linux; this one has not been tried there, nor on macOS.
 
 Choose a model with AI > Choose the model..., then right-click an idea:
 
+- **Unblock this idea**, even an empty one: three questions, and openings of sentences
+  with `[...]` to fill in. The model writes no facts: you answer
 - **Points to discuss**, and **counterarguments and logical weaknesses**
 - **Rewrite** the selected text, or all of it
 - **An abstract** or **the conclusions**, from the whole article: these two are in
