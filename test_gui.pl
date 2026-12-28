@@ -448,6 +448,14 @@ gui_test(questions_in_an_empty_idea, F) :-    % from its start, and nothing for 
     text_of(3, S), S == Q, session_passages(3, [passage(0, Q, "")]),
     session_do(put_back(3), ok), text_of(3, "").
 
+gui_test(smooth_only_if_moved, _F) :-
+    logicalcompose:ai_choices(4, Cs), memberchk(choice(_, ai(4, unblock), _), Cs),
+    \+ memberchk(choice(_, ai(4, smooth), _), Cs),
+    session_article_doc(D), lc_transitions:neighbours(D, Ps), memberchk(4-_, Ps),
+    setup_call_cleanup(( retractall(lc_session:read_after(4, _)), assertz(lc_session:read_after(4, 999)) ),
+                       ( logicalcompose:ai_choices(4, Cs1), memberchk(choice(_, ai(4, smooth), _), Cs1) ),
+                       session_reread(4)).
+
 write_in(Id, S) :-
     session_doc(D), doc_node(D, Id, node(_, K, T, _, _, _)),
     session_edit(Id, K, T, S), session_end_edit.

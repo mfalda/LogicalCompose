@@ -986,6 +986,20 @@ test(unblock_answer, S == "% ? Why?\n% ? Who?\n% > We saw [...] in 45 cases.\n% 
                    _{questions:["Why?", "", "Who?"],
                      openings:["We saw [\u2026] in 45 cases.", "It works.", "In 46 cases, [...].", "It is ...."]},
                    passage(S, "")).
+test(first_sentence, [forall(member(T-S, [
+        "One. Two."-"One.", "  One, e.g. this, of A. Bundy et al. (2006). Two."-"One, e.g. this, of A. Bundy et al. (2006).",
+        "It is 0.5 \\cite{a. B} in $x. Y$. \\emph{Two}."-"It is 0.5 \\cite{a. B} in $x. Y$.",
+        "No stop\n\nTwo."-"No stop", "% A note.\nOne? Two."-"One?", "(One.) Two."-"(One.)", "See Fig.~\\ref{a}. Two"-"See Fig.~\\ref{a}.",
+        "\\begin{itemize} A. B"-none, ""-none, "\\[ x \\] A."-none]))]) :-
+    (   first_sentence(T, B, S1) -> sub_string(T, B, _, _, S1), S2 = S1 ; S2 = none ),
+    assertion(S2 == S).
+test(smooth_question, [nondet]) :-                    % the end of the new neighbour, and not the rest of it
+    D = doc([node(1,section,"Intro","",0,0), node(2,text,"A","First par.\n\nThe end.\n% mine",0,50), node(3,text,"B","This is odd. More.",0,100)], [], []),
+    ai_question(smooth, D, "T", 3, passage("This is odd."), question(_, passage(_), [P], none)),
+    assertion(sub_string(P, _, _, _, "The end.")),
+    forall(member(S, ["First par.", "mine"]), assertion(\+ sub_string(P, _, _, _, S))),
+    ai_question(smooth, D, "T", 2, passage("First par."), question(_, _, [Q], none)),
+    assertion(sub_string(Q, _, _, _, "the heading \"Intro\"")).
 test(why_answers) :-
     lc_ai:answer(why, _{verdict:"clear", reason:"R."}, W1), assertion(W1 == why("R.", ai)),
     lc_ai:answer(why, _{verdict:"none", reason:"R."}, W2), assertion(W2 == why("No clear reason: R.", doubt)),

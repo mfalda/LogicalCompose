@@ -140,6 +140,8 @@ Choose a model with AI > Choose the model..., then right-click an idea:
 
 - **Unblock this idea**, even an empty one: three questions, and openings of sentences
   with `[...]` to fill in. The model writes no facts: you answer
+- **Smooth the transition** of an idea that now follows another one: a new first
+  sentence
 - **Points to discuss**, and **counterarguments and logical weaknesses**
 - **Rewrite** the selected text, or all of it
 - **An abstract** or **the conclusions**, from the whole article: these two are in

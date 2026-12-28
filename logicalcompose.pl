@@ -82,6 +82,7 @@ ai_choices(Id, Choices) :-
             ;   \+ ai_job(_),
                 ai_command(Command, Name, _),
                 ( Command == rewrite -> can_rewrite(Kind, Text) ; true ),
+                ( Command == smooth -> session_marks(Marks), memberchk(Id, Marks) ; true ),
                 Choice = choice(Name, ai(Id, Command), 0)
             ),
             Choices).
@@ -90,11 +91,20 @@ ai_choices(Id, Choices) :-
 
 in_place(rewrite).
 in_place(unblock).
+in_place(smooth).
+
+%   The place of the first sentence of an idea whose neighbour has changed
+
+to_smooth(Doc, Id, place(Start, Sentence)) :-
+    session_marks(Marks),
+    memberchk(Id, Marks),
+    doc_node(Doc, Id, node(_, _, _, Text, _, _)),
+    first_sentence(Text, Start, Sentence).
 
 %   Here the model must not take its own proposals for the text of the author
 
 without_proposals(Command, Doc0, Id, Doc) :-
-    (   Command == unblock,
+    (   memberchk(Command, [unblock, smooth]),
         session_article_doc(Doc),
         doc_node(Doc, Id, _)
     ->  true
@@ -872,6 +882,9 @@ ask(F, Id:int, Command:name) :->
     ;   in_place(Command), session_passages(Id, _)
     ->  send(F, report, warning,
              'AI: this idea already has a new text in grey. Accept it, or put the original back')
+    ;   Command == smooth, \+ to_smooth(Doc, Id, _)
+    ->  send(F, report, warning,
+             'AI: nothing to smooth here. The idea must be one to read again, and begin with a sentence')
     ;   Command == evidence, no_abstracts(Why)
     ->  send(F, report, warning, 'AI: %s', Why)
     ;   session_article(article(Title, _, _, _)),
@@ -881,6 +894,9 @@ ask(F, Id:int, Command:name) :->
         ;   Command == evidence
         ->  Place = none,
             session_bib(Bib), bib_abstracts(Bib, Pairs), About = abstracts(Pairs)
+        ;   Command == smooth
+        ->  to_smooth(Doc, Id, Place),
+            Place = place(_, Old), without_links(Old, Plain), About = passage(Plain)
         ;   Command == unblock
         ->  doc_node(Doc, Id, node(_, _, _, Text0, _, _)),
             Place = place(questions, Text0), About = none
@@ -1016,7 +1032,7 @@ new_passage(F, Id:int, Place:prolog, New0:prolog, Changes:prolog, Position:prolo
         (   sub_string(Text, S0, L0, _, Old) -> S = S0
         ;   once(sub_string(Text, S, L0, _, Old))
         )
-    ->  L = L0, New = New0, Where = "the grey text replaces the selected one"
+    ->  L = L0, New = New0, Where = "the grey text is in the place of the old one"
     ;   string_length(Text, S), L = 0,
         ( S =:= 0 -> New = New0 ; string_concat("\n\n", New0, New) ),
         (   S0 == questions

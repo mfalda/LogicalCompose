@@ -15,6 +15,7 @@
           [ ai_models/1,            % -Models
             ai_command/3,           % ?Command, ?MenuText, ?ArrowLabel
             ai_question/6,          % +Command, +Doc, +ArticleTitle, +Id, +About, -Question
+            first_sentence/3,       % +Text, -Start, -Sentence
             ai_article_command/2,   % ?Command, ?MenuText
             ai_article_question/4,  % +Command, +Doc, +ArticleTitle, -Question
             ai_why_question/4,      % +Doc, +ArticleTitle, +Arrow, -Question
@@ -38,6 +39,7 @@
 :- use_module(lc_variables).
 :- use_module(lc_session).
 :- use_module(lc_links).
+:- use_module(lc_transitions).
 
 :- meta_predicate ai_ask(+, +, 0, -).
 
@@ -49,6 +51,7 @@ ai_command(unblock,  "AI: unblock this idea, with questions",         none).
 ai_command(points,   "AI: suggest points to discuss",                "suggests").
 ai_command(critique, "AI: counterarguments and logical weaknesses",  "attacked by").
 ai_command(rewrite,  "AI: rewrite the selected text, or all of it",  none).
+ai_command(smooth,   "AI: smooth the transition from the text before", none).
 ai_command(evidence, "AI: supporting evidence in the .bib",          "supported by").
 
 %   The ones about the whole article, whose answer has no arrow
@@ -117,6 +120,19 @@ ai_question(unblock, Doc, Title, Id, _, question(unblock, idea(Told), [Prompt], 
     surroundings(Doc, Id, Around),
     string_concat(Part, Around, Told),
     format(string(Prompt), "~w~n~n~w", [Told, Task]).
+ai_question(smooth, Doc, Title, Id, passage(Sentence),
+            question(smooth, passage(Sentence), [Prompt], none)) :-
+    !,
+    config(ai, smooth, Task),
+    neighbours(Doc, Pairs),
+    memberchk(Id-Before, Pairs),
+    before(Doc, Before, Comes),
+    doc_node(Doc, Id, node(_, _, Name, Text0, _, _)),
+    with_definitions(Text0, Text),
+    about(passage(Sentence), 0, Passage),
+    format(string(Prompt), "Title of the article: ~w~n~n~w~n~n\c
+                            Then comes the text of the idea \"~w\", in LaTeX:~n<<<~n~w~n>>>~n~n~w~w",
+           [Title, Comes, Name, Text, Passage, Task]).
 ai_question(Command, Doc, Title, Id, About, question(Command, About, Prompts, Schema)) :-
     config(ai, Command, Task),
     schema(Command, Schema),
@@ -295,6 +311,130 @@ surroundings(Doc, Id, Text) :-
     ->  Text = ""
     ;   atomic_list_concat([""|Parts], '\n\n', Text)
     ).
+
+%   What the reader has just read, see lc_transitions
+
+before(_, 0, "This idea opens the article: nothing comes before it.") :- !.
+before(Doc, Id, S) :-
+    doc_node(Doc, Id, node(_, Kind, Title, Text0, _, _)),
+    ending(Text0, End),
+    (   memberchk(Kind, [text, equation])
+    ->  format(string(S), "What the reader has just read ends so:~n<<<~n~w~n>>>", [End])
+    ;   format(string(S), "What the reader has just read is the heading \"~w\".~n<<<~n~w~n>>>", [Title, End])
+    ).
+
+%   The last paragraph or, of a long one, its last words
+
+ending(Text0, End) :-
+    trim(Text0, Text),
+    split_string(Text, "\n", " \t\r", Lines0),
+    exclude(comment_line, Lines0, Lines),
+    ( append(_, [""|Last], Lines), \+ memberchk("", Last) -> true ; Last = Lines ),
+    atomic_list_concat(Last, '\n', P0),
+    atom_string(P0, P),
+    string_length(P, L),
+    (   L =< 800
+    ->  End = P
+    ;   B is L-800,
+        sub_string(P, B, 800, 0, P1),
+        once(sub_string(P1, _, _, A, " ")),
+        sub_string(P1, _, A, 0, P2),
+        string_concat("... ", P2, End)
+    ).
+
+comment_line(Line) :-
+    sub_string(Line, 0, 1, _, "%").
+
+%!  first_sentence(+Text, -Start, -Sentence) is semidet.
+%
+%   Fails if Text does not begin with a sentence, but with a list, a formula or
+%   nothing. There is no splitter of sentences in the libraries of SWI-Prolog:
+%   this one looks for a full stop, or the like, before a blank and something
+%   that is not a small letter, outside braces and formulas, and not after an
+%   abbreviation. If it is wrong, the grey passage shows how much it took.
+
+first_sentence(Text, Start, Sentence) :-
+    string_codes(Text, Cs0),
+    skip_blank(Cs0, 0, Cs, Start),
+    Cs = [_|_],
+    \+ ( member(P, [`\\begin`, `\\[`, `$$`]), append(P, _, Cs) ),
+    sentence_length(Cs, 0, text, [], 0, L),
+    sub_string(Text, Start, L, _, Sentence).
+
+skip_blank([0'%|Cs0], N0, Cs, N) :-
+    !,
+    ( append(Comment, [0'\n|Cs1], Cs0) -> true ; Comment = Cs0, Cs1 = [] ),
+    length(Comment, L),
+    N1 is N0+L+2,
+    skip_blank(Cs1, N1, Cs, N).
+skip_blank([C|Cs0], N0, Cs, N) :-
+    code_type(C, space),
+    !,
+    N1 is N0+1,
+    skip_blank(Cs0, N1, Cs, N).
+skip_blank(Cs, N, Cs, N).
+
+%   sentence_length(Codes, Depth, Mode, WordReversed, Length0, Length)
+
+sentence_length([], _, _, _, L, L).
+sentence_length([0'\n|Cs], _, _, _, L, L) :-   % the end of the paragraph
+    blank_line(Cs),
+    !.
+sentence_length([0'\\, C|Cs], D, M, W, L0, L) :-
+    !,
+    L1 is L0+2,
+    sentence_length(Cs, D, M, [C, 0'\\|W], L1, L).
+sentence_length([0'$|Cs], D, M0, _, L0, L) :-
+    !,
+    ( M0 == text -> M = maths ; M = text ),
+    L1 is L0+1,
+    sentence_length(Cs, D, M, [], L1, L).
+sentence_length([C|Cs], D0, text, W, L0, L) :-
+    memberchk(C, `{}`),
+    !,
+    ( C == 0'{ -> D is D0+1 ; D is D0-1 ),
+    L1 is L0+1,
+    sentence_length(Cs, D, text, [C|W], L1, L).
+sentence_length([C|Cs], 0, text, W, L0, L) :-
+    memberchk(C, `.?!`),
+    \+ ( C == 0'., abbreviation(W) ),
+    closing(Cs, Rest, 0, N),
+    ends_here(Rest),
+    !,
+    L is L0+1+N.
+sentence_length([C|Cs], D, M, W0, L0, L) :-
+    ( code_type(C, space) -> W = [] ; W = [C|W0] ),
+    L1 is L0+1,
+    sentence_length(Cs, D, M, W, L1, L).
+
+blank_line([]).
+blank_line([0'\n|_]) :- !.
+blank_line([C|Cs]) :- code_type(C, space), blank_line(Cs).
+
+closing([C|Cs], Rest, N0, N) :-
+    memberchk(C, `'")`),
+    !,
+    N1 is N0+1,
+    closing(Cs, Rest, N1, N).
+closing(Rest, Rest, N, N).
+
+ends_here([]).
+ends_here([S|Cs]) :-
+    code_type(S, space),
+    \+ ( append(Blanks, [C|_], Cs), forall(member(B, Blanks), code_type(B, space)),
+         \+ code_type(C, space), code_type(C, lower) ).
+
+abbreviation(Reversed) :-
+    reverse(Reversed, Cs0),
+    ( append(_, [C1|Cs1], Cs0), memberchk(C1, `(~`), \+ ( member(C, Cs1), memberchk(C, `(~`) ) -> Cs = Cs1 ; Cs = Cs0 ),
+    string_codes(W0, Cs),
+    string_lower(W0, W),
+    (   string_length(W, 1), Cs = [L], code_type(L, alpha)       % an initial
+    ;   memberchk(W, ["e.g", "i.e", "cf", "vs", "al", "fig", "figs", "eq", "eqs", "sec", "tab",
+                      "ref", "refs", "dr", "prof", "no", "approx", "resp", "p.es", "es", "cap",
+                      "pag", "pp", "art", "st"])
+    ),
+    !.
 
 %   The model must know what the author's own commands stand for
 

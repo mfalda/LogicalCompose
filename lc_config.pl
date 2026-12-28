@@ -76,6 +76,8 @@ parameter(ai,        critique,         line,
     'List the strongest counterarguments to the idea in question, and the weaknesses of its logic.').
 parameter(ai,        rewrite,          line,
     'Rewrite the passage so that it is clearer, with the same meaning. Answer with the new passage only, in LaTeX.').
+parameter(ai,        smooth,           line,
+    'Rewrite the passage, the first sentence of the idea, so that it follows from what the reader has just read. Answer with the new sentence only, in LaTeX.').
 parameter(ai,        evidence,         line,
     'Which of these abstracts support what the idea in question claims? Quote a sentence of each, word for word.').
 parameter(ai,        why,              line,
