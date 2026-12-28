@@ -1,12 +1,14 @@
-% LogicalCompose 9
+% LogicalCompose 10
 % node(Id, Kind, Title), position(Id, X, Y), text(Id, LaTeX)
 % label(Id, Label): the \label of a figure, a table, an equation or a section
+% note(Id, Text): a note on an idea, not printed in the article
 % arrow(From, To, Style, Label): a solid arrow means "From comes before To"
 % why(From, To, Style, Text, By): the reason of an arrow, by author, ai or doubt
 % variable(Name, Arguments, LaTeX): a command of the author
 
 node(18, abstract, "Abstract").
 position(18, 30, 20).
+note(18, "Write it last, from the finished article: nothing here that is not there too.").
 node(33, subsection, "Problem").
 position(33, 230, 90).
 text(33, "An article has a line of text, while the ideas behind it form a network: some must come before others, some are only related.").
@@ -26,6 +28,7 @@ label(1, "sec:introduction").
 node(2, text, "Two separate steps").
 position(2, 430, 376).
 text(2, "Organising ideas and writing the text are often two separate steps, done with two separate tools. VISAR \\cite{zhang2023} joins them: a visual outline and the text are kept in step. This article describes \\program{}, which does the same with a different aim: whatever the author moves, the text always respects the logical order of the ideas. @{}{5}").
+note(2, "The problem, then the gap, then the aim.\nTo do: \"often\" needs a source. Is there a study on how authors plan an article?").
 node(19, text, "Plan of the article").
 position(19, 430, 458).
 text(19, "Section~\\ref{sec:method} says what the logical order is and when it exists. Section~\\ref{sec:the-program} describes the program, Section~\\ref{sec:comparison} compares it with VISAR, and Section~\\ref{sec:limits} says what it does not do. @{}{6}").
@@ -50,6 +53,7 @@ label(14, "fig:arrows").
 node(6, text, "When an order exists").
 position(6, 430, 914).
 text(6, "An order that satisfies (\\ref{eq:order}) exists if and only if the solid arrows form no cycle. Kahn \\cite{kahn1962} described a procedure that finds one. For this reason \\program{} refuses a solid arrow that would close a cycle.\n\nWith the function in \\eqref{eq:characteristic-function}, and since no two ideas have the same position, (\\ref{eq:order}) becomes\n$$\\chi(A,B)\\,\\bigl(\\pos{B}-\\pos{A}\\bigr) \\ge 0 \\quad\\text{for all $A$ and $B$.}$$ @{follows from}{9}").
+note(6, "If a reviewer asks for a proof: with a cycle, an idea would have to come before itself; without one, Kahn's procedure gives an order.").
 node(20, text, "Which order is chosen").
 position(20, 430, 996).
 text(20, "The arrows usually allow more than one order. \\program{} chooses with the height of the nodes: among the ideas whose predecessors are already in the text, the highest one comes next. To change the order, the author moves a node, or drags a paragraph in the text. A move against a solid arrow is undone, and that arrow is shown in red. @{follows from}{13}").
@@ -71,6 +75,7 @@ node(15, figure, "The window of LogicalCompose with this article. From an image 
 position(15, 830, 1361).
 text(15, "\\includegraphics[width=0.95\\linewidth]{screenshot.png}").
 label(15, "fig:window").
+note(15, "To do: take this picture again when the window changes.").
 node(37, text, "Arrows in the text").
 position(37, 630, 1431).
 text(37, "An arrow can be drawn in the graph, or written in the text of the idea it goes to. The code \\texttt{@\\{supported by\\}\\{4\\}} in the text of $B$ says that $B$ is supported by the idea with number 4: it is the arrow from that idea to $B$, and the graph shows it with the label \\emph{supports}. After the \\texttt{@}, one list suggests the inverse labels and another one the other ideas.\n\nThe code and the arrow are one thing in two places. A code typed in the text draws the arrow; an arrow drawn in the graph adds its code at the end of the text; when one is deleted, the other goes too. The number is the position of an idea, not its name, so the program writes it again when the order changes. A code whose arrow is not possible, for example because it would close a cycle, stays in the text with a warning: the program does not delete what the author has written. The codes are not printed. In this project every arrow has one. @{}{18} @{requires}{11}").
@@ -114,6 +119,7 @@ label(10, "sec:comparison").
 node(11, text, "What changes").
 position(11, 630, 2328).
 text(11, "Table~\\ref{tab:tools} compares \\program{} with VISAR. What it says about VISAR comes from the article that presents it \\cite{zhang2023}: we have not tried that program. In particular, a rule on the order may exist without being described there. @{}{31}").
+note(11, "Are we fair to VISAR? What we say comes only from its article.\nTo do before submitting: try the program, or ask its authors about a rule on the order.").
 node(16, table, "Main differences between the two programs").
 position(16, 830, 2401).
 text(16, "\\begin{tabular}{lll}\n\\hline\n & VISAR & \\program{} \\\\\n\\hline\nShape of the graph & tree & no cycles of solid arrows \\\\\nRelations & four types & free labels, two styles \\\\\nRule on the order & none described & solid arrows \\\\\nFirst draft & by a language model & by the author \\\\\nHelp of a model & part of the program & optional, to be accepted \\\\\n\\hline\n\\end{tabular}").
@@ -128,6 +134,7 @@ text(13, "A valid order is not always a text that reads well. The arrows are dra
 node(30, text, "What is missing").
 position(30, 430, 2647).
 text(30, "\\program{} has been tried on one Windows computer, and no study with users has been done: this article makes no claim about how much it helps. The references go through Bib\\TeX{} only, there is no autosave, and removing an idea also removes the order that went through it. @{}{34}").
+note(30, "The first question of a reader: does it help?\nWhat could a small study measure? For example, how many transitions are left to mend, with the graph and without it.").
 node(31, section, "Conclusions").
 position(31, 30, 2720).
 text(31, "@{}{34}").
@@ -135,6 +142,7 @@ label(31, "sec:conclusions").
 node(32, text, "In short").
 position(32, 430, 2790).
 text(32, "A graph with two kinds of arrow is enough to keep a text in a logical order while its author rearranges it. The solid arrows give the rule, the height of the nodes gives the choice, and the rest of the program helps to find what a move has left to mend. @{}{37}").
+note(32, "What should a reader remember? One thing only: two kinds of arrow are enough.\nIs it no stronger than the rest of the article allows?").
 arrow(1, 2, solid, "").
 arrow(1, 3, solid, "").
 arrow(2, 19, solid, "").
