@@ -10,142 +10,210 @@ node(18, abstract, "Abstract").
 position(18, 30, 20).
 note(18, "Write it last, from the finished article: nothing here that is not there too.").
 node(33, subsection, "Problem").
-position(33, 230, 90).
-text(33, "An article has a line of text, while the ideas behind it form a network: some must come before others, some are only related.").
+position(33, 230, 93).
+text(33, "The ideas of an article form a network, in which some must come before others and some are only related, but its text is a single line. While the text is written and rearranged, nothing in a word processor keeps the first in agreement with the second.").
 label(33, "sec:problem").
 node(34, subsection, "Program").
-position(34, 230, 160).
-text(34, "\\program{} is an editor in which the author draws this network as a graph and writes the text of each idea. The two views are kept in step, and the text never puts an idea before one that it depends on.").
+position(34, 230, 163).
+text(34, "\\program{} is an editor in which the author draws this network as a graph and writes the text of each idea. Solid arrows say what must come first, dotted ones only that two ideas are related. The two views are kept in step, and an action that would put an idea before one that it depends on is refused.").
 label(34, "sec:program").
-node(35, subsection, "Contents").
-position(35, 230, 233).
-text(35, "This article defines that rule, describes the program, compares it with a similar one, and lists its limits. It is also an example: it is a project of \\program{}, and what it describes can be tried on it.").
-label(35, "sec:contents").
+node(35, subsection, "Results").
+position(35, 230, 236).
+text(35, "In \\actions{} random actions on random articles the order was never broken, and no action was refused without reason. No study with users has been done: we make no claim about how much the program helps to write. This article is itself a project of \\program{}, from which its \\LaTeX{} was made.").
+label(35, "sec:results").
 node(1, section, "Introduction").
-position(1, 30, 306).
+position(1, 30, 309).
 text(1, "@{}{1}").
 label(1, "sec:introduction").
-node(2, text, "Two separate steps").
-position(2, 430, 376).
-text(2, "Organising ideas and writing the text are often two separate steps, done with two separate tools. VISAR \\cite{zhang2023} joins them: a visual outline and the text are kept in step. This article describes \\program{}, which does the same with a different aim: whatever the author moves, the text always respects the logical order of the ideas. @{}{5}").
-note(2, "The problem, then the gap, then the aim.\nTo do: \"often\" needs a source. Is there a study on how authors plan an article?").
+node(2, text, "From a network to a line").
+position(2, 430, 379).
+text(2, "The ideas of an article are related to one another in many ways, while its text is a single line. How to go from the first to the second is an old question for writing programs \\cite{smith1987,sharples1994}, and recent ones keep a diagram and the text side by side \\cite{zhang2023,treewriter2026,logictree2026}. In these programs the author, or an algorithm, decides the order. As far as we could find, none of them refuses an order in which an idea comes before another one that it needs. @{}{5}").
+note(2, "The problem, then the gap, then the aim.\nThe gap rests on the articles of the other programs, not on the programs.").
+node(39, text, "What this article adds").
+position(39, 630, 461).
+text(39, "This article presents \\program{}, an editor in which the order of the text always respects the arrows that the author has declared binding. It makes three contributions: a model with two kinds of arrow, one that limits the order and one that does not; a program in which the graph and the \\LaTeX{} text are two views of that model, and either of them can be changed; and a check, on random articles, that no action breaks the order. @{follows from}{6} @{supported by}{42}").
 node(19, text, "Plan of the article").
-position(19, 430, 458).
-text(19, "Section~\\ref{sec:method} says what the logical order is and when it exists. Section~\\ref{sec:the-program} describes the program, Section~\\ref{sec:comparison} compares it with VISAR, and Section~\\ref{sec:limits} says what it does not do. @{}{6}").
+position(19, 430, 543).
+text(19, "Section~\\ref{sec:related-work} tells what other programs do. Section~\\ref{sec:method} says what the logical order is and when it exists, and Section~\\ref{sec:the-program} describes the program. Section~\\ref{sec:evaluation} measures whether it keeps the order, how fast it is, and what a small language model can add. Section~\\ref{sec:comparison} compares it with five others, and Section~\\ref{sec:limits} says what it does not do. @{}{6}").
+node(40, section, "Related work").
+position(40, 30, 613).
+text(40, "@{}{5}").
+label(40, "sec:related-work").
+node(41, text, "Networks of notes").
+position(41, 630, 683).
+text(41, "WE \\cite{smith1987} has one mode for each stage of the work. Notes are first linked freely; then the author copies them into a tree, where each note has one place; the text is read from the tree, from top to bottom. If the network has a cycle, the links that cross the tree are cut.\n\nThe Writer's Assistant goes from the network to the line without the author. Sharples and colleagues \\cite{sharples1994} compared two algorithms that follow the links, each with a priority that depends on its type; the network may have cycles, and the writer can tie a note to a place in the structure of the document. In a first experiment the better one was a best-first search; in a second one, with networks that the subjects had made themselves, the difference was not significant, and an order made by hand got higher marks than both. The priorities are preferences: they lead to an order, but do not forbid one. @{}{9}").
+node(42, text, "Trees beside the text").
+position(42, 430, 753).
+text(42, "VISAR \\cite{zhang2023} shows a tree of arguments next to the text, and a language model drafts the text from the tree. Its authors name structures other than trees, such as directed graphs, as work to be done. TreeWriter \\cite{treewriter2026} also keeps the document as a tree and reads the text from it in order. LogicTree \\cite{logictree2026} is the closest to our work: it adds to the tree typed relations between claims, evidence and other parts of an argument, and works inside a \\LaTeX{} editor. There a language model proposes the relations and reports the faults of the argument. The relations do not decide the order, which is that of the tree.\n\nIn Visual Story-Writing \\cite{masson2025} the author changes a story through a graph of its characters, a map or a timeline. There the diagram is about what the text tells, not about what must be read first. @{}{9}").
+node(43, text, "Ordering by constraints").
+position(43, 430, 835).
+text(43, "To put sentences in order by constraints is not new either. Prabhumoye and colleagues \\cite{prabhumoye2020} predict, for each pair of sentences, which one comes first, and find the whole order with a topological sort. Their aim is to recover the order of a given text. Here the constraints are not predicted: the author draws them, and they hold while the text is being written. @{}{9}").
+node(44, text, "Room for a third choice").
+position(44, 630, 917).
+text(44, "Between a network whose links only advise and a tree in which every place is fixed there is room for a third choice: a network in which the author says which relations bind the order, and is free in all the rest. We have not found a writing program that offers it; our search was not systematic. @{follows from}{10} @{follows from}{11} @{follows from}{12}").
+note(44, "To do before submitting: a systematic search. Not read yet: StorySpace, and Shibata and Hori, \"Cognitive Support for the Organization of Writing\" (2008).").
 node(3, section, "Method").
-position(3, 30, 528).
-text(3, "@{}{5}").
+position(3, 30, 999).
+text(3, "@{}{9}").
 label(3, "sec:method").
 node(4, text, "Definition of precedence").
-position(4, 630, 598).
-text(4, "Each idea is a node of a graph. We write $\\before{A}{B}$ if $B$ uses what $A$ introduces, and draw a solid arrow from $A$ to $B$. The order of the text is a list of all the ideas such that\n\\begin{equation}\\label{eq:order}\n\\before{A}{B} \\;\\Rightarrow\\; \\pos{A} < \\pos{B}.\n\\end{equation}\nThe characteristic function of the solid arrows is @{}{8}").
+position(4, 430, 1069).
+text(4, "Each idea is a node of a graph. We write $\\before{A}{B}$ if $B$ uses what $A$ introduces, and draw a solid arrow from $A$ to $B$. The order of the text is a list of all the ideas such that\n\\begin{equation}\\label{eq:order}\n\\before{A}{B} \\;\\Rightarrow\\; \\pos{A} < \\pos{B}.\n\\end{equation}\nThe characteristic function of the solid arrows is @{}{14} @{answers}{13}").
 node(17, equation, "Characteristic function").
-position(17, 830, 680).
-text(17, "\\chi(A,B) = \\left\\{\\begin{array}{ll}\n1 & \\text{if a solid arrow goes from $A$ to $B$,}\\\\\n0 & \\text{otherwise.}\n\\end{array}\\right.\n@{introduced by}{9}").
+position(17, 830, 1151).
+text(17, "\\chi(A,B) = \\left\\{\\begin{array}{ll}\n1 & \\text{if a solid arrow goes from $A$ to $B$,}\\\\\n0 & \\text{otherwise.}\n\\end{array}\\right.\n@{introduced by}{15}").
 label(17, "eq:characteristic-function").
 node(5, text, "Two kinds of arrow").
-position(5, 630, 762).
-text(5, "Not every relation limits the order. In Figure~\\ref{fig:arrows}, $A$ must come before $B$, while $C$ can stand anywhere. Both kinds of arrow can have a label that names the relation, such as \\emph{defines} or \\emph{supports}. The labels come in pairs, because an arrow belongs to two ideas and can be read from both ends: if $A$ \\emph{supports} $B$, then $B$ is \\emph{supported by} $A$. The arrow has the direct label, which reads from its start; the text of $B$ has the inverse one, which reads from its end. An arrow can also have a reason, a note that says why it is there; only the author sees it. @{introduced by}{9} @{has as an example}{18}").
+position(5, 630, 1233).
+text(5, "Not every relation limits the order. In Figure~\\ref{fig:arrows}, $A$ must come before $B$, while $C$ can stand anywhere. Both kinds of arrow can have a label that names the relation, such as \\emph{defines} or \\emph{supports}. The labels come in pairs, because an arrow belongs to two ideas and can be read from both ends: if $A$ \\emph{supports} $B$, then $B$ is \\emph{supported by} $A$. The arrow has the direct label, which reads from its start; the text of $B$ has the inverse one, which reads from its end. An arrow can also have a reason, a note that says why it is there; only the author sees it. @{introduced by}{15} @{has as an example}{25}").
 node(14, figure, "A solid arrow limits the order, a dotted one does not. Drawn in \\LaTeX").
-position(14, 830, 844).
+position(14, 830, 1315).
 text(14, "\\setlength{\\unitlength}{1mm}\n\\begin{picture}(96,14)\n\\put(0,2){\\framebox(20,9){$A$}}\n\\put(38,2){\\framebox(20,9){$B$}}\n\\put(76,2){\\framebox(20,9){$C$}}\n\\put(20,6.5){\\vector(1,0){18}}\n\\put(29,8){\\makebox(0,0)[b]{\\scriptsize defines}}\n\\multiput(76,6.5)(-2,0){8}{\\line(-1,0){1}}\n\\put(60,6.5){\\vector(-1,0){2}}\n\\put(67,8){\\makebox(0,0)[b]{\\scriptsize supports}}\n\\end{picture}").
 label(14, "fig:arrows").
 node(6, text, "When an order exists").
-position(6, 430, 914).
-text(6, "An order that satisfies (\\ref{eq:order}) exists if and only if the solid arrows form no cycle. Kahn \\cite{kahn1962} described a procedure that finds one. For this reason \\program{} refuses a solid arrow that would close a cycle.\n\nWith the function in \\eqref{eq:characteristic-function}, and since no two ideas have the same position, (\\ref{eq:order}) becomes\n$$\\chi(A,B)\\,\\bigl(\\pos{B}-\\pos{A}\\bigr) \\ge 0 \\quad\\text{for all $A$ and $B$.}$$ @{follows from}{9}").
+position(6, 430, 1385).
+text(6, "An order that satisfies (\\ref{eq:order}) exists if and only if the solid arrows form no cycle. Kahn \\cite{kahn1962} described a procedure that finds one. For this reason \\program{} refuses a solid arrow that would close a cycle.\n\nWith the function in \\eqref{eq:characteristic-function}, and since no two ideas have the same position, (\\ref{eq:order}) becomes\n$$\\chi(A,B)\\,\\bigl(\\pos{B}-\\pos{A}\\bigr) \\ge 0 \\quad\\text{for all $A$ and $B$.}$$ @{follows from}{15}").
 note(6, "If a reviewer asks for a proof: with a cycle, an idea would have to come before itself; without one, Kahn's procedure gives an order.").
 node(20, text, "Which order is chosen").
-position(20, 430, 996).
-text(20, "The arrows usually allow more than one order. \\program{} chooses with the height of the nodes: among the ideas whose predecessors are already in the text, the highest one comes next. To change the order, the author moves a node, or drags a paragraph in the text. A move against a solid arrow is undone, and that arrow is shown in red. @{follows from}{13}").
+position(20, 430, 1485).
+text(20, "The arrows usually allow more than one order. \\program{} chooses with the height of the nodes: among the ideas whose predecessors are already in the text, the highest one comes next. To change the order, the author moves a node, or drags a paragraph in the text. A move against a solid arrow is undone, and that arrow is shown in red. @{follows from}{19}").
+node(45, text, "Why the order never breaks").
+position(45, 430, 1567).
+text(45, "The rule holds in an empty article, and each action keeps it. A move is accepted only if the order that it gives satisfies (\\ref{eq:order}). A solid arrow is accepted only if it closes no cycle; if its two ideas are the wrong way round in the text, the nodes are placed again in the order found as above. To delete an idea or an arrow takes conditions away and adds none, and a new idea has no arrows. So the rule never has to be checked by the author, but this is true of the method: that the program follows it is a question for Section~\\ref{sec:evaluation}. @{requires}{20} @{requires}{19}").
 node(7, section, "The program").
-position(7, 30, 1078).
-text(7, "@{}{8}").
+position(7, 30, 1649).
+text(7, "@{}{14}").
 label(7, "sec:the-program").
 node(21, subsection, "Graph and text").
-position(21, 230, 1148).
-text(21, "@{}{15}").
+position(21, 230, 1719).
+text(21, "@{}{22}").
 label(21, "sec:graph-and-text").
 node(8, text, "Implementation").
-position(8, 630, 1218).
-text(8, "\\program{} is written in SWI-Prolog \\cite{wielemaker2012}, with its graphical library XPCE. The automatic layout is simpler than the general methods for directed graphs, such as \\cite{gansner1993}: each idea has a row of its own, in the order of the text, and a column that depends on which of the \\kinds{} kinds it is. @{}{16}").
+position(8, 630, 1789).
+text(8, "\\program{} is written in SWI-Prolog \\cite{wielemaker2012}, with its graphical library XPCE. The automatic layout is simpler than the general methods for directed graphs, such as \\cite{gansner1993}: each idea has a row of its own, in the order of the text, and a column that depends on which of the \\kinds{} kinds it is. @{}{23}").
 node(9, text, "The window").
-position(9, 430, 1291).
-text(9, "Figure~\\ref{fig:window} shows the window with this article. On the left is the graph; on the right each idea has a text box, in the order of the article, where the author writes \\LaTeX{}. The same boxes can also show the text as \\LaTeX{} renders it. @{}{17}").
-node(15, figure, "The window of LogicalCompose with this article. From an image file").
-position(15, 830, 1361).
+position(9, 630, 1862).
+text(9, "Figure~\\ref{fig:window} shows the window with this article. On the left is the graph, here with one idea and what is linked to it; on the right each idea has a text box, in the order of the article, where the author writes \\LaTeX{}. The same boxes can also show the text as \\LaTeX{} renders it. @{}{24}").
+node(15, figure, "The window of LogicalCompose with this article").
+position(15, 830, 1932).
 text(15, "\\includegraphics[width=0.95\\linewidth]{screenshot.png}").
 label(15, "fig:window").
 note(15, "To do: take this picture again when the window changes.").
 node(37, text, "Arrows in the text").
-position(37, 630, 1431).
-text(37, "An arrow can be drawn in the graph, or written in the text of the idea it goes to. The code \\texttt{@\\{supported by\\}\\{4\\}} in the text of $B$ says that $B$ is supported by the idea with number 4: it is the arrow from that idea to $B$, and the graph shows it with the label \\emph{supports}. After the \\texttt{@}, one list suggests the inverse labels and another one the other ideas.\n\nThe code and the arrow are one thing in two places. A code typed in the text draws the arrow; an arrow drawn in the graph adds its code at the end of the text; when one is deleted, the other goes too. The number is the position of an idea, not its name, so the program writes it again when the order changes. A code whose arrow is not possible, for example because it would close a cycle, stays in the text with a warning: the program does not delete what the author has written. The codes are not printed. In this project every arrow has one. @{}{18} @{requires}{11}").
+position(37, 630, 2005).
+text(37, "An arrow can be drawn in the graph, or written in the text of the idea it goes to. The code \\texttt{@\\{supported by\\}\\{4\\}} in the text of $B$ says that $B$ is supported by the idea with number 4: it is the arrow from that idea to $B$, and the graph shows it with the label \\emph{supports}. After the \\texttt{@}, one list suggests the inverse labels and another one the other ideas.\n\nThe code and the arrow are one thing in two places. A code typed in the text draws the arrow; an arrow drawn in the graph adds its code at the end of the text; when one is deleted, the other goes too. The number is the position of an idea, not its name, so the program writes it again when the order changes. A code whose arrow is not possible, for example because it would close a cycle, stays in the text with a warning: the program does not delete what the author has written. The codes are not printed. In this project every arrow has one. @{}{25} @{requires}{17}").
 node(38, text, "What is linked").
-position(38, 430, 1501).
-text(38, "In a large graph it is hard to see what a single idea depends on. A double click on a node brings its text to the top and highlights the ideas that an arrow or a reference links to it, while the rest fades: Figure~\\ref{fig:window} shows this for one idea. The ideas before it are those it relies on; the ideas after it are those to read again when it changes. Only direct links count: if the indirect ones did too, almost all of the graph would stand out. @{}{20}").
+position(38, 630, 2075).
+text(38, "In a large graph it is hard to see what a single idea depends on. A double click on a node brings its text to the top and highlights the ideas that an arrow or a reference links to it, while the rest fades: Figure~\\ref{fig:window} shows this for one idea. The ideas before it are those it relies on; the ideas after it are those to read again when it changes. Only direct links count: if the indirect ones did too, almost all of the graph would stand out. @{}{27}").
 node(22, text, "Kinds of ideas").
-position(22, 430, 1571).
-text(22, "There are \\kinds{} kinds of ideas: \\headings{} are headings, that is the abstract, a section and a sub-section, and \\contents{} have contents of their own, that is a text, a figure, a table and an equation. The title of a figure or of a table is its caption, and its label is made from the title: it follows the title until a text refers to it, and then it stays. @{}{16}").
+position(22, 630, 2145).
+text(22, "There are \\kinds{} kinds of ideas: \\headings{} are headings, that is the abstract, a section and a sub-section, and \\contents{} have contents of their own, that is a text, a figure, a table and an equation. The title of a figure or of a table is its caption, and its label is made from the title: it follows the title until a text refers to it, and then it stays. @{}{23}").
 node(36, text, "Variables").
-position(36, 430, 1644).
+position(36, 630, 2218).
 text(36, "A number, a name or a notation that comes back can be defined once, as a variable, and used in all the texts. In this article the name of the program, the numbers of the kinds of ideas and the notations $\\before{A}{B}$ and $\\pos{A}$ are variables: to change one, the author changes its definition.\n\nA variable is not an idea, so it is not a node of the graph. Instead, the nodes whose text uses some have a sign, \\emph{x=}, which shows their present values and opens their definitions. The sign follows the text: it appears with the first variable and goes away with the last one. In this way the author sees which ideas a new value touches.").
+node(46, text, "Notes and blueprints").
+position(46, 630, 2291).
+text(46, "Each idea can have a note, which is not printed: what the idea must say, a doubt, something to do before submitting. A new article can start from a blueprint, that is a project with the headings of a common kind of article and, in the notes, the questions that each part should answer. There are two, for an empirical study and for a method or a system in computer science. The arrows of a blueprint are ordinary arrows, which the author can delete. @{}{23}").
 node(23, subsection, "Checks while writing").
-position(23, 230, 1717).
-text(23, "@{}{16}").
+position(23, 230, 2373).
+text(23, "@{}{23}").
 label(23, "sec:checks-while-writing").
 node(24, text, "Transitions").
-position(24, 630, 1799).
-text(24, "After a change of the order, a paragraph may follow something else than before. \\program{} marks the paragraphs whose previous neighbour is another one, until the author has read them again, or until the old neighbour comes back. @{requires}{14} @{}{24}").
+position(24, 430, 2455).
+text(24, "After a change of the order, a paragraph may follow something else than before. \\program{} marks the paragraphs whose previous neighbour is another one, until the author has read them again, or until the old neighbour comes back. @{requires}{20} @{}{32}").
 node(25, text, "Errors and warnings").
-position(25, 430, 1872).
-text(25, "A list along the bottom of the window collects the problems: references without a label, unknown citations and codes that cannot become an arrow while the author writes, then the errors and warnings of \\LaTeX{} when the PDF is made. Each one leads to its text box. @{supported by}{28} @{}{24}").
+position(25, 630, 2528).
+text(25, "A list along the bottom of the window collects the problems: references without a label, unknown citations and codes that cannot become an arrow while the author writes, then the errors and warnings of \\LaTeX{} when the PDF is made. Each one leads to its text box. @{supported by}{36} @{}{32}").
 node(26, subsection, "Output").
-position(26, 230, 1954).
-text(26, "@{}{24}").
+position(26, 230, 2610).
+text(26, "@{}{32}").
 label(26, "sec:output").
 node(27, text, "What it writes").
-position(27, 430, 2024).
-text(27, "The article becomes a \\LaTeX{} file and a PDF, with the references taken from a Bib\\TeX{} file. A double click in the PDF goes to the text of that place, and a command goes the other way, by means of Sync\\TeX{} \\cite{laurens2008}. The article can also be saved with its images and references in one ZIP file, and the graph can be exported in Turtle \\cite{turtle2014}, where the label of an arrow is the verb of a statement. @{}{27}").
+position(27, 630, 2680).
+text(27, "The article becomes a \\LaTeX{} file and a PDF, with the references taken from a Bib\\TeX{} file. A double click in the PDF goes to the text of that place, and a command goes the other way, by means of Sync\\TeX{} \\cite{laurens2008}. The article can also be saved with its images and references in one ZIP file, and the graph can be exported in Turtle \\cite{turtle2014}, where the label of an arrow is the verb of a statement. @{}{35}").
 node(28, subsection, "Proposals of a language model").
-position(28, 230, 2094).
-text(28, "@{}{27}").
+position(28, 230, 2750).
+text(28, "@{}{35}").
 label(28, "sec:proposals-of-a-language-model").
 node(29, text, "What a model may do").
-position(29, 430, 2176).
-text(29, "If the author wants, a language model, normally on the same computer, can suggest points to discuss, raise objections to an idea, look for evidence in the abstracts of the references, rewrite a passage, draft the abstract and the conclusions, or write the reasons of the arrows. Its answers are proposals: they are shown in grey, and stay out of the \\LaTeX{} file and of the PDF until the author accepts them. The program checks what it can, for example that a quotation is really in the abstract it comes from. Whether an answer is right is for the author to judge. @{}{29}").
+position(29, 630, 2832).
+text(29, "If the author wants, a language model can help, normally one that runs on the same computer. On a single idea it asks questions and gives unfinished sentences to begin from, suggests points, raises objections, looks for evidence in the abstracts of the references, rewrites a passage, or proposes a new first sentence after a move. On the whole article it looks for gaps, says which central claim a reader would find, drafts the abstract and the conclusions, and writes the reasons of the arrows. @{}{37}").
+node(47, text, "What is checked in an answer").
+position(47, 630, 2914).
+text(47, "The answers are proposals: they are shown in grey, and stay out of the \\LaTeX{} file and of the PDF until the author accepts them. The program checks what it can without understanding the text. A quotation must be in the abstract or in the idea it is said to come from, or the answer is refused; the words in full of an abbreviation must be in the article; numbers and citations that a draft adds are listed. Whether an answer is right is for the author to judge. @{follows from}{38}").
+node(48, section, "Evaluation").
+position(48, 30, 2996).
+text(48, "@{}{22}").
+label(48, "sec:evaluation").
+node(49, text, "Random articles and random actions").
+position(49, 430, 3066).
+text(49, "We ask three things: whether the program does what Section~\\ref{sec:method} says, how fast it is, and what a small language model can add. For the first question we made 200 random articles of 40 ideas and 40 solid arrows, and changed each one with 200 random actions, \\actions{} in all: moves in the graph (35\\%) and in the text (35\\%), new arrows (15\\%), arrows removed (10\\%), and an idea replaced by another one (5\\%). After each action a separate piece of code, which shares nothing with the functions that decide the order, read the text from top to bottom, looked for solid arrows that go backwards, and compared the order of the text with the heights in the graph. It also judged each refusal: we call it wrong if the action would have broken no arrow or closed no cycle, and a permission wrong if it would have.\n@{}{40} @{requires}{21}").
+node(50, text, "The order is kept").
+position(50, 430, 3169).
+text(50, "No solid arrow ever went backwards, the graph and the text always had the same order, and Table~\\ref{tbl:random-actions-refusals-and} shows no mistake in either direction. The refusals of new arrows are those that would have closed a cycle; 133 more arrows were already there. The other actions, 3\\,993 arrows and 1\\,953 ideas, can never be refused; in 128 cases the new arrow had the same idea at both ends, and nothing was done.\n\nAlmost half of the moves (47\\%) would have broken an arrow. This is not how often an author would be stopped, because an author does not move ideas at random. It says that, with one arrow for each idea, an order chosen without looking at the arrows is easily wrong.\n@{follows from}{41}").
+note(50, "The figures come from evaluation/order.pl. Run it again when lc_model.pl changes.").
+node(51, table, "Random actions, refusals and mistakes").
+position(51, 830, 3242).
+text(51, "{\\small\\begin{tabular}{@{}lrrrr@{}}\n\\hline\n & Actions & Refused & Refused wrongly & Allowed wrongly \\\\\n\\hline\nMove in the graph & 13\\,923 & 6\\,084 & 0 & 0 \\\\\nMove in the text & 14\\,142 & 7\\,157 & 0 & 0 \\\\\nNew solid arrow & 5\\,861 & 302 & 0 & 0 \\\\\n\\hline\n\\end{tabular}}\n@{introduced by}{41}").
+label(51, "tbl:random-actions-refusals-and").
+node(52, text, "Speed").
+position(52, 630, 3345).
+text(52, "Table~\\ref{tbl:time-of-a-move} gives the time to find the new order after a move, on 100 random articles for each size, with as many solid arrows as ideas. It grows about with the square of the number of ideas. This article has \\ideas{} ideas; at 400, a move still takes less than a tenth of a second. The time to draw the window is not included. We used SWI-Prolog 11.0.4 on Windows, with an Intel Core i9-9900. @{}{40}").
+node(53, table, "Time of a move in the text, without the window").
+position(53, 830, 3418).
+text(53, "\\begin{tabular}{rrr}\n\\hline\nIdeas & Median (ms) & 95th percentile (ms) \\\\\n\\hline\n50 & 1.0 & 1.3 \\\\\n100 & 3.6 & 4.4 \\\\\n200 & 12.4 & 16.9 \\\\\n400 & 45.9 & 60.2 \\\\\n\\hline\n\\end{tabular}\n@{introduced by}{44}").
+label(53, "tbl:time-of-a-move").
+node(54, text, "What a small model finds").
+position(54, 630, 3500).
+text(54, "The commands that read the whole article were tried with \\model{}, a model that runs on a personal computer, on three short articles, five times each. We put plain faults in them: an abbreviation not explained, a question of the introduction without an answer, the limits taken away. All 45 were found, and nothing was said about the sound versions. The model also saw each time that an introduction did not state the central claim, and that an idea was about something else; but in 5 answers out of 45 it advised to cut an idea that was needed. The faults were easy, and the prompts had been written on two of the three articles, so these figures say what can be hoped for, not what to expect.\n\nThe model cannot check the arrows. On an article of 54 ideas it doubted none of 24 right arrows, but only 2 of 12 drawn the wrong way round and 3 of 12 between ideas that no arrow linked. For this reason the rule on the order never depends on a model. @{}{40} @{requires}{39}").
+note(54, "The faults were put in on purpose. A subtler trial needs articles with faults found by reviewers.").
 node(10, section, "Comparison").
-position(10, 30, 2258).
-text(10, "@{}{15}").
+position(10, 30, 3600).
+text(10, "@{}{40}").
 label(10, "sec:comparison").
 node(11, text, "What changes").
-position(11, 630, 2328).
-text(11, "Table~\\ref{tab:tools} compares \\program{} with VISAR. What it says about VISAR comes from the article that presents it \\cite{zhang2023}: we have not tried that program. In particular, a rule on the order may exist without being described there. @{}{31}").
-note(11, "Are we fair to VISAR? What we say comes only from its article.\nTo do before submitting: try the program, or ask its authors about a rule on the order.").
-node(16, table, "Main differences between the two programs").
-position(16, 830, 2401).
-text(16, "\\begin{tabular}{lll}\n\\hline\n & VISAR & \\program{} \\\\\n\\hline\nShape of the graph & tree & no cycles of solid arrows \\\\\nRelations & four types & free labels, two styles \\\\\nRule on the order & none described & solid arrows \\\\\nFirst draft & by a language model & by the author \\\\\nHelp of a model & part of the program & optional, to be accepted \\\\\n\\hline\n\\end{tabular}").
+position(11, 430, 3670).
+text(11, "Table~\\ref{tab:tools} compares \\program{} with five programs of Section~\\ref{sec:related-work}. What it says about them comes from the articles that present them: we have not tried those programs. In particular, a rule on the order may exist without being described there. The comparison is not equal in another way: most of those articles report experiments with people, and this one does not. @{}{47} @{requires}{11} @{requires}{10}").
+note(11, "Are we fair to the others? What we say comes only from their articles.\nTo do before submitting: try LogicTree and VISAR, or ask their authors about a rule on the order.").
+node(16, table, "Six programs that go from a structure of ideas to a text").
+position(16, 830, 3770).
+text(16, "{\\small\\setlength{\\tabcolsep}{4pt}\\begin{tabular}{@{}llll@{}}\n\\hline\n & Structure & What sets the order & Language model \\\\\n\\hline\nWE \\cite{smith1987} & network, then tree & place in the tree & no \\\\\nWriter's Assistant \\cite{sharples1994} & network & link priorities & no \\\\\nVISAR \\cite{zhang2023} & tree & place in the tree & plans and drafts \\\\\nTreeWriter \\cite{treewriter2026} & tree & place in the tree & proposes edits \\\\\nLogicTree \\cite{logictree2026} & tree, relations & place in the tree & writes, reviews \\\\\n\\program{} & network & height and arrows & optional \\\\\n\\hline\n\\end{tabular}}").
 label(16, "tab:tools").
 node(12, section, "Limits").
-position(12, 30, 2474).
-text(12, "@{}{31}").
+position(12, 30, 3843).
+text(12, "@{}{47}").
 label(12, "sec:limits").
 node(13, text, "What the order does not guarantee").
-position(13, 430, 2544).
-text(13, "A valid order is not always a text that reads well. The arrows are drawn by the author, and the program cannot know whether one is missing or wrong. The marks on the transitions say where to look, not what to write. @{supported by}{25} @{}{34}").
+position(13, 630, 3913).
+text(13, "A valid order is not always a text that reads well. The arrows are drawn by the author, and the program cannot know whether one is missing or wrong. The marks on the transitions say where to look, not what to write. @{supported by}{33} @{}{50}").
 node(30, text, "What is missing").
-position(30, 430, 2647).
-text(30, "\\program{} has been tried on one Windows computer, and no study with users has been done: this article makes no claim about how much it helps. The references go through Bib\\TeX{} only, there is no autosave, and removing an idea also removes the order that went through it. @{}{34}").
+position(30, 430, 4016).
+text(30, "No study with users has been done, so the first question of a reader, whether this helps to write, has no answer yet. The evaluation says that the program does what it promises, not that the promise is the right one: a rule that refuses can also be in the way, and in the random trials it refused almost half of the moves. The checks of Section~\\ref{sec:evaluation} do not use the code they check, but were written with the same language model, and could share its mistakes. The program has been tried on one Windows computer. The references go through Bib\\TeX{} only, there is no autosave, and removing an idea also removes the order that went through it. @{}{50} @{supported by}{46}").
 note(30, "The first question of a reader: does it help?\nWhat could a small study measure? For example, how many transitions are left to mend, with the graph and without it.").
 node(31, section, "Conclusions").
-position(31, 30, 2720).
-text(31, "@{}{34}").
+position(31, 30, 4089).
+text(31, "@{}{50}").
 label(31, "sec:conclusions").
 node(32, text, "In short").
-position(32, 430, 2790).
-text(32, "A graph with two kinds of arrow is enough to keep a text in a logical order while its author rearranges it. The solid arrows give the rule, the height of the nodes gives the choice, and the rest of the program helps to find what a move has left to mend. @{}{37}").
+position(32, 630, 4159).
+text(32, "Two kinds of arrow are enough to keep a text in a logical order while its author rearranges it. The solid arrows give the rule, the height of the nodes gives the choice, and the rest of the program helps to find what a move has left to mend. In \\actions{} random actions the rule was never broken. Whether authors write better with it is the next question, and it needs a study with them. @{}{53}").
 note(32, "What should a reader remember? One thing only: two kinds of arrow are enough.\nIs it no stronger than the rest of the article allows?").
+node(55, section, "Availability and use of language models").
+position(55, 30, 4259).
+text(55, "@{}{53}").
+label(55, "sec:availability-and-use-of").
+node(56, text, "Availability").
+position(56, 430, 4362).
+text(56, "\\program{} is free software, under version 3 of the GNU General Public License. Its source, this article as a project, and the script that checks the order and measures the speed in Section~\\ref{sec:evaluation}, with its seed, are at \\url{https://github.com/mfalda/LogicalCompose}. @{}{55}").
+note(56, "To do before submitting: make the repository public, and archive a version with a DOI.").
+node(57, text, "Use of language models").
+position(57, 430, 4462).
+text(57, "Most of the code of \\program{}, its tests and most of the text of this article were written with Claude, a language model by Anthropic, on the requests of the author, who chose what the program does, used it, reported its faults and decided what to keep. The model also searched for the related work and ran the measures. The author is responsible for all of the content. @{}{55}").
+note(57, "To do before submitting: the author confirms each sentence and adds the versions of the model.").
 arrow(1, 2, solid, "").
-arrow(1, 3, solid, "").
+arrow(1, 40, solid, "").
 arrow(2, 19, solid, "").
+arrow(2, 39, solid, "leads to").
 arrow(3, 4, solid, "").
 arrow(3, 7, solid, "").
 arrow(4, 5, solid, "introduces").
@@ -153,8 +221,9 @@ arrow(4, 6, solid, "leads to").
 arrow(4, 17, solid, "introduces").
 arrow(5, 37, solid, "is required by").
 arrow(6, 20, solid, "leads to").
-arrow(7, 10, solid, "").
+arrow(6, 45, solid, "is required by").
 arrow(7, 21, solid, "").
+arrow(7, 48, solid, "").
 arrow(8, 9, solid, "").
 arrow(9, 5, dotted, "is an example of").
 arrow(9, 37, solid, "").
@@ -165,9 +234,11 @@ arrow(12, 30, solid, "").
 arrow(12, 31, solid, "").
 arrow(18, 1, solid, "").
 arrow(20, 24, solid, "is required by").
+arrow(20, 45, solid, "is required by").
 arrow(21, 8, solid, "").
 arrow(21, 22, solid, "").
 arrow(21, 23, solid, "").
+arrow(21, 46, solid, "").
 arrow(23, 24, solid, "").
 arrow(23, 25, solid, "").
 arrow(23, 26, solid, "").
@@ -176,25 +247,72 @@ arrow(26, 27, solid, "").
 arrow(26, 28, solid, "").
 arrow(27, 25, dotted, "supports").
 arrow(28, 29, solid, "").
+arrow(29, 47, solid, "leads to").
 arrow(31, 32, solid, "").
+arrow(31, 55, solid, "").
 arrow(37, 38, solid, "").
+arrow(40, 3, solid, "").
+arrow(40, 41, solid, "").
+arrow(40, 42, solid, "").
+arrow(40, 43, solid, "").
+arrow(41, 11, solid, "is required by").
+arrow(41, 44, solid, "leads to").
+arrow(42, 11, solid, "is required by").
+arrow(42, 44, solid, "leads to").
+arrow(43, 44, solid, "leads to").
+arrow(44, 4, dotted, "is answered by").
+arrow(45, 49, solid, "is required by").
+arrow(47, 54, solid, "is required by").
+arrow(48, 10, solid, "").
+arrow(48, 49, solid, "").
+arrow(48, 52, solid, "").
+arrow(48, 54, solid, "").
+arrow(49, 50, solid, "leads to").
+arrow(49, 51, solid, "introduces").
+arrow(50, 39, dotted, "supports").
+arrow(52, 53, solid, "introduces").
+arrow(54, 30, dotted, "supports").
+arrow(55, 56, solid, "").
+arrow(55, 57, solid, "").
+why(2, 39, solid, "What we add is the rule that the other programs do not have.", author).
 why(4, 5, solid, "The two kinds are told apart by whether they give the relation defined there.", author).
 why(4, 6, solid, "The condition is about the order defined there, and quotes its equation.", author).
 why(4, 17, solid, "The function describes the solid arrows, which are defined there.", author).
 why(5, 37, solid, "The code has the inverse label, and the pairs are explained there.", author).
 why(6, 20, solid, "One order can be chosen only once it is known that there is one.", author).
+why(6, 45, solid, "Without a cycle an order exists, so an accepted arrow can always be satisfied.", author).
 why(9, 5, dotted, "The picture of the window shows both kinds of arrow at work.", author).
 why(20, 24, solid, "The marks are about what a change of the order leaves behind.", author).
+why(20, 45, solid, "The nodes are placed again with the choice described there.", author).
 why(24, 13, dotted, "The marks exist because a valid order may still read badly.", author).
 why(27, 25, dotted, "The jump from the PDF to a text helps to find what a warning is about.", author).
+why(29, 47, solid, "One must know what a model may do before asking what is checked.", author).
+why(41, 11, solid, "The table sums up programs described there.", author).
+why(41, 44, solid, "Links that only advise are one of the two ends between which there is room.", author).
+why(42, 11, solid, "The table sums up programs described there.", author).
+why(42, 44, solid, "A tree with fixed places is the other end.", author).
+why(43, 44, solid, "The constraints were there already, but not in a program to write with.", author).
+why(44, 4, dotted, "The definition is the third choice, made precise.", author).
+why(45, 49, solid, "The trial tests the program against the rule stated there.", author).
+why(47, 54, solid, "The figures count the answers left after those checks.", author).
+why(49, 50, solid, "The result can be read only by those who know what was done.", author).
+why(49, 51, solid, "The table counts the actions defined there.", author).
+why(50, 39, dotted, "It is the check announced among the contributions.", author).
+why(52, 53, solid, "The text says what was timed, and on what.", author).
+why(54, 30, dotted, "A reader should not take the help of a model for a check.", author).
+author("Marco Falda", "", "").
 keyword("scientific writing").
 keyword("\\LaTeX{}").
 keyword("directed graphs").
 keyword("topological sorting").
+keyword("writing tools").
 bibliography('example-article.bib').
+variable("actions", 0, "40\\,000").
 variable("before", 2, "#1 \\prec #2").
 variable("contents", 0, "4").
 variable("headings", 0, "3").
+variable("ideas", 0, "57").
 variable("kinds", 0, "\\inteval{\\headings+\\contents}").
+variable("model", 0, "\\texttt{gemma4:12b}").
 variable("pos", 1, "\\mathrm{pos}(#1)").
 variable("program", 0, "LogicalCompose").
