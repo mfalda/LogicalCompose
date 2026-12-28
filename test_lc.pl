@@ -1005,29 +1005,40 @@ reviewed(D) :-
              node(3,text,"Aim","We ask \\cite{k} about the BCI.\n% mine",0,100), node(4,section,"Methods","",0,150),
              node(5,text,"How","The BCI, or index, is $x_1$.",0,200)], [arrow(3,5,solid,"leads to")], []).
 test(review_question) :-                    % numbers of the window; no abstract, no comments
-    reviewed(D), ai_review_question(gaps, D, [1,9,2,3,4,5], "T", question(gaps, review(Ideas), [P], _)),
+    reviewed(D), ai_review_question(gaps, D, [1,9,2,3,4,5], "T", question(gaps, review(Ideas, _), [P], _)),
     assertion(length(Ideas, 4)),
     forall(member(S, ["[4] text \"Aim\"\nWe ask", "[4] comes before [6]: \"leads to\""]), assertion(sub_string(P, _, _, _, S))),
     forall(member(S, ["Secret.", "mine"]), assertion(\+ sub_string(P, _, _, _, S))),
     assertion(\+ ai_review_question(gaps, doc([node(1,abstract,"A","x",0,0)], [], []), [1], "T", _)).
 test(gaps_checked) :-                       % the quotation decides
-    reviewed(D), ai_review_question(gaps, D, [1,2,3,4,5], "T", question(_, review(Ideas), _, _)),
+    reviewed(D), ai_review_question(gaps, D, [1,2,3,4,5], "T", question(_, review(Ideas, _), _, _)),
     F = _{idea:3, quote:"about the BCI", kind:"prerequisite", missing:"Not 100% clear.", found_in:0},
-    lc_ai:review(gaps, Ideas, _{findings:[F.put(_{idea:3, quote:"or index", found_in:5}), F.put(found_in, 5), F.put(_{kind:"echo", found_in:5}), F.put(quote, "about the FPS"), F.put(idea, 99)]}, A),
+    lc_ai:review(gaps, Ideas, [], _{findings:[F.put(_{idea:3, quote:"or index", found_in:5}), F.put(found_in, 5), F.put(_{kind:"echo", found_in:5}), F.put(quote, "about the FPS"), F.put(idea, 99)]}, A),
     A = review(_, Text, Note),
     assertion(Text == "\\begin{itemize}\n  \\item 3 \\emph{Aim}, ``about the BCI''. Used before it is explained: Not 100\\% clear.\n\c
                        \s \\item 5 \\emph{How}, ``or index''. Used before it is explained: Not 100\\% clear.\n\\end{itemize}"),
     assertion(sub_string(Note, _, _, 0, "article: 1")),
-    lc_ai:review(gaps, Ideas, _{findings:[], why_method:5, limits:5}, B), assertion(B = nothing(_)),
-    lc_ai:review(gaps, Ideas, _{findings:[], why_method:5, limits:0, abbreviations:[_{name:"BCI", common:true, words:""}, _{name:"XX", common:false, words:""}]}, C), C = review(_, T, _),
+    lc_ai:review(gaps, Ideas, [], _{findings:[], why_method:5, limits:5}, B), assertion(B = nothing(_)),
+    lc_ai:review(gaps, Ideas, [], _{findings:[], why_method:5, limits:0, abbreviations:[_{name:"BCI", common:true, words:""}, _{name:"XX", common:false, words:""}]}, C), C = review(_, T, _),
     assertion(T == "\\begin{itemize}\n  \\item No idea says what the limits of the work are\n\\end{itemize}"),
-    lc_ai:review(gaps, Ideas, _{findings:[], abbreviations:[_{name:"BCI", common:false, words:"or index"}]}, E), E = review(_, T1, _),
+    lc_ai:review(gaps, Ideas, [], _{findings:[], abbreviations:[_{name:"BCI", common:false, words:"or index"}]}, E), E = review(_, T1, _),
     assertion(sub_string(T1, _, _, _, "3 \\emph{Aim}, ``BCI'': an abb")),
     assertion(lc_ai:explained(Ideas, 5, "BCI", "or index")), assertion(\+ lc_ai:explained(Ideas, 5, "BCI", "BCI, or index")),
     assertion(lc_ai:abbreviations(Ideas, "Its abbreviations: BCI\n\n")),
     P = _{idea:3, quote:"We ask", answered_in:0},       % asked twice, listed once; only the introduction asks
-    lc_ai:review(gaps, Ideas, _{findings:[F.put(_{kind:"echo", quote:"We ask"})], promises:[P, P.put(answered_in, 5), P.put(quote, "or index")]}, G), G = review(_, T2, _),
+    lc_ai:review(gaps, Ideas, [], _{findings:[F.put(_{kind:"echo", quote:"We ask"})], promises:[P, P.put(answered_in, 5), P.put(quote, "or index")]}, G), G = review(_, T2, _),
     assertion(T2 == "\\begin{itemize}\n  \\item 3 \\emph{Aim}, ``We ask'': no idea answers\n\\end{itemize}").
+test(message_checked) :-                    % stated only if it is in the first section
+    reviewed(D), ai_review_question(message, D, [1,2,3,4,5], "T", question(_, review(Ideas, _), _, _)),
+    A = _{message:"M", respect:"coverage", stated:"claim", idea:3, quote:"We ask \\cite{k} about the BCI.", out_of_focus:[_{idea:5, reason:"R.", advice:"cut"}, _{idea:99, reason:"R.", advice:"cut"}, _{idea:2, reason:"K.", advice:"keep"}]},
+    lc_ai:review(message, Ideas, [4], A, review(_, T1, "")),
+    lc_ai:review(message, Ideas, [4], A.put(quote, "We ask about the BCI."), review(_, T5, "")), assertion(sub_string(T5, _, _, _, "stated in 3 ")),
+    lc_ai:known(message, Ideas, K), assertion(\+ sub_string(K, _, _, _, "5")),
+    forall(member(S, ["stated in 3 \\emph{Aim}, ``\\verb|We ask \\cite{k} about the BCI|''", "to cut: 5 \\emph{How}. R.", "others: 4 \\emph{Methods}"]), assertion(sub_string(T1, _, _, _, S))),
+    assertion(\+ sub_string(T1, _, _, _, "99")), assertion(\+ sub_string(T1, _, _, _, "K.")),
+    lc_ai:review(message, Ideas, [4], A.put(stated, "subject"), review(_, T3, _)), assertion(sub_string(T3, _, _, _, "not stated. The nearest")),
+    lc_ai:review(message, Ideas, [4], A.put(quote, "The BCI, or index, is $x_1$."), review(_, T4, "")), assertion(sub_string(T4, _, _, _, "comes later, in 5 ")),
+    lc_ai:review(message, Ideas, [4], A.put(quote, "This is in no idea at all."), review(_, T2, N)), assertion(N \== ""), assertion(\+ sub_string(T2, _, _, _, "stated in")).
 test(why_answers) :-
     lc_ai:answer(why, _{verdict:"clear", reason:"R."}, W1), assertion(W1 == why("R.", ai)),
     lc_ai:answer(why, _{verdict:"none", reason:"R."}, W2), assertion(W2 == why("No clear reason: R.", doubt)),

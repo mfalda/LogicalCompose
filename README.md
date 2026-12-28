@@ -146,8 +146,8 @@ Choose a model with AI > Choose the model..., then right-click an idea:
 - **Rewrite** the selected text, or all of it
 - **An abstract** or **the conclusions**, from the whole article: these two are in
   the AI menu
-- **Gaps and logical jumps**, in the whole article with its arrows: also in the AI
-  menu
+- **Gaps and logical jumps** and **the central message**, on the whole article with its
+  arrows: also in the AI menu
 - **Supporting evidence**, among the entries of the `.bib` file that have an
   abstract, each with a quotation
 - **The reason of an arrow**, or of all those without one: AI > Explain the

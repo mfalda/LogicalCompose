@@ -705,6 +705,9 @@ create_conclusions(F) :->
 find_gaps(F) :->
     send(F, ask, 0, gaps).
 
+check_message(F) :->
+    send(F, ask, 0, message).
+
 explain_arrows(F) :->
     "The selected arrow or, with none selected, all those without a reason"::
     send(F, commit),

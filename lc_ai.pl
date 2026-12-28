@@ -60,6 +60,7 @@ ai_command(evidence, "AI: supporting evidence in the .bib",          "supported 
 ai_article_command(abstract,    "create an abstract").
 ai_article_command(conclusions, "create the conclusions").
 ai_article_command(gaps,        "find gaps and logical jumps").
+ai_article_command(message,     "check the central message").
 
 %!  ai_models(-Models)
 %   List of model(Name, Where) that can write text, the ones of this computer
@@ -177,10 +178,11 @@ ai_article_question(Command, Doc0, Title, question(Command, article(Body), [Prom
 %   arrows. Doc is without the proposals; Shown are the Ids in the order of the
 %   window, which gives the numbers. The abstract is left out: it says things
 %   before they are explained, and repeats them, as it should. So are the
-%   comments. Fails if nothing is left.
+%   comments. Fails if nothing is left. Alone are the numbers of the texts that no
+%   arrow links to the others.
 
 ai_review_question(Command, Doc0, Shown, Title,
-                   question(Command, review(Ideas), [Prompt], Schema)) :-
+                   question(Command, review(Ideas, Alone), [Prompt], Schema)) :-
     doc_order(Doc0, Ids0),
     findall(I, ( member(I, Ids0),
                  ( doc_node(Doc0, I, node(_, abstract, _, _, _, _)) -> true ; in_abstract(Doc0, I) ) ), Out),
@@ -203,6 +205,8 @@ ai_review_question(Command, Doc0, Shown, Title,
                  ( Style == solid -> Means = "comes before" ; Means = "is related to" ),
                  format(string(L), "[~d] ~w [~d]: \"~w\"", [NA, Means, NB, Label]) ), Ls),
     ( Ls == [] -> Links = "none" ; atomic_list_concat(Ls, '\n', Links) ),
+    findall(N, ( member(idea(N, Id, Kind, _, S), Ideas), S \== "", memberchk(Kind, [text, equation]),
+                 \+ ( member(arrow(A, B, _, _), Arrows), memberchk(Id, [A, B]) ) ), Alone),
     config(ai, Command, Task),
     schema(Command, Schema),
     known(Command, Ideas, Known),
@@ -214,6 +218,12 @@ ai_review_question(Command, Doc0, Shown, Title,
 
 known(gaps, Ideas, S) :-
     abbreviations(Ideas, S).
+known(message, Ideas, S) :-
+    introduction(Ideas, Intro),
+    findall(N, member(idea(N, _, _, _, _), Intro), Ns),
+    atomic_list_concat(Ns, ', ', L),
+    format(string(S), "The introduction is made of these ideas only: ~w~n~n", [L]).
+
 %   The program finds the abbreviations, that is the words in capitals: on a long
 %   article a model overlooks them. It is asked only which ones are explained.
 
@@ -366,6 +376,15 @@ schema(gaps, _{ type:object, required:[why_method, limits, abbreviations, promis
     Fields = [ kind=_{type:string, enum:Kinds}, idea=_{type:integer}, quote=_{type:string},
                missing=_{type:string}, found_in=_{type:integer} ],
     Item = _{ type:object, required:[kind, idea, quote, missing, found_in], properties:json(Fields) }.
+
+schema(message, _{ type:object,
+                   required:[message, respect, out_of_focus, idea, quote, stated],
+                   properties:json([ message=S, respect=S, out_of_focus=Out, idea=_{type:integer}, quote=S,
+                                     stated=_{type:string, enum:["claim", "question", "subject", "no"]} ]) }) :-
+    S = _{type:string},
+    Out = _{type:array, maxItems:8, items:Item},
+    Item = _{ type:object, required:[idea, reason, advice],
+              properties:json([idea=_{type:integer}, reason=S, advice=_{type:string, enum:["cut", "keep"]}]) }.
 
 %   Steps that every article needs; the abbreviations and the promises are asked
 %   about in the same way. Models do not notice that something is not there, but
@@ -584,9 +603,9 @@ ai_ask(Model, question(Command, About, Prompts, Schema), Continue, Answer) :-
     ;   catch(maplist(json_answer, Texts, Dicts), _, fail),
         (   Command == evidence
         ->  evidence(About, Dicts, Answer)
-        ;   About = review(Ideas)
+        ;   About = review(Ideas, Alone)
         ->  Dicts = [Dict],
-            review(Command, Ideas, Dict, Answer)
+            review(Command, Ideas, Alone, Dict, Answer)
         ;   Command == unblock
         ->  Dicts = [Dict],
             openings(About, Dict, Answer)
@@ -608,7 +627,7 @@ json_answer(Text, Dict) :-
 %   it is still not enough, Ollama refuses the question: it does not cut it.
 
 context(About, Model, [Prompt], Context) :-
-    (   About = article(_) ; About = idea(_) ; About = review(_) ),
+    (   About = article(_) ; About = idea(_) ; About = review(_, _) ),
     !,
     config(ai, context, Usual),
     string_length(Prompt, L),
@@ -749,7 +768,7 @@ opening(S0, Known, S) :-
 %   where it found it: then there is no gap, unless that is too late for the
 %   reader. Whether a finding is right, only the author can say.
 
-review(gaps, Ideas, Dict, Answer) :-
+review(gaps, Ideas, _, Dict, Answer) :-
     get_dict(findings, Dict, Found),
     findall(N-Line, ( member(F, Found), finding(Ideas, F, N, Line), \+ found(Ideas, F, N) ), Pairs0),
     aggregate_all(count, ( member(F, Found), finding(Ideas, F, N, _), found(Ideas, F, N) ), Answered),
@@ -772,6 +791,58 @@ review(gaps, Ideas, Dict, Answer) :-
         itemize(Lines, Text),
         Answer = review("Gaps and logical jumps", Text, Note)
     ).
+
+%   The model tells which ideas could go. Which ones should be linked better is not
+%   for it to say, since it names two for any article: the arrows tell that.
+
+review(message, Ideas, Alone, Dict, review("Central message", Text, Note)) :-
+    get_dict(message, Dict, Message0), normalize(Message0, Message), Message \== "",
+    get_dict(respect, Dict, Respect0), normalize(Respect0, Respect),
+    get_dict(out_of_focus, Dict, Out),
+    cell_tex(Message, M), cell_tex(Respect, R),
+    stated(Ideas, Dict, Stated, Note),
+    findall(L, ( member(O, Out), get_dict(advice, O, "cut"),
+                 get_dict(idea, O, N), named(Ideas, N, Idea),
+                 get_dict(reason, O, Why0), normalize(Why0, Why), cell_tex(Why, W),
+                 format(string(L), "Out of focus, perhaps to cut: ~w. ~w", [Idea, W]) ), Ls1),
+    findall(L, ( member(N, Alone), named(Ideas, N, Idea),
+                 format(string(L), "No arrow links it to the others: ~w", [Idea]) ), Ls2),
+    append(Ls1, Ls2, Ls),
+    format(string(L1), "What a reader understands: ~w", [M]),
+    format(string(L2), "In which respect: ~w", [R]),
+    append([L1, L2, Stated], Ls, Lines),
+    itemize(Lines, Text).
+
+%   The Introduction is the first section. That the message is there is believed
+%   only with a sentence that is really there.
+
+stated(Ideas, Dict, Line, Note) :-
+    get_dict(stated, Dict, Stated), get_dict(idea, Dict, N0), get_dict(quote, Dict, Quote0),
+    introduction(Ideas, Intro),
+    (   Stated == "no"
+    ->  Line = "In the Introduction: not stated, for the model.", Note = ""
+    ;   sentence(Quote0), quoted(Intro, N0, Quote0, N, Quote)
+    ->  named(Ideas, N, Idea),
+        nearest(Stated, How),
+        format(string(Line), "In the Introduction: ~w ~w, ``~w''", [How, Idea, Quote]),
+        Note = ""
+    ;   sentence(Quote0), quoted(Ideas, N0, Quote0, N, _)       % asked for the introduction, it looked elsewhere
+    ->  named(Ideas, N, Idea),
+        format(string(Line), "In the Introduction: not found. The sentence that the model gives comes later, in ~w", [Idea]),
+        Note = ""
+    ;   Line = "In the Introduction: the model says that it is there, but what it quotes is not. Look for it.",
+        Note = "the sentence quoted is not in the Introduction"
+    ).
+
+sentence(Quote) :-                          % not a word or two
+    letters(Quote, Letters), string_length(Letters, L), L >= 15.
+
+%   The nearest sentence of the introduction can be on the same subject and yet
+%   say nothing of the claim: asked for "in part", the model said so of both cases
+
+nearest("claim",    "stated in").
+nearest("question", "only as a question or an aim, in").
+nearest("subject",  "not stated. The nearest sentence only names the subject, in").
 
 %   A question of the introduction, that is of the first section, to which the
 %   model finds no answer
