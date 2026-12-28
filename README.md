@@ -66,9 +66,10 @@ Then, in the window:
    the idea.
 8. Press F7 to see the texts as LaTeX renders them, and F5 for the PDF.
 
-The Quick guide (F1) explains the rest. The entries of `example-article.bib`
-whose key starts with `fake-` are invented, abstracts included: they are there to
-try the AI. Do not cite them.
+The Quick guide (F1) explains the rest. `example-article.lcp` is the draft of an
+article on LogicalCompose; the figures of its evaluation come from
+`evaluation/order.pl`. The abstracts in `example-article.bib` are real ones, from
+arXiv: they are there to try *AI > Find supporting evidence* too.
 
 From a command line:
 
