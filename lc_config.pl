@@ -57,6 +57,7 @@ parameter(figures,   width,            integer(5, 100), 80).
 parameter(colours,   proposal,         colour,      '#d4d4d4').
 parameter(colours,   linked,           colour,      '#0a8f6a').
 parameter(colours,   dotted,           colour,      '#1a5cff').
+parameter(texts,     font,             line,        helvetica).
 parameter(nodes,     shadow,           integer(0, 10), 2).
 parameter(problems,  lines,            integer(2, 20), 5).
 parameter(problems,  overfull,         integer(0, 1000), 1).

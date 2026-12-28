@@ -35,6 +35,7 @@ variable(done,    bool := @off, get, "Already accepted or cancelled").
 
 initialise(E, Subject:prolog, Line:string, Columns:int) :->
     send_super(E, initialise, @default, Columns, 1),
+    set_text_font(E, _),
     send(E, slot, subject, Subject),
     send(E?scroll_bar, displayed, @off),
     send(E, contents, Line),
@@ -100,6 +101,7 @@ variable(done, bool := @off, get, "Already accepted or cancelled").
 
 initialise(E, Id:int, Old:prolog, Note:string, Columns:int, Rows:int) :->
     send_super(E, initialise, @default, Columns, Rows),
+    set_text_font(E, _),
     send(E, slot, ident, Id),
     send(E, slot, old, Old),
     send(E, wrap, word),
@@ -392,7 +394,8 @@ show_suggestions(E, Choices:prolog) :->
     get(E, window, W),
     send(E?frame?canvas, close_list),
     ( get(W, target_list, Old) -> send(Old, destroy) ; true ),
-    get(E?font, avg_char_width, CW),
+    get(E, font, Font),
+    column_width(Font, CW),
     box_width(BW),
     Columns is integer(BW*0.9/CW),
     new(L, lc_popup(E, Choices, Columns)),
@@ -819,7 +822,7 @@ initialise(B, Id:int, Kind:name, Title:string, Text:string, Rank:int) :->
     send_super(B, initialise, Id),
     header_height(HH),
     send(B, display, new(E, lc_editor(@default, 40, 2)), point(0, HH)),
-    get(E, font, Font),
+    set_text_font(E, Font),
     box_columns(Font, Cols, _),
     send(E, name, body),
     send(E, wrap, word),
@@ -858,12 +861,12 @@ fit(B) :->
     get(B, text, Text),
     get(B, member, body, E),
     get(E, font, Font),
-    get(Font, avg_char_width, CW),
+    column_width(Font, CW),
     box_width(W),
     Cols is integer(W/CW),                  % the editor is sized in characters
-    Free is Cols-4,                         % borders and scroll bar
+    Free is (Cols-4)*CW,                    % borders and scroll bar
     split_string(Text, "\n", "", Lines),
-    maplist(line_rows(Free), Lines, Rs),
+    maplist(line_rows(Font, Free), Lines, Rs),
     sum_list(Rs, Rows0),
     Rows is max(2, Rows0+1),                % margins: otherwise the last one is hidden
     \+ get(B, rows, Rows),
@@ -871,22 +874,24 @@ fit(B) :->
     header_height(HH),
     send(E, set, 0, HH, Cols, Rows).
 
-%   Rows taken by a paragraph wrapped between words
-line_rows(Cols, Line, Rows) :-
+%   Rows taken by a paragraph wrapped between words, in a width in pixels
+line_rows(Font, Width, Line, Rows) :-
     split_string(Line, " ", "", Words),
-    foldl(word_rows(Cols), Words, 1-0, Rows-_).
+    get(Font, width, ' ', Blank),
+    foldl(word_rows(Font, Width, Blank), Words, 1-0, Rows-_).
 
 stack_box(B, Y0, Y) :-
     send(B, position, point(8, Y0)),
     get(B, height, H),
     Y is Y0+H+10.
 
-word_rows(Cols, Word, R0-C0, R-C) :-
-    string_length(Word, L),
-    C1 is C0+L+1,
-    (   C1 =< Cols+1                        % the trailing space may stick out
-    ->  R = R0, C = C1
-    ;   R is R0+1+L//(Cols+1), C is L mod (Cols+1)+1
+word_rows(Font, Width, Blank, Word, R0-X0, R-X) :-
+    ( Word == "" -> L = 0 ; get(Font, width, Word, L) ),
+    X1 is X0+L,
+    (   X1 =< Width                         % the trailing space may stick out
+    ->  R = R0, X is X1+Blank
+    ;   More is integer(L) // integer(Width),
+        R is R0+1+More, X is L-More*integer(Width)+Blank
     ).
 
 edited(B) :->
@@ -922,8 +927,22 @@ settle_typed(B) :-
     ;   true
     ).
 
+%   The editors of XPCE begin with a font whose letters have all the same width
+
+set_text_font(E, Font) :-
+    config(texts, font, Family),
+    get(E?font, points, Points),
+    new(Font, font(Family, normal, Points)),
+    send(E, font, Font).
+
+%   An editor counts whole pixels for each column
+
+column_width(Font, CW) :-
+    get(Font, avg_char_width, CW0),
+    CW is truncate(CW0).
+
 box_columns(Font, Cols, Pixels) :-
-    get(Font, avg_char_width, CW),
+    column_width(Font, CW),
     box_width(W0),
     Cols is integer(W0/CW),                 % whole columns
     Pixels is integer(Cols*CW).
@@ -1068,7 +1087,7 @@ initialise(P) :->
     send_super(P, initialise, size := Size),
     send(P, background, '#cccccc'),
     new(E, editor),
-    get(E, font, Font),
+    set_text_font(E, Font),
     send(P, slot, font, Font),
     free(E),
     listen(P, lc(bibliography), send(P, render)),
@@ -1263,7 +1282,8 @@ edit_title(P, Id:int, Title:string) :->
     get(P, box, Id, B),
     get(B, member, title, T),
     get(B, x, BX), get(B, y, Y), get(T, x, TX),
-    get(P?font, avg_char_width, CW),
+    get(P, font, Font),
+    column_width(Font, CW),
     box_width(W),
     Columns is integer((W-TX)/CW)-2,
     get(Title, value, V), text_to_string(V, Old),
@@ -1294,14 +1314,15 @@ edit_note(P, Id:int, Note:string) :->
     get(P, box, Id, B),
     get(B, x, BX), get(B, y, BY),
     header_height(HH),
-    get(P?font, avg_char_width, CW),
+    get(P, font, Font),
+    column_width(Font, CW),
     box_width(W),
     px(12, Margin), px(2, Down),
     Columns is max(24, integer((W-2*Margin)/CW)-3),
-    Free is max(20, Columns-2),
+    Free is max(20, Columns-2)*CW,
     get(Note, value, V),
     text_to_string(V, Old),
-    note_rows(Free, Old, Rows),
+    note_rows(Font, Free, Old, Rows),
     new(E, lc_note_editor(Id, Old, Note, Columns, Rows)),
     send(E, name, note_editor),
     X is BX+Margin, Y is BY+HH+Down,
@@ -1536,10 +1557,10 @@ drop_before(P, B:lc_box, Before:prolog) :<-
 
 :- pce_end_class(lc_text_panel).
 
-note_rows(_, "", 5) :- !.
-note_rows(Cols, Note, Rows) :-
+note_rows(_, _, "", 5) :- !.
+note_rows(Font, Width, Note, Rows) :-
     split_string(Note, "\n", "\r", Lines),
-    maplist(line_rows(Cols), Lines, Rs),
+    maplist(line_rows(Font, Width), Lines, Rs),
     sum_list(Rs, Rows0),
     Rows is min(14, max(5, Rows0+1)).
 
