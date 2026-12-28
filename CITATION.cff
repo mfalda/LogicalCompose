@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use LogicalCompose, please cite it as below."
+type: software
+title: "LogicalCompose"
+abstract: "An editor for articles in which the ideas are a graph and the text is LaTeX. The order of the text always respects the solid arrows between the ideas."
+authors:
+  - family-names: "Falda"
+    given-names: "Marco"
+license: GPL-3.0-only
+repository-code: "https://github.com/mfalda/LogicalCompose"
+keywords:
+  - "scientific writing"
+  - "LaTeX"
+  - "directed graphs"
+  - "topological sorting"
+  - "writing tools"
+# When the article is on arXiv, a "preferred-citation" goes here: GitHub then
+# shows the article in the place of the program.
