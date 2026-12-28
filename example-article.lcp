@@ -300,7 +300,11 @@ why(49, 51, solid, "The table counts the actions defined there.", author).
 why(50, 39, dotted, "It is the check announced among the contributions.", author).
 why(52, 53, solid, "The text says what was timed, and on what.", author).
 why(54, 30, dotted, "A reader should not take the help of a model for a check.", author).
-author("Marco Falda", "", "").
+title("LogicalCompose: from a graph of ideas to an article").
+author("Marco Falda\\\\", "", "").
+author("Dept. of Neuroscience\\\\", "", "").
+author("University of Padova\\\\", "", "").
+author("email: marco.falda@unipd.it", "", "").
 keyword("scientific writing").
 keyword("\\LaTeX{}").
 keyword("directed graphs").
