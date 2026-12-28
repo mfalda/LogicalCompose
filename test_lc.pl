@@ -1258,10 +1258,20 @@ test(note_of_an_idea) :-
     set_note(D4, 1, "", D5),
     assertion(\+ node_note(D5, _, _)).
 
+test(example_article_has_notes) :-          % none of them is printed
+    source_file(lc_model:empty_doc(_), Here),
+    file_directory_name(Here, Dir),
+    directory_file_path(Dir, 'example-article.lcp', Path),
+    load_doc(Path, Doc),
+    findall(Note, node_note(Doc, _, Note), Notes),
+    assertion(Notes \== []),
+    doc_body(Doc, Body),
+    forall(member(Note, Notes), assertion(\+ sub_string(Body, _, _, _, Note))).
+
 test(old_examples_open_without_notes) :-
     source_file(lc_model:empty_doc(_), Here),
     file_directory_name(Here, Dir),
-    forall(member(Name, ['example.lcp', 'example-article.lcp']),
+    forall(member(Name, ['example.lcp']),
            ( directory_file_path(Dir, Name, Path),
              load_doc(Path, Doc),
              assertion(valid_doc(Doc)),
