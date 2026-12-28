@@ -1,0 +1,134 @@
+% LogicalCompose 10
+% node(Id, Kind, Title), position(Id, X, Y), text(Id, LaTeX)
+% label(Id, Label): the \label of a figure, a table, an equation or a section
+% note(Id, Text): a note on an idea, not printed in the article
+% arrow(From, To, Style, Label): a solid arrow means "From comes before To"
+% why(From, To, Style, Text, By): the reason of an arrow, by author, ai or doubt
+% variable(Name, Arguments, LaTeX): a command of the author
+
+node(1, abstract, "Abstract").
+position(1, 30, 20).
+note(1, "Write it last. The problem, the hypothesis, the evidence and its answer, in this order.\nWould a reader who stops here know what is claimed, and on which evidence?").
+node(2, section, "Introduction").
+position(2, 30, 93).
+label(2, "sec:introduction").
+note(2, "Readers should find the claim of the article here, not guess it.").
+node(3, text, "Problem").
+position(3, 430, 166).
+note(3, "Which task is hard, and for whom?\nA small example that shows it?").
+node(4, text, "What is missing today").
+position(4, 230, 239).
+note(4, "What do the present solutions fail to do?\nWhich property is missing: correct results, wider coverage, speed, ease of use, reliability?").
+node(5, text, "Hypothesis").
+position(5, 430, 321).
+note(5, "One sentence: this system or technique has this property, or is better than these others in this respect.\nIn which respect exactly: behaviour, coverage, efficiency, usability, dependability, maintainability?\nWhat result would refute it?\nMore than one hypothesis? Consider more than one article.").
+node(6, text, "Evidence in short").
+position(6, 230, 394).
+note(6, "Which proof or experiment supports the hypothesis, and where is it?\nWhat are the contributions, each with its section?").
+node(7, section, "Background").
+position(7, 30, 467).
+label(7, "sec:background").
+note(7, "Only what is needed to understand the contribution: not a textbook.").
+node(8, text, "What the reader needs").
+position(8, 230, 540).
+note(8, "Which concepts does the central idea use?\nWhich notation, defined once and used always?\nCan anything here be removed without harm?").
+node(9, section, "Method").
+position(9, 30, 622).
+label(9, "sec:method").
+note(9, "First the idea, then the details, last the program.").
+node(10, text, "Formal model").
+position(10, 230, 695).
+note(10, "What are the inputs, the outputs and the assumptions?\nWhat is the central idea, in one sentence before the formulas?").
+node(11, text, "Theoretical evidence").
+position(11, 430, 768).
+note(11, "What can be proved: correctness, termination, complexity?\nUnder which assumptions, and are they realistic?\nIf nothing can be proved, delete this idea.").
+node(12, text, "Implementation").
+position(12, 430, 850).
+note(12, "Which design decisions matter, and why those?\nWhat is the structure of the final version? Not the history of how it was made.\nWhere are the code and its version?").
+node(13, text, "Worked example").
+position(13, 230, 923).
+note(13, "Can the reader follow one small case from start to end?\nIs it the example of \"Problem\"?").
+node(14, section, "Evaluation").
+position(14, 30, 996).
+label(14, "sec:evaluation").
+note(14, "Evidence for or against the hypothesis. Testing that the program works is something else.").
+node(15, text, "Design of the evaluation").
+position(15, 430, 1069).
+note(15, "What is compared with what, on which cases, with which measure?\nAre the cases representative, varied and difficult? Who chose them?\nIs only one factor changed at a time?\nAre the cases used for development kept apart?").
+node(16, text, "Results on the hypothesis").
+position(16, 230, 1151).
+note(16, "Do the results support the hypothesis, or refute it?\nHow large is the difference, and how uncertain?\nWhich figure or table shows it?").
+node(17, text, "Results in the other respects").
+position(17, 430, 1233).
+note(17, "What does the method cost: time, memory, coverage, ease of use?\nWhere is it worse than the others? Say so.").
+node(18, text, "Threats to validity").
+position(18, 230, 1315).
+note(18, "Could something else explain the results?\nDo the cases represent real use?\nDoes the measure capture the property that was claimed?").
+node(19, section, "Related work").
+position(19, 30, 1388).
+label(19, "sec:related-work").
+note(19, "Few works, compared in depth. \"What is missing today\" was the broad view.").
+node(20, text, "Closest competitors").
+position(20, 430, 1461).
+note(20, "Which are the two or three closest works?\nHow does each one work, in a sentence its authors would accept?").
+node(21, text, "Critical differences").
+position(21, 430, 1543).
+note(21, "On which point does each one differ from this work?\nWhat can they do that this one cannot?").
+node(22, section, "Conclusions").
+position(22, 30, 1616).
+label(22, "sec:conclusions").
+note(22, "A synthesis, not a second summary.").
+node(23, text, "Synthesis").
+position(23, 230, 1689).
+note(23, "The hypothesis again, and what the evidence says of it.\nHow does the problem of the Introduction look now?").
+node(24, text, "Further work").
+position(24, 430, 1762).
+note(24, "Which evidence would make the claim stronger, or wider?\nWhich threat could be removed, and how?").
+arrow(3, 4, solid, "leads to").
+arrow(3, 13, dotted, "is taken up by").
+arrow(3, 23, dotted, "is taken up by").
+arrow(4, 5, solid, "leads to").
+arrow(4, 21, dotted, "is answered by").
+arrow(5, 1, dotted, "is taken up by").
+arrow(5, 6, solid, "is required by").
+arrow(5, 15, solid, "is required by").
+arrow(5, 23, dotted, "is taken up by").
+arrow(8, 10, solid, "is required by").
+arrow(10, 11, solid, "is required by").
+arrow(10, 12, solid, "is required by").
+arrow(10, 13, solid, "is required by").
+arrow(11, 5, dotted, "supports").
+arrow(12, 15, solid, "is required by").
+arrow(15, 16, solid, "is required by").
+arrow(15, 17, solid, "is required by").
+arrow(16, 1, dotted, "is taken up by").
+arrow(16, 5, dotted, "supports").
+arrow(16, 18, solid, "is required by").
+arrow(17, 21, dotted, "supports").
+arrow(18, 16, dotted, "limits").
+arrow(18, 24, solid, "leads to").
+arrow(20, 21, solid, "is required by").
+why(3, 4, solid, "What is missing can be seen only once the task is clear.", author).
+why(3, 13, dotted, "The same example, now solved.", author).
+why(3, 23, dotted, "The end goes back to the problem of the start.", author).
+why(4, 5, solid, "The hypothesis claims to give what is missing.", author).
+why(4, 21, dotted, "The comparison must show that what was missing is there now.", author).
+why(5, 1, dotted, "The abstract states the hypothesis.", author).
+why(5, 6, solid, "Evidence is evidence of something: the claim comes first.", author).
+why(5, 15, solid, "The hypothesis decides what to measure and what to compare with.", author).
+why(5, 23, dotted, "The conclusions say what the evidence makes of the hypothesis.", author).
+why(8, 10, solid, "The model uses these concepts and this notation.", author).
+why(10, 11, solid, "What is proved is about the model.", author).
+why(10, 12, solid, "The program carries out the model.", author).
+why(10, 13, solid, "The example applies the model to one case.", author).
+why(11, 5, dotted, "A proof is evidence too, within its assumptions.", author).
+why(12, 15, solid, "What is evaluated is this implementation.", author).
+why(15, 16, solid, "Results mean nothing without how they were obtained.", author).
+why(15, 17, solid, "Results mean nothing without how they were obtained.", author).
+why(16, 1, dotted, "The abstract gives the evidence, with the same numbers.", author).
+why(16, 5, dotted, "The main support of the claim. If the results refute it, change this label.", author).
+why(16, 18, solid, "The threats are about these results.", author).
+why(17, 21, dotted, "The other respects show where the competitors are better or worse.", author).
+why(18, 16, dotted, "How far the results can be trusted.", author).
+why(18, 24, solid, "The threats say which evidence is still needed.", author).
+why(20, 21, solid, "A work must be described before it is compared.", author).

@@ -20,6 +20,8 @@ arrow in the way is shown in red.
 - Sections, sub-sections, texts, figures, tables, equations and an abstract, in one
   piece or in parts such as Methods and Results
 - Title, authors and keywords, written as the class of the journal wants them
+- Blueprints to start from: an empirical study (IMRaD) and an informatics article, with
+  empty ideas, the arrows between them, and questions to answer in the notes
 - Notes on the ideas, for you only: they are never printed
 - Solid arrows for precedence, dotted ones for any other relation, with labels
   and, if you want, the reason why each arrow is there
@@ -163,6 +165,7 @@ models in the cloud: the list marks them.
 | `NAME.tex`, `NAME.pdf` | Made from it; changes made there are overwritten |
 | `NAME-preamble.tex` | Made once, then yours: packages, class, macros |
 | `logicalcompose.ini` | Settings: colours, LaTeX commands, arrow labels and their inverses, templates, PDF window, AI and its prompts |
+| `blueprints/*.lcp` | The projects of File > New from blueprint; add your own there |
 | `recent-files.txt` | The list of File > Open recent; not in git |
 
 ## Known limits

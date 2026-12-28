@@ -44,6 +44,7 @@
             session_undo/0,         % fails if there is nothing to undo
             session_redo/0,         % fails if there is nothing to redo
             session_load/1,         % +File
+            session_load_blueprint/1,   % +File
             session_save/1,         % +File
             session_save_copy/4,    % +File, +Doc, +Rewritten, +BibFile
             stored_path/3           % +Project, +File, -Path
@@ -726,6 +727,16 @@ session_load(File0) :-
     assertz(article(Article)),
     broadcast(lc(file)),
     broadcast(lc(bibliography)).
+
+%!  session_load_blueprint(+File)
+%   A new project that starts as a copy of File: it has no file of its own yet, so
+%   saving asks for a name and never overwrites the blueprint.
+
+session_load_blueprint(File) :-
+    session_load(File),
+    retractall(file(_)),
+    retractall(dirty),
+    broadcast(lc(file)).
 
 session_save(File) :-
     session_settle_links,

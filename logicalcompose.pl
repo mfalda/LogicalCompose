@@ -1816,6 +1816,31 @@ new_project(F) :->
     ; true
     ).
 
+new_from_blueprint(F, File:name) :->
+    "A new project with the ideas, the arrows and the notes of a blueprint"::
+    (   send(F, ok_to_discard)
+    ->  session_number(N0),
+        send(F, load, File, @on),
+        (   session_number(N0)              % not opened: the old project is still here
+        ->  true
+        ;   file_name_label(File, Label),
+            send(F, report, status, 'New project from "%s": the notes say what each idea is for', Label)
+        )
+    ;   true
+    ).
+
+fill_blueprints(_F, P:popup) :->
+    "When the submenu opens"::
+    send(P, clear),
+    blueprint_files(Files),
+    (   Files == []
+    ->  send(P, append, new(MI, menu_item(none, @default, 'No files in the folder blueprints'))),
+        send(MI, active, @off)
+    ;   forall(member(File, Files),
+               ( file_name_label(File, Label),
+                 send(P, append, menu_item(File, @default, Label)) ))
+    ).
+
 open_project(F) :->
     (   send(F, ok_to_discard),
         ask_file(F, open_file, File)
@@ -1852,6 +1877,32 @@ open_recent(F, File:name) :->
     ;   true
     ).
 
+%   The blueprints are the projects in the folder "blueprints" next to the program:
+%   a file added there is in the menu, with "-" shown as a blank.
+
+:- dynamic blueprint_folder/1.
+
+:- prolog_load_context(directory, Dir),
+   directory_file_path(Dir, blueprints, Folder),
+   retractall(blueprint_folder(_)),
+   assertz(blueprint_folder(Folder)).
+
+blueprint_files(Files) :-
+    blueprint_folder(Folder),
+    exists_directory(Folder),
+    !,
+    directory_files(Folder, Names0),
+    findall(N, ( member(N, Names0), file_name_extension(_, lcp, N) ), Names1),
+    msort(Names1, Names),
+    maplist(directory_file_path(Folder), Names, Files).
+blueprint_files([]).
+
+file_name_label(File, Label) :-
+    file_base_name(File, Base),
+    file_name_extension(Name, _, Base),
+    split_string(Name, "-", "", Words),
+    atomic_list_concat(Words, ' ', Label).
+
 %   On Windows the answer comes from another thread, which needs the XPCE
 %   lock to deliver it; but this thread holds the lock while it waits, and
 %   the program hangs (seen with SWI-Prolog 11.0.4). XPCE releases the lock
@@ -1866,8 +1917,9 @@ ask_file(F, Which, Kind, Ext, File) :-
         get(F, Which, chain(tuple(Kind, Ext)), File),
         ( send(T, stop), free(T) )).
 
-load(F, File:name) :->
-    catch(session_load(File), Error, true),
+load(F, File:name, Blueprint:[bool]) :->
+    ( Blueprint == @on -> Load = session_load_blueprint(File) ; Load = session_load(File) ),
+    catch(Load, Error, true),
     ( var(Error)
     -> send(F, forget_question), send(F?ai_bar, close),
         send(F, close_project_windows),

@@ -23,6 +23,7 @@
 %   a text field it deletes a character.
 
 command(file,   new_project,         'New',                       'Ctrl+N').
+command(file,   new_from_blueprint,  'New from blueprint',        -).
 command(file,   open_project,        'Open...',                   'Ctrl+O').
 command(file,   open_recent,         'Open recent',               -).
 command(file,   save,                'Save',                      'Ctrl+S').
@@ -211,6 +212,7 @@ fill_menu(F, Menu, P) :-
 %   submenu(Method, Fill): Fill writes the choices when the submenu opens, and
 %   Method gets the one chosen
 
+submenu(new_from_blueprint, fill_blueprints).
 submenu(open_recent,   fill_recent).
 submenu(selected_kind, fill_kinds).
 

@@ -569,3 +569,22 @@ gui_test(note_popup_in_text_box, F) :-
     session_doc(D3), \+ node_note(D3, 3, _),
     get(F?texts, box, 3, B2), get(B2, member, note_sign, NS2), get(NS2, displayed, @off),
     get(F?canvas, node, 3, N2), \+ get(N2, member, note, _).
+
+%   The submenu lists the files of the folder; the new project has no file, so that
+%   saving cannot overwrite the blueprint
+
+gui_test(new_from_blueprint, F) :-
+    new(P, popup(blueprints)),
+    send(F, fill_blueprints, P),
+    get_chain(P, members, Items), length(Items, 2),
+    member(Item, Items), get(Item, value, File), sub_atom(File, _, _, _, 'IMRaD'), !,
+    send(F, load, 'example.lcp'),           % nothing to discard: no question
+    session_doc(D0),
+    size_file(File, Size), time_file(File, Time),
+    send(F, new_from_blueprint, File), serve(0.5),
+    \+ session_file(_), \+ session_dirty, order(O), length(O, 31),
+    get(F?canvas, node, 10, N), get(N, member, note, _),
+    get(F?texts, box, 31, B), get(B, member, note_sign, NS), get(NS, displayed, @on),
+    send(F, select, node(10)), send(F, toggle_links), serve(0.1),
+    size_file(File, Size), time_file(File, Time),
+    send(F, load, 'example.lcp'), session_doc(D0).

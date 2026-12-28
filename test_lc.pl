@@ -1285,3 +1285,46 @@ test(session_note_undo_redo) :-
     assertion(D4 == D0).
 
 :- end_tests(notes).
+
+:- begin_tests(blueprints, [setup(blueprint_labels), cleanup(session_reset)]).
+
+blueprint_labels :- plunit_config:shipped(Ini), config_read(Ini).
+
+blueprint(Path) :-
+    source_file(lc_model:empty_doc(_), Here),
+    file_directory_name(Here, Dir),
+    directory_file_path(Dir, 'blueprints/*.lcp', Pattern),
+    expand_file_name(Pattern, Paths),
+    member(Path, Paths).
+
+test(shipped, true(N == 2)) :-
+    aggregate_all(count, blueprint(_), N).
+
+test(empty_ideas_with_notes, forall(blueprint(File))) :-
+    load_doc(File, Doc), Doc = doc(Nodes, Arrows, _),
+    assertion(valid_doc(Doc)),
+    forall(member(node(Id, _, Title, Text, _, _), Nodes),
+           ( assertion(Title \== ""), assertion(Text == ""),
+             assertion(node_note(Doc, Id, _)) )),
+    findall(L, arrow_inverse_label(L), Labels),
+    forall(member(arrow(A, B, Style, Label), Arrows),
+           ( assertion(arrow_why(Doc, A-B, Style, why(_, author))),
+             assertion(memberchk(Label-Style, Labels)) )),
+    doc_body(Doc, Body),
+    assertion(\+ ( node_note(Doc, _, Note), sub_string(Body, _, _, _, Note) )).
+
+arrow_inverse_label(Label-Style) :-
+    arrow_labels(Ls), member(Label-Style, Ls).
+
+test(new_project_has_no_file, forall(blueprint(File))) :-
+    session_load_blueprint(File),
+    assertion(\+ session_file(_)),
+    assertion(\+ session_dirty),
+    session_doc(Doc),
+    session_do(note(1, ""), ok),
+    assertion(session_dirty),
+    tmp_file(lc, Copy),
+    call_cleanup(( session_save(Copy), load_doc(File, Doc1) ), delete_file(Copy)),
+    assertion(Doc1 == Doc).
+
+:- end_tests(blueprints).

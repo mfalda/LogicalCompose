@@ -1,0 +1,170 @@
+% LogicalCompose 10
+% node(Id, Kind, Title), position(Id, X, Y), text(Id, LaTeX)
+% label(Id, Label): the \label of a figure, a table, an equation or a section
+% note(Id, Text): a note on an idea, not printed in the article
+% arrow(From, To, Style, Label): a solid arrow means "From comes before To"
+% why(From, To, Style, Text, By): the reason of an arrow, by author, ai or doubt
+% variable(Name, Arguments, LaTeX): a command of the author
+
+node(1, abstract, "Abstract").
+position(1, 30, 20).
+note(1, "Write it last, from the finished article: nothing here that is not there too.\nMany readers stop here. Would they know what you found, with the main numbers?").
+node(2, subsection, "Background").
+position(2, 230, 93).
+label(2, "sec:abstract-background").
+note(2, "Which problem, in one or two sentences?\nWhat is not known yet, and what did you set out to do?").
+node(3, subsection, "Methods").
+position(3, 230, 166).
+label(3, "sec:abstract-methods").
+note(3, "Which design, on whom or on what, how many?\nWhat was measured, and how was it analysed?").
+node(4, subsection, "Results").
+position(4, 230, 239).
+label(4, "sec:abstract-results").
+note(4, "What is the answer to the question, with its size and its uncertainty?\nIs there a result that readers would not expect?").
+node(5, subsection, "Conclusions").
+position(5, 230, 312).
+label(5, "sec:abstract-conclusions").
+note(5, "What should a reader remember?\nIs it no stronger than the results allow?").
+node(6, section, "Introduction").
+position(6, 30, 385).
+label(6, "sec:introduction").
+note(6, "A funnel: from the subject, to what is missing, to this article.\nIt is easier to finish once Methods and Results are written.").
+node(7, text, "Importance of the topic").
+position(7, 430, 458).
+note(7, "Who should care about this, and why now?\nWhich fact or number shows it, and from which source?").
+node(8, text, "Background").
+position(8, 430, 540).
+note(8, "What must a reader from a nearby field know to follow the rest?\nWhich terms need a definition here?\nWhat can be left out?").
+node(9, text, "Key studies").
+position(9, 630, 613).
+note(9, "Which few studies does this one build on?\nWhat did each of them show, and where did it stop?\nIs this an argument, or only a list?").
+node(10, text, "Gap").
+position(10, 630, 686).
+note(10, "What is still unknown, wrong or impossible to do?\nDoes it follow from the studies just described?\nWhat is lost if nobody fills it?").
+node(11, text, "This paper").
+position(11, 630, 759).
+note(11, "Which question or hypothesis, in one sentence?\nHow does the study answer it, in a few words?\nDoes it promise only what the article delivers?").
+node(12, section, "Methods").
+position(12, 30, 832).
+label(12, "sec:methods").
+note(12, "Could someone else repeat the study from this section alone?\nIs there a reporting guideline for this kind of study, such as STROBE or CONSORT?").
+node(13, text, "Overview of the study").
+position(13, 430, 905).
+note(13, "Which design, in one sentence?\nWhat are the main steps, in order?\nWhich population or system does it stand for?").
+node(14, text, "Why these methods").
+position(14, 630, 987).
+note(14, "Why is this design right for the question?\nWhich alternatives were there, and why not those?\nWhich parts are established methods, to be cited, and which are changed?").
+node(15, text, "Data and procedure").
+position(15, 430, 1069).
+note(15, "Who or what was included, how was it chosen, how many?\nWhich instruments, versions, quantities and conditions?\nWhat was done to avoid errors and bias?").
+node(16, text, "Analysis").
+position(16, 430, 1151).
+note(16, "Which outcome and which comparison answer the question?\nWhich statistical method, with which assumptions, and were they checked?\nWhat was decided before seeing the data, and what after?").
+node(17, text, "Possible difficulties").
+position(17, 430, 1224).
+note(17, "What went differently from the plan, or could mislead?\nWhat was done about it?\nWhat remains, that the reader must keep in mind?").
+node(18, section, "Results").
+position(18, 30, 1306).
+label(18, "sec:results").
+note(18, "What was found, in the order of the questions, without yet arguing what it means.").
+node(19, text, "General pattern").
+position(19, 430, 1379).
+note(19, "What is the overall picture, in one or two sentences?\nHow many cases were analysed, and how many were lost on the way?").
+node(20, text, "Main results and comparisons").
+position(20, 630, 1452).
+note(20, "Which figure or table carries the answer? Say what to look at in it.\nWhat is the size of the effect, and its uncertainty?\nHow does it compare with the control, or with other studies?").
+node(21, text, "Anomalies").
+position(21, 430, 1534).
+note(21, "Which result does not fit?\nWhat could explain it, and can the data tell?\nDoes it change the answer?").
+node(22, text, "What the results suggest").
+position(22, 630, 1607).
+note(22, "What do the results suggest, stated with the caution they deserve?\nIs there another explanation?").
+node(23, section, "Discussion").
+position(23, 30, 1689).
+label(23, "sec:discussion").
+note(23, "The Introduction in reverse: from the answer, to the field, to what comes next.").
+node(24, text, "Answer to the gap").
+position(24, 430, 1762).
+note(24, "Which gap did the Introduction name? Use the same words.\nIs it filled: entirely, in part, or not?").
+node(25, text, "Interpretation").
+position(25, 630, 1835).
+note(25, "Why did it turn out this way?\nWhich result is the best evidence for this reading, and which is against it?").
+node(26, text, "Place among other studies").
+position(26, 630, 1908).
+note(26, "Which studies agree, and which do not?\nWhat could explain the disagreement?").
+node(27, text, "Contribution").
+position(27, 630, 1990).
+note(27, "What is known or possible now, that was not before?\nWhat exactly is new: the question, the method, the data or the answer?\nWho can use it, and how?").
+node(28, text, "Limitations").
+position(28, 430, 2063).
+note(28, "What could make the conclusion wrong, or hold only in some cases?\nIn which direction would each limit push the result?").
+node(29, text, "Future work").
+position(29, 630, 2136).
+note(29, "Which study would remove the most serious limit?\nWhich new question comes from these results?").
+node(30, section, "Conclusions").
+position(30, 30, 2209).
+label(30, "sec:conclusions").
+note(30, "A synthesis, not a second summary.").
+node(31, text, "Key message").
+position(31, 430, 2282).
+note(31, "If readers remember one sentence, which one?\nIs it the answer to the question in \"This paper\"?\nIs it also in the title and in the abstract?").
+arrow(7, 8, solid, "leads to").
+arrow(7, 27, dotted, "is taken up by").
+arrow(8, 9, solid, "is required by").
+arrow(9, 10, solid, "leads to").
+arrow(9, 26, dotted, "is taken up by").
+arrow(10, 2, dotted, "is taken up by").
+arrow(10, 11, solid, "leads to").
+arrow(10, 24, dotted, "is answered by").
+arrow(11, 13, solid, "is required by").
+arrow(11, 20, dotted, "is answered by").
+arrow(11, 31, dotted, "is taken up by").
+arrow(13, 3, dotted, "is taken up by").
+arrow(13, 14, solid, "is required by").
+arrow(13, 15, solid, "is required by").
+arrow(14, 28, dotted, "is taken up by").
+arrow(15, 16, solid, "is required by").
+arrow(16, 20, solid, "is required by").
+arrow(17, 21, dotted, "is taken up by").
+arrow(17, 28, dotted, "is taken up by").
+arrow(19, 20, solid, "leads to").
+arrow(20, 4, dotted, "is taken up by").
+arrow(20, 21, solid, "is required by").
+arrow(20, 22, solid, "leads to").
+arrow(20, 25, dotted, "supports").
+arrow(21, 25, dotted, "is taken up by").
+arrow(24, 25, solid, "leads to").
+arrow(27, 31, solid, "leads to").
+arrow(28, 22, dotted, "limits").
+arrow(28, 29, solid, "leads to").
+arrow(31, 5, dotted, "is taken up by").
+why(7, 8, solid, "A reader who knows why the topic matters is ready to learn its basics.", author).
+why(7, 27, dotted, "The contribution is worth what the topic was said to be worth.", author).
+why(8, 9, solid, "The studies are described with the terms of the background.", author).
+why(9, 10, solid, "The gap must follow from what the studies did and did not show.", author).
+why(9, 26, dotted, "The studies of the Introduction come back, now to be compared with the results.", author).
+why(10, 2, dotted, "The background of the abstract is the gap in short.", author).
+why(10, 11, solid, "The aim of the article is to fill the gap.", author).
+why(10, 24, dotted, "The Discussion must say if the gap of the Introduction has been filled, in the same words.", author).
+why(11, 13, solid, "The design can be judged only by the question it must answer.", author).
+why(11, 20, dotted, "Each question of the Introduction needs a result, and each main result a question.", author).
+why(11, 31, dotted, "The message at the end answers the question asked at the start.", author).
+why(13, 3, dotted, "The methods of the abstract are the overview in short.", author).
+why(13, 14, solid, "The reasons are about the design, so the reader must know it first.", author).
+why(13, 15, solid, "The procedure fills in the steps of the overview.", author).
+why(14, 28, dotted, "Each choice of method has a price, to be declared.", author).
+why(15, 16, solid, "The analysis uses the data and the measures described there.", author).
+why(16, 20, solid, "The results can be read only by those who know how they were computed.", author).
+why(17, 21, dotted, "A known difficulty of the method may explain an anomaly.", author).
+why(17, 28, dotted, "What the methods could not solve is a limit of the conclusions.", author).
+why(19, 20, solid, "The overall picture tells readers what to expect from the details.", author).
+why(20, 4, dotted, "The numbers of the abstract must be the same as here.", author).
+why(20, 21, solid, "An anomaly is one only against the main results.", author).
+why(20, 22, solid, "What is suggested must come from the results just given.", author).
+why(20, 25, dotted, "The interpretation rests on the main results.", author).
+why(21, 25, dotted, "An interpretation that ignores the result that does not fit is not credible.", author).
+why(24, 25, solid, "First what the answer is, then why.", author).
+why(27, 31, solid, "The key message is the contribution in one sentence.", author).
+why(28, 22, dotted, "What the results suggest holds only within these limits.", author).
+why(28, 29, solid, "The limits say what the next study should do.", author).
+why(31, 5, dotted, "The abstract and the article must end with the same message.", author).
