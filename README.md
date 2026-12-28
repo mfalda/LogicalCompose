@@ -105,6 +105,7 @@ six of them.
 
 | Keys | What they do |
 | --- | --- |
+| Ctrl+T | Title and authors |
 | Ctrl+I | New idea |
 | Ctrl+Z, Ctrl+Y | Undo, redo |
 | Ctrl+Space | Suggestions for a command, a citation or a `\ref` |
@@ -112,13 +113,18 @@ six of them.
 | F2 | Label and reason of the selected arrow |
 | Shift+F2 | Note of the selected idea |
 | Ctrl+D | Arrow solid or dotted |
+| Ctrl+R | Transition of the selected idea read again |
+| Ctrl+G | Ask the AI about the selected idea |
 | F10 | Variables |
 | Shift+F9, or double-click it | Highlight what is linked to an idea |
+| F9 | Show or hide the arrows of `\ref` |
+| F6 | LaTeX source of the whole article |
 | F7 | Edit the texts, or see them rendered |
 | F5 | Create the PDF |
 | Ctrl+J | Show the selected idea in the PDF |
 | F4 | Show or hide the errors and warnings |
 | Shift+F4 | Show or hide the list of the arrows, with their reasons |
+| Ctrl+L | Auto layout |
 | F8 | Fit the graph in its panel |
 
 The menus and the Quick guide show all of them.
