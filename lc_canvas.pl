@@ -399,7 +399,8 @@ initiate(G, Ev:event) :->
     style_link(Style, Link, Texture),
     send(G, link, Link),
     send_super(G, initiate, Ev),
-    send(G?line, texture, Texture).
+    send(G?line, texture, Texture),
+    style_colour(Style, G?line).
 
 initialise(G) :->
     send_super(G, initialise, right, '', @lc_link).
@@ -426,7 +427,15 @@ connect(_G, From:graphical, To:graphical, _L:link, _FH:[name], _TH:[name]) :->
 :- pce_end_class(lc_connect_gesture).
 
 style_link(solid,  @lc_link,     none).
-style_link(dotted, @lc_relation, dotted).
+style_link(dotted, @lc_relation, dashed).
+
+%   A broken line is too faint without a colour and a wider line
+
+style_colour(solid, Line) :-
+    send(Line, colour, @default).
+style_colour(dotted, Line) :-
+    config(colours, dotted, Colour),
+    send(Line, colour, Colour).
 
 
 :- pce_begin_class(lc_arrow, connection, "Solid: precedence; dotted: other relation").
@@ -438,7 +447,8 @@ initialise(C, From:lc_node, To:lc_node, Style:{solid,dotted}) :->
     send_super(C, initialise, From, To, Link),
     send(C, slot, style, Style),
     send(C, texture, Texture),
-    ( Style == dotted -> send(C, pen, 2) ; true ), % too faint otherwise
+    style_colour(Style, C),
+    ( Style == dotted -> send(C, pen, 2) ; true ),
     send(C, arrows, second).
 
 show_label(C, Label:string, Why:[string]) :->
