@@ -200,7 +200,7 @@ finish_question(F, N, Id, Command, Result) :-
     ).
 
 
-%   An abstract goes above all the ideas, the conclusions below them
+%   An abstract goes above all the ideas, the conclusions or a list of remarks below them
 
 article_places(doc(Ns, _, _), Items0, Items) :-
     findall(Y, member(node(_, _, _, _, _, Y), Ns), Ys),
@@ -208,6 +208,10 @@ article_places(doc(Ns, _, _), Items0, Items) :-
     ->  min_list([90|Ys], Min),
         Y1 is Min-70,
         Items = [item(abstract, T, S, 30-Y1)]
+    ;   Items0 = [item(text, T, S)]
+    ->  max_list([0|Ys], Max),              % last, so that no number changes
+        Y1 is Max+90,
+        Items = [item(text, T, S, 30-Y1)]
     ;   Items0 = [item(K1, T1, S1), item(K2, T2, S2)],
         max_list([0|Ys], Max),
         Y1 is Max+90, Y2 is Max+160,
@@ -698,6 +702,9 @@ create_abstract(F) :->
 create_conclusions(F) :->
     send(F, ask, 0, conclusions).
 
+find_gaps(F) :->
+    send(F, ask, 0, gaps).
+
 explain_arrows(F) :->
     "The selected arrow or, with none selected, all those without a reason"::
     send(F, commit),
@@ -875,7 +882,11 @@ ask(F, Id:int, Command:name) :->
     ;   ai_article_command(Command, What)
     ->  session_article(article(Title, _, _, _)),
         session_article_doc(Article),
-        (   ai_article_question(Command, Article, Title, Question)
+        (   ( ai_article_question(Command, Article, Title, Question)
+            ; doc_order(Doc, Shown),
+              doc_without_links(Article, PlainArticle),
+              ai_review_question(Command, PlainArticle, Shown, Title, Question)
+            )
         ->  send(F, send_question, 0, Command-none, Model, Question, What)
         ;   send(F, report, warning, 'AI: the article has no text yet')
         )
@@ -996,14 +1007,17 @@ answered(F, Id:int, Question:prolog, Result:prolog) :->
     ;   Result = passage(New, Changes)
     ->  Question = _-Place,
         send(F, new_passage, Id, Place, New, Changes, Position)
-    ;   Result = article(Items0, Note)
+    ;   (   Result = article(Items0, Note), Then = "Right-click it to accept it"
+        ;   Result = review(T, S, Note), Items0 = [item(text, T, S)],
+            Then = "Delete it when you have read it"
+        )
     ->  article_places(Doc, Items0, Items),
         session_do(propose_all(Items), ok(New)),
         ( Position = At-text-C -> send(F, show_hit, hit(At, text, C, C)) ; true ),
         Items = [item(_, Title, _, _)|_],
         ( Note == "" -> Check = "" ; string_concat(". Check: ", Note, Check) ),
         format(string(Msg), "AI answer ready: \"~w\", in grey, not part of the article. \c
-                             Right-click it to accept it~w", [Title, Check]),
+                             ~w~w", [Title, Then, Check]),
         send(F?ai_bar, tell, ready, Msg, New-none)
     ;   (   Result = proposal(Title, Text, Note0)
         ->  string_concat(". ", Note0, Note)

@@ -448,6 +448,12 @@ gui_test(questions_in_an_empty_idea, F) :-    % from its start, and nothing for 
     text_of(3, S), S == Q, session_passages(3, [passage(0, Q, "")]),
     session_do(put_back(3), ok), text_of(3, "").
 
+gui_test(remarks_go_last, F) :-           % so no number changes; the article stays as it is
+    order(O), session_article_doc(D),
+    send(F, answered, 0, gaps-none, review("Gaps", "x", "")), serve(0.1),
+    order(O1), append(O, [New], O1), session_proposals(Ps), memberchk(New, Ps),
+    session_article_doc(D).
+
 gui_test(smooth_only_if_moved, _F) :-
     logicalcompose:ai_choices(4, Cs), memberchk(choice(_, ai(4, unblock), _), Cs),
     \+ memberchk(choice(_, ai(4, smooth), _), Cs),

@@ -86,6 +86,8 @@ parameter(ai,        abstract,         line,
     'Write the abstract of this article, in one paragraph and in its language, with only what the article says. Answer with the paragraph only, in LaTeX.').
 parameter(ai,        conclusions,      line,
     'Write the conclusions of this article, in its language, with only what the article says. The first line is the heading. Answer in LaTeX.').
+parameter(ai,        gaps,             line,
+    'Read the ideas in order, as a new reader. List what is used before it is explained, what is never taken up again, and what is missing. Quote the words each finding is about.').
 parameter(turtle,    namespace,        iri,         'http://example.org/article#').
 parameter(scrolling, speed,            integer(1, 20), 2).
 

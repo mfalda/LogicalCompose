@@ -83,6 +83,7 @@ command(view,   show_latex,          'LaTeX source',              'F6').
 command(ai,     ask_ai,              'Ask about the selected idea...', 'Ctrl+G').
 command(ai,     create_abstract,     'Create an abstract',        -).
 command(ai,     create_conclusions,  'Create the conclusions',    -).
+command(ai,     find_gaps,           'Find gaps and logical jumps', -).
 command(ai,     explain_arrows,      'Explain the arrow, or all of them', -).
 command(ai,     accept_whys,         'Accept all the reasons',    -).
 command(ai,     accept_selected,     'Clear the grey: accept the proposal', -).

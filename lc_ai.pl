@@ -18,6 +18,7 @@
             first_sentence/3,       % +Text, -Start, -Sentence
             ai_article_command/2,   % ?Command, ?MenuText
             ai_article_question/4,  % +Command, +Doc, +ArticleTitle, -Question
+            ai_review_question/5,   % +Command, +Doc, +Shown, +ArticleTitle, -Question
             ai_why_question/4,      % +Doc, +ArticleTitle, +Arrow, -Question
             ai_ask/4,               % +Model, +Question, :Continue, -Answer
             ai_error/2              % +Error, -Message; fails if unknown
@@ -29,7 +30,7 @@
 :- use_module(library(aggregate)).
 :- use_module(library(http/http_open)).
 :- use_module(library(json)).
-:- use_module(library(dcg/basics), [digits//1]).
+:- use_module(library(dcg/basics), [digits//1, string_without//2]).
 :- use_module(lc_model).
 :- use_module(lc_config).
 :- use_module(lc_insert).
@@ -58,6 +59,7 @@ ai_command(evidence, "AI: supporting evidence in the .bib",          "supported 
 
 ai_article_command(abstract,    "create an abstract").
 ai_article_command(conclusions, "create the conclusions").
+ai_article_command(gaps,        "find gaps and logical jumps").
 
 %!  ai_models(-Models)
 %   List of model(Name, Where) that can write text, the ones of this computer
@@ -150,6 +152,7 @@ ai_question(Command, Doc, Title, Id, About, question(Command, About, Prompts, Sc
 %   the proposals.
 
 ai_article_question(Command, Doc0, Title, question(Command, article(Body), [Prompt], none)) :-
+    memberchk(Command, [abstract, conclusions]),
     doc_order(Doc0, Ids),
     findall(I, ( member(Id, Ids), doc_node(Doc0, Id, node(_, Kind, T, _, _, _)),
                  same_part(Command, Kind, T),
@@ -167,6 +170,91 @@ ai_article_question(Command, Doc0, Title, question(Command, article(Body), [Prom
     config(ai, Command, Task),
     format(string(Prompt), "Title of the article: ~w~n~nThe article, in LaTeX:~n<<<~n~w~n>>>~n~n~w",
            [Title, Body, Task]).
+
+%!  ai_review_question(+Command, +Doc, +Shown, +ArticleTitle, -Question) is semidet.
+%
+%   What a reviewer needs: the ideas in order, each with its number, and the
+%   arrows. Doc is without the proposals; Shown are the Ids in the order of the
+%   window, which gives the numbers. The abstract is left out: it says things
+%   before they are explained, and repeats them, as it should. So are the
+%   comments. Fails if nothing is left.
+
+ai_review_question(Command, Doc0, Shown, Title,
+                   question(Command, review(Ideas), [Prompt], Schema)) :-
+    doc_order(Doc0, Ids0),
+    findall(I, ( member(I, Ids0),
+                 ( doc_node(Doc0, I, node(_, abstract, _, _, _, _)) -> true ; in_abstract(Doc0, I) ) ), Out),
+    foldl(delete_idea, Out, Doc0, Doc),
+    doc_order(Doc, Ids),
+    findall(idea(N, Id, Kind, T, Text),
+            ( member(Id, Ids), nth1(N, Shown, Id),
+              doc_node(Doc, Id, node(_, Kind, T, Text0, _, _)),
+              without_comments(Text0, Text1),
+              with_values(Text1, Text) ), Ideas),
+    \+ \+ ( member(idea(_, _, _, _, S), Ideas), S \== "" ),
+    findall(P, ( member(idea(N, _, Kind, T, Text), Ideas),
+                 ( Text == "" -> Say = "(no text)" ; Say = Text ),
+                 format(string(P), "[~d] ~w \"~w\"~n~w", [N, Kind, T, Say]) ), Ps),
+    atomic_list_concat(Ps, '\n\n', Body0),
+    with_definitions(Body0, Body),
+    Doc = doc(_, Arrows, _),
+    findall(L, ( member(arrow(A, B, Style, Label), Arrows),
+                 memberchk(idea(NA, A, _, _, _), Ideas), memberchk(idea(NB, B, _, _, _), Ideas),
+                 ( Style == solid -> Means = "comes before" ; Means = "is related to" ),
+                 format(string(L), "[~d] ~w [~d]: \"~w\"", [NA, Means, NB, Label]) ), Ls),
+    ( Ls == [] -> Links = "none" ; atomic_list_concat(Ls, '\n', Links) ),
+    config(ai, Command, Task),
+    schema(Command, Schema),
+    known(Command, Ideas, Known),
+    format(string(Prompt), "Title of the article: ~w~n~nIts ideas in order, each with its number, in LaTeX:~n\c
+                            <<<~n~w~n>>>~n~nThe arrows that the author has drawn:~n~w~n~n~w~w",
+           [Title, Body, Links, Known, Task]).
+
+%   What the program can tell the model, instead of asking for it
+
+known(gaps, Ideas, S) :-
+    abbreviations(Ideas, S).
+%   The program finds the abbreviations, that is the words in capitals: on a long
+%   article a model overlooks them. It is asked only which ones are explained.
+
+abbreviations(Ideas, S) :-
+    findall(W, ( member(idea(_, _, _, _, Text), Ideas), capitals(Text, W) ), Ws0),
+    list_to_set(Ws0, Ws),
+    (   Ws == []
+    ->  L = "none"
+    ;   atomic_list_concat(Ws, ', ', L)
+    ),
+    format(string(S), "Its abbreviations: ~w~n~n", [L]).
+
+capitals(Text, W) :-
+    split_string(Text, " \t\n~.,;:!?()[]{}'`\"/-=", "", Ws),
+    member(W, Ws),
+    string_length(W, N), N >= 2, N =< 8,
+    string_codes(W, Cs),
+    forall(member(C, Cs), ( code_type(C, upper) ; code_type(C, digit) )),
+    aggregate_all(count, ( member(C, Cs), code_type(C, upper) ), Caps), Caps >= 2.
+
+%   With the value in the place of a variable: a model quotes what it reads, and
+%   would write the value anyway
+
+with_values(Text0, Text) :-
+    session_variables(Variables),
+    foldl(value_for, Variables, Text0, Text).
+
+value_for(variable(Name, 0, Value), Text0, Text) :-
+    !,
+    value_in(Name, Value, Text0, Text).
+value_for(_, Text, Text).
+
+without_comments(Text0, Text) :-
+    split_string(Text0, "\n", "\r", Lines0),
+    exclude(is_comment, Lines0, Lines),
+    atomic_list_concat(Lines, '\n', A),
+    trim(A, Text).
+
+is_comment(Line) :-
+    split_string(Line, "", " \t", [L]),
+    comment_line(L).
 
 %!  ai_why_question(+Doc, +ArticleTitle, +Arrow, -Question)
 %
@@ -262,6 +350,33 @@ schema(evidence, _{type:object, required:[evidence], properties:_{evidence:List}
     Item = _{ type:object, required:[key, quote, reason],
               properties:_{ key:_{type:string}, quote:_{type:string},
                             reason:_{type:string} } }.
+
+schema(gaps, _{ type:object, required:[why_method, limits, abbreviations, promises, findings],
+                properties:json([ why_method=N, limits=N, abbreviations=Short,
+                                  promises=Promises, findings=List ]) }) :-
+    N = _{type:integer},
+    Promises = _{ type:array, maxItems:12,
+                  items:_{ type:object, required:[idea, quote, answered_in],
+                           properties:json([idea=N, quote=_{type:string}, answered_in=N]) } },
+    Short = _{ type:array, maxItems:20,
+               items:_{ type:object, required:[name, common, words],
+                        properties:json([name=_{type:string}, common=_{type:boolean}, words=_{type:string}]) } },
+    List = _{type:array, maxItems:12, items:Item},
+    findall(K, gap_kind(K, _), Kinds),
+    Fields = [ kind=_{type:string, enum:Kinds}, idea=_{type:integer}, quote=_{type:string},
+               missing=_{type:string}, found_in=_{type:integer} ],
+    Item = _{ type:object, required:[kind, idea, quote, missing, found_in], properties:json(Fields) }.
+
+%   Steps that every article needs; the abbreviations and the promises are asked
+%   about in the same way. Models do not notice that something is not there, but
+%   they do if they are asked where it is.
+
+step(why_method, "No idea says why this method is a good choice").
+step(limits,     "No idea says what the limits of the work are").
+
+gap_kind("prerequisite", "Used before it is explained").
+gap_kind("echo",         "Never taken up again").
+gap_kind("move",         "Something is missing").
 
 %   An object with these lists of strings, each with at least Min of them
 
@@ -469,6 +584,9 @@ ai_ask(Model, question(Command, About, Prompts, Schema), Continue, Answer) :-
     ;   catch(maplist(json_answer, Texts, Dicts), _, fail),
         (   Command == evidence
         ->  evidence(About, Dicts, Answer)
+        ;   About = review(Ideas)
+        ->  Dicts = [Dict],
+            review(Command, Ideas, Dict, Answer)
         ;   Command == unblock
         ->  Dicts = [Dict],
             openings(About, Dict, Answer)
@@ -490,7 +608,7 @@ json_answer(Text, Dict) :-
 %   it is still not enough, Ollama refuses the question: it does not cut it.
 
 context(About, Model, [Prompt], Context) :-
-    (   About = article(_) ; About = idea(_) ),
+    (   About = article(_) ; About = idea(_) ; About = review(_) ),
     !,
     config(ai, context, Usual),
     string_length(Prompt, L),
@@ -622,6 +740,142 @@ opening(S0, Known, S) :-
     subtract(Ns, Known, []),
     cell_tex(S1, S).
 
+%   The model writes the fields in the order of the schema, and does better if it
+%   thinks of them in that one: a dict would not keep it, json/1 does.
+%
+%   A finding is about an idea, and quotes it. One whose quotation is nowhere in
+%   the article is refused; one that has the number of another idea is moved
+%   there. The model must also look for what is missing in the other ideas, and say
+%   where it found it: then there is no gap, unless that is too late for the
+%   reader. Whether a finding is right, only the author can say.
+
+review(gaps, Ideas, Dict, Answer) :-
+    get_dict(findings, Dict, Found),
+    findall(N-Line, ( member(F, Found), finding(Ideas, F, N, Line), \+ found(Ideas, F, N) ), Pairs0),
+    aggregate_all(count, ( member(F, Found), finding(Ideas, F, N, _), found(Ideas, F, N) ), Answered),
+    sort(1, @=<, Pairs0, Pairs1),
+    list_to_set(Pairs1, Pairs2),
+    findall(0-S, ( step(Step, S), get_dict(Step, Dict, N), \+ memberchk(idea(N, _, _, _, _), Ideas) ), Steps),
+    findall(M-S, unexplained(Ideas, Dict, M, S), Shorts),
+    findall(M-S, unanswered(Ideas, Dict, M, S), Promises0),
+    list_to_set(Promises0, Promises),
+    exclude(repeats(Ideas, Dict), Pairs2, Pairs3),
+    append([Steps, Promises, Shorts, Pairs3], Pairs),
+    length(Found, All), length(Pairs0, Kept),
+    Refused is All-Kept-Answered,
+    ( Refused =:= 0 -> Note = "" ; format(string(Note), "refused because the quotation is not in the article: ~d", [Refused]) ),
+    (   Pairs == []
+    ->  ( Note == "" -> More = "" ; string_concat(", ", Note, More) ),
+        format(string(Msg), "AI: no gap found~w. This does not mean that there is none", [More]),
+        Answer = nothing(Msg)
+    ;   pairs_values(Pairs, Lines),
+        itemize(Lines, Text),
+        Answer = review("Gaps and logical jumps", Text, Note)
+    ).
+
+%   A question of the introduction, that is of the first section, to which the
+%   model finds no answer
+
+unanswered(Ideas, Dict, N, Line) :-
+    get_dict(promises, Dict, Ps),
+    member(P, Ps),
+    get_dict(idea, P, N0), get_dict(quote, P, Quote0), get_dict(answered_in, P, M),
+    introduction(Ideas, Intro),
+    quoted(Intro, N0, Quote0, N, Quote),
+    \+ ( memberchk(idea(M, _, _, _, _), Ideas), M =\= N ),
+    named(Ideas, N, Idea),
+    format(string(Line), "~w, ``~w'': no idea answers", [Idea, Quote]).
+
+%   A finding of kind echo about the same idea is most likely the same question
+
+repeats(Ideas, Dict, N-Line) :-
+    gap_kind("echo", Name),
+    once(sub_string(Line, _, _, _, Name)),
+    unanswered(Ideas, Dict, N, _),
+    !.
+
+introduction(Ideas, Intro) :-
+    (   append(_, [First|Rest], Ideas), First = idea(_, _, section, _, _)
+    ->  (   append(Before, [idea(_, _, section, _, _)|_], Rest) -> true ; Before = Rest ),
+        Intro = [First|Before]
+    ;   Intro = Ideas
+    ).
+
+%   An abbreviation at its first use, if its words in full are not there or
+%   before. The model copies them: asked for the idea that has them, it gave the
+%   one that only uses the abbreviation.
+
+unexplained(Ideas, Dict, N, Line) :-
+    get_dict(abbreviations, Dict, Shorts),
+    member(A, Shorts),
+    get_dict(common, A, false),
+    get_dict(name, A, Name), get_dict(words, A, Words),
+    Name \== "",
+    once(( member(idea(N, _, _, _, Text), Ideas), sub_string(Text, _, _, _, Name) )),
+    \+ explained(Ideas, N, Name, Words),
+    named(Ideas, N, Idea),
+    cell_tex(Name, Tex),
+    format(string(Line), "~w, ``~w'': an abbreviation used before it is explained", [Idea, Tex]).
+
+explained(Ideas, N, Name, Words0) :-
+    letters(Words0, Words), letters(Name, Short),
+    string_length(Words, L), string_length(Short, L0), L > L0,
+    \+ string_concat(Short, _, Words),       % "DNR, taken from the register"
+    member(idea(M, _, _, Title, Text), Ideas), M =< N,
+    member(S, [Title, Text]), letters(S, Letters),
+    sub_string(Letters, _, _, _, Words),
+    !.
+
+finding(Ideas, F, N, Line) :-
+    get_dict(idea, F, N0), get_dict(quote, F, Quote0), get_dict(kind, F, Kind), get_dict(missing, F, Why0),
+    gap_kind(Kind, Name),
+    normalize(Why0, Why),
+    Why \== "",
+    quoted(Ideas, N0, Quote0, N, Quote),
+    named(Ideas, N, Idea),
+    cell_tex(Why, WhyTex),
+    format(string(Line), "~w, ``~w''. ~w: ~w", [Idea, Quote, Name, WhyTex]).
+
+found(Ideas, F, N) :-
+    get_dict(found_in, F, M),
+    memberchk(idea(M, _, _, _, _), Ideas),
+    ( get_dict(kind, F, "prerequisite") -> M < N ; M =\= N ).
+
+%   The number of the idea that has these words, better if N0
+
+quoted(Ideas, N0, Quote0, N, QuoteTex) :-
+    normalize(Quote0, Quote1),
+    split_string(Quote1, "", "\"'`. ", [Quote]),
+    letters(Quote, Wanted),
+    string_length(Wanted, L), L >= 2,
+    ( N = N0 ; true ),
+    member(idea(N, _, _, Title, Text), Ideas),
+    ( S = Text ; S = Title ),
+    letters(S, Letters),
+    once(sub_string(Letters, _, _, _, Wanted)),
+    !,
+    quote_tex(Quote, QuoteTex).
+
+%   A quotation may be LaTeX: it is copied as it is only if that is harmless
+
+quote_tex(Quote, Tex) :-
+    (   once(( member(C, ["\\", "$", "{"]), sub_string(Quote, _, _, _, C) ))
+    ->  format(string(Tex), "\\verb|~w|", [Quote]),
+        \+ sub_string(Quote, _, _, _, "|")
+    ;   cell_tex(Quote, Tex)
+    ).
+
+named(Ideas, N, S) :-
+    memberchk(idea(N, _, _, Title, _), Ideas),
+    cell_tex(Title, T),
+    format(string(S), "~d \\emph{~w}", [N, T]).
+
+itemize(Lines0, Text) :-
+    findall(L, ( member(L0, Lines0), string_concat("  \\item ", L0, L) ), Ls),
+    append(["\\begin{itemize}"|Ls], ["\\end{itemize}"], Lines),
+    atomic_list_concat(Lines, '\n', A),
+    atom_string(A, Text).
+
 %   Only what can be checked is kept: the key is one of those asked about, and
 %   the quotation is in its abstract. Whether it really supports the idea, only a
 %   reader can say.
@@ -666,11 +920,22 @@ checked(Pairs, Item, Key, Line) :-
 
 letters(S0, S) :-
     string_lower(S0, S1),
-    string_codes(S1, Cs0),
+    string_codes(S1, Cs1),
+    phrase(uncited(Cs0), Cs1),
     include(letter, Cs0, Cs),
     string_codes(S, Cs).
 
 letter(C) :- code_type(C, alnum).
+
+%   Without \cite{...} and \ref{...}: who copies a sentence often leaves them out
+
+uncited(Cs) -->
+    "\\", string_without(`[{ \\`, Name), ( "[", string_without(`]`, _), "]" ; "" ),
+    "{", string_without(`}`, _), "}",
+    { atom_codes(Command, Name), member(S, [cite, ref]), sub_atom(Command, _, _, _, S) },
+    !, uncited(Cs).
+uncited([C|Cs]) --> [C], !, uncited(Cs).
+uncited([]) --> [].
 
 %   The abstract, or the conclusions with their heading, which the model writes
 %   in the language of the article
@@ -855,11 +1120,8 @@ item_list(Items0, Text) :-
     maplist(normalize, Items0, Items1),
     exclude(==(""), Items1, Items),
     Items = [_|_],
-    findall(L, ( member(I, Items), cell_tex(I, T),
-                 string_concat("  \\item ", T, L) ), Ls),
-    append(["\\begin{itemize}"|Ls], ["\\end{itemize}"], Lines),
-    atomic_list_concat(Lines, '\n', A),
-    atom_string(A, Text).
+    maplist(cell_tex, Items, Lines),
+    itemize(Lines, Text).
 
 normalize(S0, S) :-
     string(S0),
