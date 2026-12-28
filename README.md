@@ -100,7 +100,7 @@ fill in three fields:
   read the values, or click it to open the window.
 
 In LaTeX each variable is a `\newcommand` of the article. `example-article.lcp` has
-six of them.
+nine of them.
 
 ## Main shortcuts
 
