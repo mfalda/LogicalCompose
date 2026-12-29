@@ -7,7 +7,7 @@
 */
 :- use_module(library(pce)).
 :- use_module(library(broadcast)).
-:- use_module(logicalcompose).
+:- use_module(src/logicalcompose).
 
 :- initialization(start, main).
 

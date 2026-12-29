@@ -16,7 +16,8 @@
 
 :- dynamic recent_list/1.
 
-:- prolog_load_context(directory, Dir),
+:- use_module(lc_paths).
+:- program_dir(Dir),
    atom_concat(Dir, '/recent-files.txt', File),
    retractall(recent_list(_)),
    assertz(recent_list(File)).

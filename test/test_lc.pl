@@ -1,31 +1,32 @@
-/*  Tests of the core and of the export.  swipl -g run_tests -t halt test_lc.pl  */
+/*  Tests of the core and of the export.  swipl -g run_tests -t halt test/test_lc.pl  */
 :- encoding(utf8).
 :- use_module(library(plunit)).
+:- use_module('../src/lc_paths').
 :- use_module(library(yall)).
 :- use_module(library(random)).
 :- use_module(library(filesex)).
 :- use_module(library(process)).
-:- use_module(lc_model).
-:- use_module(lc_latex).
-:- use_module(lc_refs).
-:- use_module(lc_syntax).
-:- use_module(lc_session).
-:- use_module(lc_layout).
-:- use_module(lc_bib).
-:- use_module(lc_config).
-:- use_module(lc_complete).
-:- use_module(lc_insert).
-:- use_module(lc_synctex).
-:- use_module(lc_package).
-:- use_module(lc_recent).
-:- use_module(lc_ai).
-:- use_module(lc_article).
-:- use_module(lc_variables).
-:- use_module(lc_code).
-:- use_module(lc_links).
-:- use_module(lc_render).
-:- use_module(lc_problems).
-:- use_module(lc_turtle).
+:- use_module('../src/lc_model').
+:- use_module('../src/lc_latex').
+:- use_module('../src/lc_refs').
+:- use_module('../src/lc_syntax').
+:- use_module('../src/lc_session').
+:- use_module('../src/lc_layout').
+:- use_module('../src/lc_bib').
+:- use_module('../src/lc_config').
+:- use_module('../src/lc_complete').
+:- use_module('../src/lc_insert').
+:- use_module('../src/lc_synctex').
+:- use_module('../src/lc_package').
+:- use_module('../src/lc_recent').
+:- use_module('../src/lc_ai').
+:- use_module('../src/lc_article').
+:- use_module('../src/lc_variables').
+:- use_module('../src/lc_code').
+:- use_module('../src/lc_links').
+:- use_module('../src/lc_render').
+:- use_module('../src/lc_problems').
+:- use_module('../src/lc_turtle').
 :- use_module(library(zip)).
 :- use_module(library(readutil)).
 :- use_module(library(broadcast)).
@@ -1231,8 +1232,7 @@ ini(Text) :-
     call_cleanup(config_read(File), delete_file(File)).
 
 shipped(Ini) :-
-    module_property(lc_config, file(F)), file_directory_name(F, D),
-    directory_file_path(D, 'logicalcompose.ini', Ini).
+    program_file('logicalcompose.ini', Ini).
 
 test(shipped_file, Ps == []) :-
     shipped(Ini), config_read(Ini), config_problems(Ps),
@@ -1472,9 +1472,7 @@ test(note_of_an_idea) :-
     assertion(\+ node_note(D5, _, _)).
 
 test(example_article_has_notes) :-          % none of them is printed
-    source_file(lc_model:empty_doc(_), Here),
-    file_directory_name(Here, Dir),
-    directory_file_path(Dir, 'example-article.lcp', Path),
+    program_file('examples/example-article.lcp', Path),
     load_doc(Path, Doc),
     findall(Note, node_note(Doc, _, Note), Notes),
     assertion(Notes \== []),
@@ -1482,8 +1480,7 @@ test(example_article_has_notes) :-          % none of them is printed
     forall(member(Note, Notes), assertion(\+ sub_string(Body, _, _, _, Note))).
 
 test(old_examples_open_without_notes) :-
-    source_file(lc_model:empty_doc(_), Here),
-    file_directory_name(Here, Dir),
+    program_file(examples, Dir),
     forall(member(Name, ['example.lcp']),
            ( directory_file_path(Dir, Name, Path),
              load_doc(Path, Doc),
@@ -1514,8 +1511,7 @@ test(session_note_undo_redo) :-
 blueprint_labels :- plunit_config:shipped(Ini), config_read(Ini).
 
 blueprint(Path) :-
-    source_file(lc_model:empty_doc(_), Here),
-    file_directory_name(Here, Dir),
+    program_dir(Dir),
     directory_file_path(Dir, 'blueprints/*.lcp', Pattern),
     expand_file_name(Pattern, Paths),
     member(Path, Paths).

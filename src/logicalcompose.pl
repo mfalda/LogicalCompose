@@ -1948,7 +1948,8 @@ open_recent(F, File:name) :->
 
 :- dynamic blueprint_folder/1.
 
-:- prolog_load_context(directory, Dir),
+:- use_module(lc_paths).
+:- program_dir(Dir),
    directory_file_path(Dir, blueprints, Folder),
    retractall(blueprint_folder(_)),
    assertz(blueprint_folder(Folder)).

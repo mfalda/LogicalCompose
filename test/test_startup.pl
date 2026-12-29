@@ -1,10 +1,10 @@
 /*  Test of the real startup: opens the given project, checks graph and boxes,
     closes the window and writes the result to a file.
 
-        swipl-win [-Depilog=false] test_startup.pl project.lcp result.txt
+        swipl-win [-Depilog=false] test/test_startup.pl project.lcp result.txt
 */
 :- use_module(library(pce)).
-:- use_module(lc_session).
+:- use_module('../src/lc_session').
 :- [start].
 
 :- initialization(check, main).

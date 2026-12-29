@@ -111,7 +111,8 @@ default_command("\\ref{<>}",    "reference to a label").
     loaded/0,
     ini_file/1.
 
-:- prolog_load_context(directory, Dir),
+:- use_module(lc_paths).
+:- program_dir(Dir),
    directory_file_path(Dir, 'logicalcompose.ini', File),
    retractall(ini_file(_)),
    assertz(ini_file(File)).

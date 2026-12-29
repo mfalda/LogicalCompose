@@ -2,19 +2,19 @@
     the program itself: they go through XPCE like real ones, but the pointer
     does not move. Writes the results to a file.
 
-        swipl-win -Depilog=false test_gui.pl example.lcp result.txt
+        swipl-win -Depilog=false test/test_gui.pl examples/example.lcp result.txt
 
     The window opens off the screen, so that it does not disturb the user and
     the real mouse does not reach it and spoil a drag.
 */
 :- setenv('SDL_WINDOW_ACTIVATE_WHEN_SHOWN', '0').   % leave the keyboard alone
 :- use_module(library(pce)).
-:- use_module(lc_model).
-:- use_module(lc_session).
-:- use_module(lc_problems).
-:- use_module(lc_refs).
-:- use_module(lc_code).
-:- use_module(logicalcompose).
+:- use_module('../src/lc_model').
+:- use_module('../src/lc_session').
+:- use_module('../src/lc_problems').
+:- use_module('../src/lc_refs').
+:- use_module('../src/lc_code').
+:- use_module('../src/logicalcompose').
 
 :- initialization(check, main).
 
@@ -624,7 +624,7 @@ gui_test(new_from_blueprint, F) :-
     send(F, fill_blueprints, P),
     get_chain(P, members, Items), length(Items, 2),
     member(Item, Items), get(Item, value, File), sub_atom(File, _, _, _, 'IMRaD'), !,
-    send(F, load, 'example.lcp'),           % nothing to discard: no question
+    send(F, load, 'examples/example.lcp'),           % nothing to discard: no question
     session_doc(D0),
     size_file(File, Size), time_file(File, Time),
     send(F, new_from_blueprint, File), serve(0.5),
@@ -633,7 +633,7 @@ gui_test(new_from_blueprint, F) :-
     get(F?texts, box, 31, B), get(B, member, note_sign, NS), get(NS, displayed, @on),
     send(F, select, node(10)), send(F, toggle_links), serve(0.1),
     size_file(File, Size), time_file(File, Time),
-    send(F, load, 'example.lcp'), session_doc(D0).
+    send(F, load, 'examples/example.lcp'), session_doc(D0).
 
 %   A box as high as the panel: only the headers of its neighbours are in sight
 

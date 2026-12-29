@@ -32,7 +32,8 @@
 
 :- dynamic consent_file/1.
 
-:- prolog_load_context(directory, Dir),
+:- use_module(lc_paths).
+:- program_dir(Dir),
    atom_concat(Dir, '/code-allowed.txt', File),
    retractall(consent_file(_)),
    assertz(consent_file(File)).

@@ -99,7 +99,8 @@ command(ai,     choose_model,        'Choose the model...',       -).
 command(help,   show_help,           'Quick guide',               'F1').
 command(help,   about,               'About LogicalCompose',      -).
 
-:- prolog_load_context(directory, Dir),
+:- use_module(lc_paths).
+:- program_dir(Dir),
    atom_concat(Dir, '/icons', Icons),
    pce_image_directory(Icons).
 

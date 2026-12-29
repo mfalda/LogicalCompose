@@ -11,7 +11,7 @@
 
     Run it from this folder, in about half a minute:   swipl order.pl
 */
-:- use_module('../lc_model').
+:- use_module('../src/lc_model').
 :- use_module(library(lists)).
 :- use_module(library(apply)).
 :- use_module(library(aggregate)).

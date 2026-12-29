@@ -5,9 +5,9 @@ before the prose. You arrange the ideas in a graph and say which one must come
 before which; the program keeps the linear text in step, and never lets it break
 that order.
 
-![The window: the graph on the left, with the ideas linked to number 11 highlighted by a double click; the texts on the right, with the codes of two arrows](screenshot.png)
+![The window: the graph on the left, with the ideas linked to number 11 highlighted by a double click; the texts on the right, with the codes of two arrows](examples/screenshot.png)
 
-This is `example-article.lcp`: its abstract has three parts, and the sign "x=" is
+This is `examples/example-article.lcp`: its abstract has three parts, and the sign "x=" is
 on the ideas whose text uses variables, such as `\program{}`.
 
 The graph and the text are two views of the same document: move a node and the
@@ -49,7 +49,7 @@ On Windows:
    [MiKTeX](https://miktex.org); its `latexmk` also needs Perl. You can do this
    later: the graph, the texts and the `.tex` work without it.
 3. Download this repository, as a ZIP or with `git clone`.
-4. Drop `example-article.lcp` on `LogicalCompose.bat`. It looks for `swipl-win`
+4. Drop `examples/example-article.lcp` on `LogicalCompose.bat`. It looks for `swipl-win`
    in the PATH, then where SWI-Prolog was installed.
 
 Then, in the window:
@@ -73,7 +73,7 @@ arXiv: they are there to try *AI > Find supporting evidence* too.
 
 From a command line:
 
-    swipl-win -Depilog=false start.pl example-article.lcp
+    swipl-win -Depilog=false start.pl examples/example-article.lcp
 
 ## Variables
 
@@ -105,7 +105,7 @@ eleven of them.
 ### Values computed with R or Python
 
 In the same window, set *Written in* to R or Python and write the code: the value of its
-last line becomes the value of the variable. In `example-article.lcp`, `\refused` is
+last line becomes the value of the variable. In `example-article.lcp`, `\movesrefused` is
 computed with Python and `\cyclic` with R.
 
 - Edit > Recalculate R and Python values (Shift+F10) runs the codes in the order of the
@@ -188,6 +188,22 @@ right: that is for you to judge.
 With a model of your computer, your text does not leave it. Ollama can also run
 models in the cloud: the list marks them.
 
+## Folders
+
+| Folder or file | What is in it |
+| --- | --- |
+| `LogicalCompose.bat`, `start.pl` | They start the program |
+| `logicalcompose.ini` | Settings |
+| `src/` | The program |
+| `icons/`, `blueprints/` | The buttons and the projects to start from |
+| `examples/` | The example projects and their files |
+| `docs/` | The Quick guide |
+| `test/` | The tests |
+| `evaluation/` | The measures reported in the example article |
+
+Versions are tagged `1.x`: x is the number of the `.lcp` format, written in the
+first line of a project. A program reads its own format and the earlier ones.
+
 ## Files
 
 | File | What it is |
@@ -210,9 +226,9 @@ models in the cloud: the list marks them.
 
 ## Tests
 
-    swipl -g run_tests -t halt test_lc.pl
-    swipl-win -Depilog=false test_gui.pl example.lcp result.txt
-    swipl-win -Depilog=false test_startup.pl example-article.lcp result.txt
+    swipl -g run_tests -t halt test/test_lc.pl
+    swipl-win -Depilog=false test/test_gui.pl examples/example.lcp result.txt
+    swipl-win -Depilog=false test/test_startup.pl examples/example-article.lcp result.txt
 
 The first one tests the logic and, if there is a LaTeX distribution, the PDF. It
 does not need Ollama. The second one drives the real window with simulated mouse

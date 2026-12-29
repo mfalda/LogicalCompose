@@ -1,6 +1,6 @@
 /*  LogicalCompose: the contents of the Quick guide.
 
-    The text is in guide.html; the shortcuts come from the list of commands.
+    The text is in docs/guide.html; the shortcuts come from the list of commands.
     XPCE shows them with its own HTML library, which has no style sheets: the
     look is added here to the parsed HTML.
 */
@@ -14,8 +14,9 @@
 
 :- dynamic guide_file/1.
 
-:- prolog_load_context(directory, Dir),
-   atom_concat(Dir, '/guide.html', File),
+:- use_module(lc_paths).
+:- program_dir(Dir),
+   atom_concat(Dir, '/docs/guide.html', File),
    retractall(guide_file(_)),
    assertz(guide_file(File)).
 
