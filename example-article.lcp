@@ -1,10 +1,11 @@
-% LogicalCompose 10
+% LogicalCompose 11
 % node(Id, Kind, Title), position(Id, X, Y), text(Id, LaTeX)
 % label(Id, Label): the \label of a figure, a table, an equation or a section
 % note(Id, Text): a note on an idea, not printed in the article
 % arrow(From, To, Style, Label): a solid arrow means "From comes before To"
 % why(From, To, Style, Text, By): the reason of an arrow, by author, ai or doubt
 % variable(Name, Arguments, LaTeX): a command of the author
+% code(Name, Language, Code, Stamp): how a variable is computed, in run order
 
 node(18, abstract, "Abstract").
 position(18, 30, 20).
@@ -110,7 +111,7 @@ position(22, 630, 2145).
 text(22, "There are \\kinds{} kinds of ideas: \\headings{} are headings, that is the abstract, a section and a sub-section, and \\contents{} have contents of their own, that is a text, a figure, a table and an equation. The title of a figure or of a table is its caption, and its label is made from the title: it follows the title until a text refers to it, and then it stays. @{}{23}").
 node(36, text, "Variables").
 position(36, 630, 2218).
-text(36, "A number, a name or a notation that comes back can be defined once, as a variable, and used in all the texts. In this article the name of the program, the numbers of the kinds of ideas and the notations $\\before{A}{B}$ and $\\pos{A}$ are variables: to change one, the author changes its definition.\n\nA variable is not an idea, so it is not a node of the graph. Instead, the nodes whose text uses some have a sign, \\emph{x=}, which shows their present values and opens their definitions. The sign follows the text: it appears with the first variable and goes away with the last one. In this way the author sees which ideas a new value touches.").
+text(36, "A number, a name or a notation that comes back can be defined once, as a variable, and used in all the texts. In this article the name of the program, the numbers of the kinds of ideas and the notations $\\before{A}{B}$ and $\\pos{A}$ are variables: to change one, the author changes its definition. A value can also be computed by a piece of R or Python code, which the author runs again when the data change; the two percentages of Section~\\ref{sec:evaluation} are obtained in this way.\n\nA variable is not an idea, so it is not a node of the graph. Instead, the nodes whose text uses some have a sign, \\emph{x=}, which shows their present values and opens their definitions. The sign follows the text: it appears with the first variable and goes away with the last one. In this way the author sees which ideas a new value touches.").
 node(46, text, "Notes and blueprints").
 position(46, 630, 2291).
 text(46, "Each idea can have a note, which is not printed: what the idea must say, a doubt, something to do before submitting. A new article can start from a blueprint, that is a project with the headings of a common kind of article and, in the notes, the questions that each part should answer. There are two, for an empirical study and for a method or a system in computer science. The arrows of a blueprint are ordinary arrows, which the author can delete. @{}{23}").
@@ -150,7 +151,7 @@ position(49, 430, 3066).
 text(49, "We ask three things: whether the program does what Section~\\ref{sec:method} says, how fast it is, and what a small language model can add. For the first question we made 200 random articles of 40 ideas and 40 solid arrows, and changed each one with 200 random actions, \\actions{} in all: moves in the graph (35\\%) and in the text (35\\%), new arrows (15\\%), arrows removed (10\\%), and an idea replaced by another one (5\\%). After each action a separate piece of code, which shares nothing with the functions that decide the order, read the text from top to bottom, looked for solid arrows that go backwards, and compared the order of the text with the heights in the graph. It also judged each refusal: we call it wrong if the action would have broken no arrow or closed no cycle, and a permission wrong if it would have.\n@{}{40} @{requires}{21}").
 node(50, text, "The order is kept").
 position(50, 430, 3169).
-text(50, "No solid arrow ever went backwards, the graph and the text always had the same order, and Table~\\ref{tbl:random-actions-refusals-and} shows no mistake in either direction. The refusals of new arrows are those that would have closed a cycle; 133 more arrows were already there. The other actions, 3\\,993 arrows and 1\\,953 ideas, can never be refused; in 128 cases the new arrow had the same idea at both ends, and nothing was done.\n\nAlmost half of the moves (47\\%) would have broken an arrow. This is not how often an author would be stopped, because an author does not move ideas at random. It says that, with one arrow for each idea, an order chosen without looking at the arrows is easily wrong.\n@{follows from}{41}").
+text(50, "No solid arrow ever went backwards, the graph and the text always had the same order, and Table~\\ref{tbl:random-actions-refusals-and} shows no mistake in either direction. The refused new arrows, \\cyclic\\% of those tried, are those that would have closed a cycle; 133 more arrows were already there. The other actions, 3\\,993 arrows and 1\\,953 ideas, can never be refused; in 128 cases the new arrow had the same idea at both ends, and nothing was done.\n\nAlmost half of the moves (\\movesrefused\\%) would have broken an arrow. This is not how often an author would be stopped, because an author does not move ideas at random. It says that, with one arrow for each idea, an order chosen without looking at the arrows is easily wrong.\n@{follows from}{41}").
 note(50, "The figures come from evaluation/order.pl. Run it again when lc_model.pl changes.").
 node(51, table, "Random actions, refusals and mistakes").
 position(51, 830, 3242).
@@ -314,9 +315,13 @@ bibliography('example-article.bib').
 variable("actions", 0, "40\\,000").
 variable("before", 2, "#1 \\prec #2").
 variable("contents", 0, "4").
+variable("cyclic", 0, "5.2").
 variable("headings", 0, "3").
 variable("ideas", 0, "57").
 variable("kinds", 0, "\\inteval{\\headings+\\contents}").
 variable("model", 0, "\\texttt{gemma4:12b}").
 variable("pos", 1, "\\mathrm{pos}(#1)").
 variable("program", 0, "LogicalCompose").
+variable("movesrefused", 0, "47").
+code("movesrefused", python, "moves = 13923 + 14142      # in the graph and in the text\nrefused = 6084 + 7157\nround(100 * refused / moves)", "3cf953430e6ca9f50548d69ba13ce00393e32314779a6182428d7176a0a661ec").
+code("cyclic", r, "tried <- 5861                # new solid arrows\nrefused <- 302\nround(100 * refused / tried, 1)", "a19e97e646123ba2314b0a36dd0a37d927caca60d6413dc3b50772588b303dba").

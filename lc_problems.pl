@@ -112,6 +112,17 @@ live(Doc, problem(warning, A, Msg)) :-      % the author's reason, or none, clea
     arrow_why(Doc, A-B, _, why(Text, doubt)),
     doc_node(Doc, B, node(_, _, Title, _, _, _)),
     format(string(Msg), "Arrow to \"~w\". AI: ~w", [Title, Text]).
+live(_, problem(warning, Id, Msg)) :-      % a computed variable out of date
+    session_stale(Names),
+    member(Name, Names),
+    session_variable_uses(Name, Uses),
+    ( member(Id, Uses), integer(Id) -> true ; Id = 0 ),
+    (   session_code_error(Name, Error)
+    ->  split_string(Error, "\n", " \t\r", Lines),
+        exclude(==(""), Lines, [First|_]),
+        format(string(Msg), "\\~w not calculated: ~w", [Name, First])
+    ;   format(string(Msg), "\\~w: its value is out of date (Edit > Recalculate, Shift+F10)", [Name])
+    ).
 live(_, problem(warning, Id, Msg)) :-
     session_link_problems(Problems),
     member(Id-Msg, Problems).

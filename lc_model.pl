@@ -492,13 +492,14 @@ save_doc(File, Doc, Settings) :-
     atom_concat(File, '.tmp', Tmp),
     setup_call_cleanup(
         open(Tmp, write, Out, [encoding(utf8)]),
-        ( format(Out, '% LogicalCompose 10~n', []),
+        ( format(Out, '% LogicalCompose 11~n', []),
           format(Out, '% node(Id, Kind, Title), position(Id, X, Y), text(Id, LaTeX)~n', []),
           format(Out, '% label(Id, Label): the \\label of a figure, a table, an equation or a section~n', []),
           format(Out, '% note(Id, Text): a note on an idea, not printed in the article~n', []),
           format(Out, '% arrow(From, To, Style, Label): a solid arrow means "From comes before To"~n', []),
           format(Out, '% why(From, To, Style, Text, By): the reason of an arrow, by author, ai or doubt~n', []),
-          format(Out, '% variable(Name, Arguments, LaTeX): a command of the author~n~n', []),
+          format(Out, '% variable(Name, Arguments, LaTeX): a command of the author~n', []),
+          format(Out, '% code(Name, Language, Code, Stamp): how a variable is computed, in run order~n~n', []),
           forall(member(Fact, Facts),
                  write_term(Out, Fact, [quoted(true), spacing(next_argument),
                                         fullstop(true), nl(true)]))
@@ -550,6 +551,7 @@ setting(F) :- nonvar(F), F = author(N, A, E), string(N), string(A), string(E).
 setting(F) :- nonvar(F), F = template(T), string(T).
 setting(F) :- nonvar(F), F = keyword(K), string(K).
 setting(F) :- nonvar(F), F = variable(N, A, D), string(N), integer(A), between(0, 9, A), string(D).
+setting(F) :- nonvar(F), F = code(N, L, C, S), string(N), memberchk(L, [r, python]), string(C), string(S).
 setting(F) :- nonvar(F), F = proposal(I), integer(I).
 setting(F) :- nonvar(F), F = rewritten(I, Start, New, Old), integer(I), integer(Start), string(New), string(Old).
 setting(F) :- nonvar(F), F = rewritten(I, New, Old), integer(I), string(New), string(Old).   % version 7

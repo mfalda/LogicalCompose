@@ -51,6 +51,9 @@ parameter(labels,    figure,           word,        fig).
 parameter(labels,    table,            word,        tbl).
 parameter(labels,    equation,         word,        eq).
 parameter(files,     recent,           integer(0, 30), 10).
+parameter(code,      r,                line,        '').
+parameter(code,      python,           line,        '').
+parameter(code,      timeout,          integer(1, 3600), 60).
 parameter(pdf,       viewer,           word,        window).
 parameter(pdf,       zoom,             integer(30, 300), 100).
 parameter(figures,   width,            integer(5, 100), 80).

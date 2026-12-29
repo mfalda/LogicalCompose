@@ -156,7 +156,7 @@ latex_name(Name) :-
                      "in", "to", "mod", "bmod", "pi", "mu", "nu", "xi", "sum",
                      "time", "year", "month", "day", "box", "count", "number",
                      "small", "large", "tiny", "text", "space", "hline", "line",
-                     "vector", "index", "font", "mark", "arg", "deg", "ker", "hom",
+                     "vector", "index", "font", "refused", "mark", "arg", "deg", "ker", "hom",
                      "span"]).
 
 

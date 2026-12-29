@@ -27,6 +27,15 @@
             session_variables/1,    % -Variables, see lc_variables
             session_variable_uses/2,    % +Name, -Uses
             session_set_variable/3, % +Old, +Variable, -Result
+            session_codes/1,        % -Codes, those of the computed variables, in run order
+            session_set_code/4,     % +Old, +Variable, +Code, -Result
+            session_move_code/2,    % +Name, +up_or_down
+            session_set_results/3,  % +Codes, +Results, -Failed
+            session_stale/1,        % -Names of the computed variables out of date
+            session_code_error/2,   % ?Name, ?Message of the last run
+            session_trusted/0,      % the code may run
+            session_trust/0,        % allow it
+            preamble_text/1,        % -String, that of the .tex
             session_do/2,           % +Action, -Result
             session_edit/4,         % +Id, +Kind, +Title, +Text
             session_end_edit/0,
@@ -59,6 +68,8 @@
 :- use_module(lc_article).
 :- use_module(lc_transitions).
 :- use_module(lc_variables).
+:- use_module(lc_code).
+:- use_module(lc_latex).
 :- use_module(lc_links).
 
 :- dynamic
@@ -71,6 +82,8 @@
     bib/1,                          % absolute path of the .bib file
     article/1,                      % as in lc_article
     variables/1,                    % as in lc_variables, by name
+    codes/1,                        % code/4 of lc_code, in run order
+    code_error/2,                   % Name, Message
     editing/1,                      % node being typed in
     unsettled/2,                    % Id, its text before other links came in
     link_style/1,                   % solid or dotted
@@ -85,6 +98,8 @@ session_bib(F)   :- bib(F), !.
 session_article(A) :- ( article(A0) -> A = A0 ; no_article(A) ).
 
 session_variables(Vs) :- ( variables(Vs0) -> Vs = Vs0 ; Vs = [] ).
+session_codes(Cs) :- ( codes(Cs0) -> Cs = Cs0 ; Cs = [] ).
+session_code_error(Name, Message) :- code_error(Name, Message).
 
 session_reset :-
     empty_doc(Doc),
@@ -104,10 +119,12 @@ session_number(N) :-
 
 start(Doc, Marks) :-
     flag(lc_session_number, N, N+1),
-    forall(member(G, [past(_), future(_), file(_), dirty, bib(_), article(_), variables(_), editing(_), unsettled(_, _), read_after(_, _), proposal(_), rewritten(_, _, _, _)]), retractall(G)),
+    forall(member(G, [past(_), future(_), file(_), dirty, bib(_), article(_), variables(_), codes(_), code_error(_, _), editing(_), unsettled(_, _), read_after(_, _), proposal(_), rewritten(_, _, _, _)]), retractall(G)),
     forall(member(proposal(Id), Marks), assertz(proposal(Id))),
     findall(variable(N1, A, D), member(variable(N1, A, D), Marks), Variables),
     set_variables(Variables),
+    findall(code(N2, L, C, S), member(code(N2, L, C, S), Marks), Codes),
+    set_codes(Codes),
     convlist(stored_passage(Doc), Marks, Rewritten),
     set_passages(Rewritten),
     forall(member(reread(Id, Before), Marks), assertz(read_after(Id, Before))),
@@ -190,6 +207,23 @@ set_variables(Variables0) :-
     sort(1, @<, Variables0, Variables),     % a name twice only if written by hand
     retractall(variables(_)),
     assertz(variables(Variables)).
+
+%   A code whose variable is not there, as after writing the file by hand,
+%   gets one; a name has only one code
+
+set_codes(Codes0) :-
+    sort(1, @<, Codes0, Once),
+    include([C]>>memberchk(C, Once), Codes0, Codes),
+    retractall(codes(_)),
+    assertz(codes(Codes)),
+    session_variables(Vs0),
+    findall(variable(Name, 0, Unknown),
+            ( unknown_value(Unknown), member(code(Name, _, _, _), Codes),
+              \+ memberchk(variable(Name, _, _), Vs0) ),
+            New),
+    ( New == [] -> true ; append(Vs0, New, Vs), set_variables(Vs) ).
+
+unknown_value("\\textbf{??}").
 
 set_passages(Rewritten) :-
     retractall(rewritten(_, _, _, _)),
@@ -312,7 +346,7 @@ change(Old, New, Rewritten) :-
     now(New, Rewritten).
 
 push_past(Doc, Rewritten) :-
-    session_variables(Vs),
+    state_variables(Vs),
     asserta(past((Doc/Vs)-Rewritten)),
     retractall(future(_)),
     retractall(editing(_)).
@@ -598,6 +632,16 @@ session_variable_uses(Name, Uses) :-
 %   checked Variable with variable_problem/5.
 
 session_set_variable(Old, Variable, Result) :-
+    set_variable(Old, Variable, keep, Result).
+
+%!  session_set_code(+Old, +Variable, +Code, -Result)
+%   As session_set_variable/3, also in one "Undo" step: Code is Language-Text,
+%   or none for a variable that is no longer computed. A new code goes last.
+
+session_set_code(Old, Variable, Code, Result) :-
+    keeping_trust(set_variable(Old, Variable, Code, Result)).
+
+set_variable(Old, Variable, Code, Result) :-
     session_settle_links,
     session_variables(Variables0),
     ( Old == none -> Uses = [], Rest = Variables0
@@ -626,8 +670,136 @@ session_set_variable(Old, Variable, Result) :-
         rewritten_now(Rs0),
         follow(Doc0, Doc, Rs0, Rs),
         push_past(Doc0, Rs0),
+        session_codes(Codes0),
+        new_codes(Code, Old, Variable, Codes0, Codes),
         set_variables(Variables),
+        set_codes(Codes),
+        retractall(code_error(Old, _)),
         now(Doc, Rs)
+    ).
+
+new_codes(keep, Old, Variable, Codes0, Codes) :-
+    (   select(code(Old, L, C, S), Codes0, code(New, L, C, S), Codes1)
+    ->  (   Variable = variable(New, _, _) -> Codes = Codes1
+        ;   exclude({Old}/[code(N, _, _, _)]>>(N == Old), Codes0, Codes)
+        )
+    ;   Codes = Codes0
+    ).
+new_codes(none, Old, _, Codes0, Codes) :-
+    exclude({Old}/[code(N, _, _, _)]>>(N == Old), Codes0, Codes).
+new_codes(Language-Text, Old, variable(New, _, _), Codes0, Codes) :-
+    (   select(code(Old, _, _, S), Codes0, code(New, Language, Text, S), Codes)
+    ->  true
+    ;   append(Codes0, [code(New, Language, Text, "")], Codes)
+    ).
+
+%!  session_move_code(+Name, +Where) is semidet.
+%   One place up or down in the order in which the codes run
+
+session_move_code(Name, Where) :-
+    session_codes(Codes0),
+    move(Where, Name, Codes0, Codes),
+    keeping_trust(( session_doc(Doc),
+                    rewritten_now(Rs),
+                    push_past(Doc, Rs),
+                    set_codes(Codes),
+                    now(Doc, Rs) )).
+
+move(up, Name, Codes0, Codes) :-
+    append(Before, [A, B|After], Codes0),
+    B = code(Name, _, _, _),
+    !,
+    append(Before, [B, A|After], Codes).
+move(down, Name, Codes0, Codes) :-
+    append(Before, [A, B|After], Codes0),
+    A = code(Name, _, _, _),
+    !,
+    append(Before, [B, A|After], Codes).
+
+%!  session_set_results(+Run, +Results, -Failed)
+%
+%   The results of run_codes/3 on Run, in one "Undo" step. Failed are
+%   Name-Message: such a variable keeps its value and stays out of date. What
+%   was changed while the code ran is left out of date too.
+
+session_set_results(Run, Results, Failed) :-
+    session_settle_links,
+    session_codes(Codes0),
+    session_variables(Variables0),
+    code_stamps(Run, Then),
+    code_stamps(Codes0, Now),
+    preamble_text(Preamble),
+    foldl(result(Then, Now, Preamble), Results, Variables0-Codes0-[], Variables-Codes-Failed0),
+    reverse(Failed0, Failed),
+    retractall(code_error(_, _)),
+    forall(member(Name-Message, Failed), assertz(code_error(Name, Message))),
+    (   Variables-Codes == Variables0-Codes0
+    ->  broadcast(lc(marks))
+    ;   session_doc(Doc),
+        rewritten_now(Rs),
+        push_past(Doc, Rs),
+        set_variables(Variables),
+        set_codes(Codes),
+        now(Doc, Rs)
+    ).
+
+result(Then, Now, Preamble, Name-Result, Vs0-Cs0-Failed0, Vs-Cs-Failed) :-
+    (   memberchk(Name-Stamp, Then),
+        memberchk(Name-Stamp, Now),
+        select(variable(Name, 0, _), Vs0, variable(Name, 0, Value), Vs1)
+    ->  (   Result = ok(Value),
+            \+ variable_problem(variable(Name, 0, Value), Name, Vs1, Preamble, _)
+        ->  Vs = Vs1, Failed = Failed0,
+            stamp(Name, Stamp, Cs0, Cs)
+        ;   (   Result = ok(Bad)
+            ->  variable_problem(variable(Name, 0, Bad), Name, Vs0, Preamble, Why),
+                format(string(Message), "the result ~w: ~w", [Bad, Why])
+            ;   Result = error(Message)
+            ),
+            Vs = Vs0, Failed = [Name-Message|Failed0],
+            stamp(Name, "", Cs0, Cs)
+        )
+    ;   Vs = Vs0, Cs = Cs0, Failed = Failed0
+    ).
+
+stamp(Name, Stamp, Codes0, Codes) :-
+    select(code(Name, L, C, _), Codes0, code(Name, L, C, Stamp), Codes),
+    !.
+
+session_stale(Names) :-
+    session_codes(Codes),
+    stale_codes(Codes, Names).
+
+%   What the author writes here stays allowed to run
+
+session_trusted :-
+    session_codes(Codes),
+    code_file(File),
+    code_allowed(File, Codes).
+
+session_trust :-
+    session_codes(Codes),
+    code_file(File),
+    allow_code(File, Codes).
+
+%   The preamble that the .tex will have
+
+preamble_text(Preamble) :-
+    (   session_file(File), project_preamble(File, Pre), exists_file(Pre)
+    ->  read_file_to_string(Pre, Preamble, [encoding(utf8)])
+    ;   default_preamble(Preamble)
+    ).
+
+code_file(File) :-
+    ( file(File0) -> File = File0 ; File = none ).
+
+:- meta_predicate keeping_trust(0).
+
+keeping_trust(Goal) :-
+    (   ( session_codes([]) ; session_trusted )
+    ->  call(Goal),
+        session_trust
+    ;   call(Goal)
     ).
 
 change_in(Change, Id, Doc0, Doc) :-
@@ -656,7 +828,7 @@ session_edit(Id, Kind, Title, Text) :-
         ->  true
         ;   retractall(editing(_)),
             assertz(editing(Id)),
-            session_variables(Vs),
+            state_variables(Vs),
             asserta(past((Doc/Vs)-Rs0))
         ),
         retractall(future(_)),
@@ -684,7 +856,7 @@ session_undo :-
     !,
     session_doc(Now),
     rewritten_now(Rs),
-    session_variables(Vs),
+    state_variables(Vs),
     asserta(future((Now/Vs)-Rs)),
     go_to(State).
 
@@ -696,14 +868,20 @@ session_redo :-
     !,
     session_doc(Now),
     rewritten_now(Rs),
-    session_variables(Vs),
+    state_variables(Vs),
     asserta(past((Now/Vs)-Rs)),
     go_to(State).
 
-go_to((Doc/Variables)-Rewritten) :-
+state_variables(Variables-Codes) :-
+    session_variables(Variables),
+    session_codes(Codes).
+
+go_to((Doc/(Variables-Codes))-Rewritten) :-
     retractall(editing(_)),
     retractall(unsettled(_, _)),
+    retractall(code_error(_, _)),
     set_variables(Variables),
+    set_codes(Codes),
     set_passages(Rewritten),
     set_doc(Doc),
     set_dirty,
@@ -744,8 +922,10 @@ session_save(File) :-
     ( session_bib(Bib) -> true ; Bib = none ),
     rewritten_now(Rewritten),
     session_save_copy(File, Doc, Rewritten, Bib),
+    ( session_trusted -> Trusted = true ; Trusted = false ),
     retractall(file(_)),
     assertz(file(File)),
+    ( Trusted == true -> session_trust ; true ),
     retractall(dirty),
     broadcast(lc(file)).
 
@@ -764,12 +944,14 @@ session_save_copy(File, Doc, Rewritten, Bib0) :-
     findall(reread(Id, Before), marked(Id, Before), Marks),
     findall(proposal(Id), ( proposal(Id), once(doc_node(Doc, Id, _)) ), Proposals),
     session_variables(Variables),
-    append([Settings, Variables, Marks, Proposals, Rewritten], Facts),
+    session_codes(Codes),
+    append([Settings, Variables, Codes, Marks, Proposals, Rewritten], Facts),
     save_doc(File, Doc, Facts).
 
 is_mark(reread(_, _)).
 is_mark(proposal(_)).
 is_mark(variable(_, _, _)).
+is_mark(code(_, _, _, _)).
 is_mark(rewritten(_, _, _)).
 is_mark(rewritten(_, _, _, _)).
 

@@ -17,6 +17,7 @@
 :- use_module(lc_problems).
 :- use_module(lc_article).
 :- use_module(lc_variables).
+:- use_module(lc_code).
 :- use_module(lc_insert).
 
 
@@ -253,30 +254,52 @@ initialise(D, F:frame) :->
     new(_, partof_hyper(F, D, variables, main_window)),
     send(D, transient_for, F),
     send(D, append, label(hint, 'Write \\name{} in the texts: the list after \\ suggests it.')),
-    send(D, append, new(B, list_browser(@default, 80, 9))),
+    send(D, append, new(B, list_browser(@default, 80, 11))),
     send(B, name, variables),
     send(B, select_message, message(D, edit, @arg1?key)),
     send(B, style, used, style(font := bold)),
     send(D, append, new(NI, text_item(name, ''))),
     send(NI, label, 'Name:  \\'),
     send(NI, length, 25),
+    send(D, append, new(L, menu(computed, cycle, message(D, language, @arg1)))),
+    send(L, label, 'Written in:'),
+    forall(member(Value-Text, [latex-'LaTeX', r-'R', python-'Python']),
+           send(L, append, menu_item(Value, @default, Text))),
     send(D, append, new(M, menu(arguments, cycle))),
     send(M, label, 'Arguments:'),
     forall(between(0, 9, I), send(M, append, I)),
     send(D, append, new(DI, text_item(definition, ''))),
     send(DI, label, 'Stands for:'),
     send(DI, length, 60),
+    send(D, append, label(code_hint, 'R or Python code: the value of its last line is the value of the variable')),
+    send(D, append, new(E, editor(@default, 70, 7))),
+    send(E, name, code),
     send(D, append, new(R, label(reporter)), next_row),
     send(R, length, 60),
     send(D, append, button(save, message(D, save))),
     send(D, append, button(new, message(D, empty))),
     send(D, append, button(delete, message(D, remove))),
+    send(D, append, button(move_up, message(D, move, up))),
+    send(D, append, button(move_down, message(D, move, down))),
+    send(D, append, button(recalculate, message(D, recalculate))),
     send(D, append, button(close, message(D, destroy))),
     send(D, default_button, save),
     send(D, resize_message, @nil),
     listen(D, lc(document(_)), send(D, fill)),
     listen(D, lc(text(_, _)), send(D, fill)),
+    listen(D, lc(marks), send(D, fill)),
     send(D, empty).
+
+language(D, L:name) :->
+    "Code fields for R and Python, the others for LaTeX"::
+    ( L == latex -> LaTeX = @on, Code = @off ; LaTeX = @off, Code = @on ),
+    send(?(D, member, arguments), active, LaTeX),
+    send(?(D, member, definition), editable, LaTeX),
+    get(D, member, code, E),
+    send(E, editable, Code),
+    ( Code == @on -> Background = white ; Background = colour('#e8e8e8') ),
+    send(E, background, Background),
+    ( Code == @on -> send(?(D, member, arguments), selection, 0) ; true ).
 
 unlink(D) :->
     unlisten(D),
@@ -302,9 +325,12 @@ fill(D) :->
     session_doc(Doc),
     (   get(D, idea, Id), Id \== @nil -> idea_variables(Doc, Id, Used) ; Used = [] ),
     send(B, clear),
-    forall(member(V, Vs),
+    listed(Vs, Listed),
+    session_stale(Stale),
+    forall(member(V, Listed),
            ( V = variable(Name, _, _),
-             variable_line(V, Line),
+             variable_line(V, Line0),
+             code_mark(Name, Stale, Line0, Line),
              session_variable_uses(Name, Uses),
              include(integer, Uses, Ideas),
              length(Ideas, N),
@@ -331,9 +357,20 @@ edit(D, Name0:name) :->
     send(?(D, member, name), selection, Name),
     send(?(D, member, arguments), selection, N),
     send(?(D, member, definition), selection, Def),
+    session_codes(Codes),
+    ( memberchk(code(Name, Language, Code, _), Codes) -> true ; Language = latex, Code = "" ),
+    send(D, set_code, Language, Code),
     get(D, member, variables, B),
     send(B, selection, Name0),
-    send(D, report, status, '').
+    (   session_code_error(Name, Error)
+    ->  send(D, report, warning, '%s', Error)
+    ;   send(D, report, status, '')
+    ).
+
+set_code(D, Language:name, Code:prolog) :->
+    send(?(D, member, computed), selection, Language),
+    send(?(D, member, code), contents, Code),
+    send(D, language, Language).
 
 empty(D) :->
     "Empty fields, for a new one"::
@@ -341,30 +378,57 @@ empty(D) :->
     send(?(D, member, name), selection, ''),
     send(?(D, member, arguments), selection, 0),
     send(?(D, member, definition), selection, ''),
+    send(D, set_code, latex, ""),
     send(D, fill),
     send(?(D, member, variables), selection, @nil),
     send(D, report, status, ''),
     send(D, keyboard_focus, ?(D, member, name)).
 
+fields(D, Fields:prolog) :<-
+    "variable/3 and the code, or none, as written in the fields"::
+    get(?(D, member, name), selection, V1), plain_text(V1, Name0),
+    split_string(Name0, "", " \t\\", [Name]),
+    get(?(D, member, computed), selection, Language),
+    (   Language == latex
+    ->  get(?(D, member, arguments), selection, N),
+        get(?(D, member, definition), selection, V2), plain_text(V2, Def0),
+        split_string(Def0, "", " \t", [Def]),
+        Code = none
+    ;   N = 0,
+        get(D, editing, Old),
+        session_variables(Vs),
+        ( memberchk(variable(Old, _, Def), Vs) -> true ; unknown_value(Def) ),
+        get(?(D, member, code), contents, V3), plain_text(V3, Text0),
+        split_string(Text0, "", "\r\n", [Text1]),
+        split_string(Text1, "\n", "\r", Lines),
+        atomics_to_string(Lines, "\n", Text),
+        Code = Language-Text
+    ),
+    Fields = fields(variable(Name, N, Def), Code).
+
+changed(D) :->
+    "The fields differ from the variable they are about"::
+    get(D, fields, fields(Variable, Code)),
+    get(D, editing, Old),
+    \+ stored(Old, Variable, Code).
+
 save(D) :->
     "Add the variable in the fields, or change the selected one"::
     send(D, commit_texts),
     get(D, editing, Old),
-    get(?(D, member, name), selection, V1), plain_text(V1, Name0),
-    split_string(Name0, "", " \t\\", [Name]),
-    get(?(D, member, arguments), selection, N),
-    get(?(D, member, definition), selection, V2), plain_text(V2, Def0),
-    split_string(Def0, "", " \t", [Def]),
-    Variable = variable(Name, N, Def),
+    get(D, fields, fields(Variable, Code)),
+    Variable = variable(Name, N, _),
     session_variables(Vs),
     preamble_text(Preamble),
-    (   memberchk(Variable, Vs), Old == Name
+    (   stored(Old, Variable, Code)
     ->  send(D, report, status, 'Nothing has changed')
     ;   variable_problem(Variable, Old, Vs, Preamble, Message)
     ->  send(D, report, warning, '%s', Message)
+    ;   Code = _-Text, split_string(Text, "", " \t\r\n", [""])
+    ->  send(D, report, warning, 'Write the code')
     ;   session_end_edit,
         ( memberchk(variable(Old, N0, _), Vs) -> true ; N0 = N ),
-        session_set_variable(Old, Variable, Result),
+        session_set_code(Old, Variable, Code, Result),
         (   Result == ok
         ->  send(D, slot, editing, Name),
             send(D, fill),
@@ -372,12 +436,34 @@ save(D) :->
             (   N0 \== N, Uses \== []
             ->  send(D, report, warning,
                      'Saved, but \\%s is already in use: check its arguments there', Name)
+            ;   Code \== none
+            ->  send(D, report, status, 'Saved: Recalculate gives it its value')
             ;   Old \== none, Old \== Name
             ->  send(D, report, status, 'Now \\%s, also in the texts', Name)
             ;   send(D, report, status, 'Saved')
             )
         ;   send(D, refused, Old, Result)
         )
+    ).
+
+move(D, Where:name) :->
+    "The order in which the codes run"::
+    get(D, editing, Name),
+    (   Name \== none, session_move_code(Name, Where)
+    ->  send(D, report, status, '')
+    ;   send(D, report, status, 'Select a variable in R or Python that can go %s', Where)
+    ).
+
+recalculate(D) :->
+    "Keep what is in the fields, then run all the codes"::
+    (   get(D, fields, fields(variable(Name, _, _), Code)), Code \== none, Name \== "",
+        send(D, changed)
+    ->  send(D, save)
+    ;   true
+    ),
+    (   get(D, fields, fields(_, C)), C \== none, send(D, changed)
+    ->  true                                    % the reason is on the screen
+    ;   send(D?main_window, recalculate)
     ).
 
 remove(D) :->
@@ -388,7 +474,7 @@ remove(D) :->
     ->  send(D, report, status, 'Select a variable first')
     ;   session_end_edit,
         session_variable_uses(Old, Uses),
-        session_set_variable(Old, none, Result),
+        session_set_code(Old, none, none, Result),
         (   Result == ok
         ->  send(D, empty),
             (   Uses == []
@@ -422,13 +508,81 @@ refused(D, Name:name, Why:prolog) :->
 
 :- pce_end_class(lc_variables_dialog).
 
-%   The preamble that the .tex will have
+stored(Old, Variable, Code) :-
+    Variable = variable(Old, _, _),
+    session_variables(Vs),
+    memberchk(Variable, Vs),
+    session_codes(Codes),
+    (   memberchk(code(Old, L, T, _), Codes) -> Code == L-T ; Code == none ).
 
-preamble_text(Preamble) :-
-    (   session_file(File), project_preamble(File, Pre), exists_file(Pre)
-    ->  read_file_to_string(Pre, Preamble, [encoding(utf8)])
-    ;   default_preamble(Preamble)
+unknown_value("\\textbf{??}").
+
+%   Those in LaTeX by name, then the computed ones in the order in which they run
+
+listed(Vs, Listed) :-
+    session_codes(Codes),
+    exclude({Codes}/[variable(N, _, _)]>>memberchk(code(N, _, _, _), Codes), Vs, Plain),
+    findall(V, ( member(code(N, _, _, _), Codes), V = variable(N, _, _), memberchk(V, Vs) ),
+            Computed),
+    append(Plain, Computed, Listed).
+
+code_mark(Name, Stale, Line0, Line) :-
+    session_codes(Codes),
+    (   memberchk(code(Name, Language, _, _), Codes)
+    ->  code_language(Language, Label),
+        (   session_code_error(Name, _) -> State = ", failed"
+        ;   memberchk(Name, Stale) -> State = ", to be calculated"
+        ;   State = ""
+        ),
+        format(string(Line), "~w   [~w~w]", [Line0, Label, State])
+    ;   Line = Line0
     ).
+
+
+                /*******************************
+                *        BEFORE IT RUNS        *
+                *******************************/
+
+:- pce_begin_class(lc_consent_dialog, dialog, "Allow the code of a project to run").
+
+initialise(D, F:frame, Codes:prolog) :->
+    send_super(D, initialise, 'Run this code?'),
+    send(D, transient_for, F),
+    send(D, modal, transient),
+    send(D, append, label(hint1, 'This project computes variables with code, which can do anything on this computer.')),
+    send(D, append, label(hint2, 'Run it only if you wrote it or you trust where the project comes from.')),
+    send(D, append, new(E, editor(@default, 70, 15))),
+    findall(Part,
+            ( member(code(Name, Language, Code, _), Codes),
+              code_language(Language, Label),
+              format(string(Part), "# \\~w (~w)~n~w~n~n", [Name, Label, Code]) ),
+            Parts),
+    atomics_to_string(Parts, All),
+    send(E, contents, All),
+    send(E, editable, @off),
+    send(E, caret, 0),
+    send(D, append, button(run_it, message(D, return, @on))),
+    send(D, append, button(cancel, message(D, return, @off))),
+    send(D, done_message, message(D, return, @off)) .
+
+:- pce_end_class(lc_consent_dialog).
+
+:- pce_begin_class(lc_stale_dialog, dialog, "Values out of date before a PDF").
+
+initialise(D, F:frame, Names:prolog) :->
+    send_super(D, initialise, 'Values out of date'),
+    send(D, transient_for, F),
+    send(D, modal, transient),
+    atomic_list_concat(Names, ', \\', List),
+    format(string(Text), "Not calculated since the code changed: \\~w", [List]),
+    send(D, append, label(hint, Text)),
+    send(D, append, button(calculate_now, message(D, return, now))),
+    send(D, append, button(use_old_values, message(D, return, old))),
+    send(D, append, button(cancel, message(D, return, cancel))),
+    send(D, default_button, calculate_now).
+
+:- pce_end_class(lc_stale_dialog).
+
 
 
 

@@ -5,6 +5,7 @@ example.log
 example.synctex.gz
 *.pdf
 recent-files.txt
+code-allowed.txt
 ROADMAP.md
 TEST_PLAN.md
 *-references.bib

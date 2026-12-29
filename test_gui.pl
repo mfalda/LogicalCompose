@@ -13,6 +13,7 @@
 :- use_module(lc_session).
 :- use_module(lc_problems).
 :- use_module(lc_refs).
+:- use_module(lc_code).
 :- use_module(logicalcompose).
 
 :- initialization(check, main).
@@ -399,6 +400,31 @@ fields(D, Name, N, Def) :-
     get(D, member, name, NI), send(NI, selection, Name),
     get(D, member, arguments, M), send(M, selection, N),
     get(D, member, definition, DI), send(DI, selection, Def).
+
+%   A variable computed with Python: written in the window, then calculated
+
+gui_test(computed_variable, F) :-
+    lc_code:consent_file(Old), tmp_file(consent, New),
+    retractall(lc_code:consent_file(_)), assertz(lc_code:consent_file(New)),
+    call_cleanup(computed(F),
+                 ( retractall(lc_code:consent_file(_)), assertz(lc_code:consent_file(Old)) )).
+
+computed(F) :-
+    send(F, edit_variables), get(F, hypered, variables, D), serve(0.2),
+    send(D, empty), get(D, member, name, NI), send(NI, selection, mean),
+    send(D, set_code, python, "v = [2, 4, 9]\nsum(v) / len(v)"),
+    send(D, save),
+    session_variables(V0), memberchk(variable("mean", 0, "\\textbf{??}"), V0),
+    session_stale(["mean"]),
+    send(D, recalculate), wait_values(100),
+    session_variables(V1), memberchk(variable("mean", 0, "5"), V1), session_stale([]),
+    session_undo, session_undo,                    % leave no variable behind
+    session_codes([]),
+    send(D, destroy).
+
+wait_values(N) :-
+    serve(0.1),
+    (   logicalcompose:computing(_) -> N > 0, M is N-1, wait_values(M) ; true ).
 
 %   Secondary windows and dialogs: one of each, destroyed with their owner
 

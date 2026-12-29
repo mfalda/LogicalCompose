@@ -33,6 +33,7 @@
 :- use_module(lc_refs).
 :- use_module(lc_article).
 :- use_module(lc_variables).
+:- use_module(lc_code).
 :- use_module(lc_ai).
 :- use_module(lc_canvas).
 :- use_module(lc_texts).
@@ -2123,7 +2124,60 @@ tex_file(_F, Tex:name) :<-
     file_name_extension(Base, _, File),
     file_name_extension(Base, tex, Tex).
 
+recalculate(F, Then:[name]) :->
+    "Run the R and Python code of the variables, in a thread; then, maybe, the PDF"::
+    send(F, commit),
+    session_end_edit,
+    session_codes(Codes),
+    (   Codes == []
+    ->  send(F, report, status, 'No variable is computed with R or Python (F10)')
+    ;   computing(_)
+    ->  send(F, report, warning, 'Already calculating')
+    ;   allowed(F, Codes)
+    ->  code_folder(Folder),
+        session_number(N),
+        assertz(computing(N)),
+        ( Then == @default -> After = none ; After = Then ),
+        send(F, report, progress, 'Calculating ...'),
+        thread_create(run_in_background(F, N, Codes, Folder, After), _, [detached(true)])
+    ;   send(F, report, status, 'The code was not run')
+    ).
+
+calculated(F, N:int, Codes:prolog, Outcome:prolog, Then:name) :->
+    retractall(computing(N)),
+    (   session_number(N)
+    ->  (   Outcome = results(Results)
+        ->  session_set_results(Codes, Results, Failed),
+            (   Failed = [Name-Why|_]
+            ->  length(Failed, Count),
+                first_line(Why, Line),
+                send(F, report, warning, '%d not calculated. \\%s: %s', Count, Name, Line)
+            ;   send(F, report, status, 'Values calculated')
+            ),
+            ( Then == pdf -> send(F, make_pdf) ; true )
+        ;   Outcome = exception(E),
+            send(F, report_error, 'Not calculated', E)
+        )
+    ;   true                                    % another project is open now
+    ).
+
 pdf(F) :->
+    "Ask about values out of date, then compile"::
+    send(F, commit),
+    session_end_edit,
+    session_stale(Stale),
+    (   Stale == []
+    ->  send(F, make_pdf)
+    ;   new(D, lc_stale_dialog(F, Stale)),
+        get(D, confirm_centered, F?area?center, Answer),
+        send(D, destroy),
+        (   Answer == now -> send(F, recalculate, pdf)
+        ;   Answer == old -> send(F, make_pdf)
+        ;   true
+        )
+    ).
+
+make_pdf(F) :->
     "Compile in a thread, so the window does not freeze"::
     send(F, export),
     get(F, tex_file, Tex),
@@ -2161,3 +2215,41 @@ compiled(F, Result:prolog) :->
 
 
 :- pce_end_class(lc_frame).
+
+%   The session number of the project whose code is running
+
+:- dynamic computing/1.
+
+allowed(_, _) :-
+    session_trusted,
+    !.
+allowed(F, Codes) :-
+    new(D, lc_consent_dialog(F, Codes)),
+    get(D, confirm_centered, F?area?center, Answer),
+    send(D, destroy),
+    Answer == @on,
+    session_trust.
+
+code_folder(Folder) :-
+    (   session_file(File)
+    ->  file_directory_name(File, Folder)
+    ;   working_directory(Folder, Folder)
+    ).
+
+run_in_background(F, N, Codes, Folder, Then) :-
+    catch(( run_codes(Codes, Folder, Results), Outcome = results(Results) ),
+          E, Outcome = exception(E)),
+    in_pce_thread(finish_run(F, N, Codes, Outcome, Then)).
+
+finish_run(F, N, Codes, Outcome, Then) :-
+    (   object(F)
+    ->  send(F, calculated, N, Codes, Outcome, Then)
+    ;   retractall(computing(N))
+    ).
+
+first_line(Text, Line) :-
+    split_string(Text, "\n", " \t\r", Lines),
+    member(Line, Lines),
+    Line \== "",
+    !.
+first_line(Text, Text).

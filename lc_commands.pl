@@ -46,6 +46,7 @@ command(edit,   find,                'Find and replace...',       'Ctrl+F').
 command(edit,   find_next,           'Find next',                 'F3').
 command(edit,   -,                   -,                           -).
 command(edit,   edit_variables,      'Variables...',              'F10').
+command(edit,   recalculate,         'Recalculate R and Python values', 'Shift+F10').
 command(edit,   -,                   -,                           -).
 command(edit,   selected_kind,       'Kind of idea',              -).
 command(edit,   edit_selected_note,  'Note of the idea...',       'Shift+F2').
@@ -117,6 +118,7 @@ tool(redo,             'redo.svg',           'Redo what was undone (Ctrl+Y)').
 tool(delete_selection, 'tool/trashcan.svg',   'Delete the selected idea or arrow (Canc)').
 tool(find,             'find.svg',           'Find and replace (Ctrl+F)').
 tool(edit_variables,   'variables.svg',      'Variables: your own commands for the texts (F10)').
+tool(recalculate,      'recalculate.svg',    'Recalculate the variables computed with R or Python (Shift+F10)').
 tool(toggle_style,     state(solid),         '').
 tool(new_node,         'tool/pencil.svg',     'New idea (Ctrl+I)').
 tool(new_figure,       'figure.svg',         'New figure from an image file, or another image for the selected one').

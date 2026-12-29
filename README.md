@@ -100,7 +100,23 @@ fill in three fields:
   read the values, or click it to open the window.
 
 In LaTeX each variable is a `\newcommand` of the article. `example-article.lcp` has
-nine of them.
+eleven of them.
+
+### Values computed with R or Python
+
+In the same window, set *Written in* to R or Python and write the code: the value of its
+last line becomes the value of the variable. In `example-article.lcp`, `\refused` is
+computed with Python and `\cyclic` with R.
+
+- Edit > Recalculate R and Python values (Shift+F10) runs the codes in the order of the
+  list, those of one language in one session. R and Python share nothing.
+- The values are saved in the `.lcp`: a project opens, and makes its PDF, without R or
+  Python. A value whose code has changed is marked, and Create PDF asks what to do.
+  Changes in data files are not noticed.
+- The code of a project that you did not write is shown to you before it runs, and runs
+  only if you allow it.
+- If `Rscript` or `python` are not in the PATH, give their path under `[code]` in
+  `logicalcompose.ini`.
 
 ## Main shortcuts
 
@@ -117,6 +133,7 @@ nine of them.
 | Ctrl+R | Transition of the selected idea read again |
 | Ctrl+G | Ask the AI about the selected idea |
 | F10 | Variables |
+| Shift+F10 | Recalculate the R and Python values |
 | Shift+F9, or double-click it | Highlight what is linked to an idea |
 | F9 | Show or hide the arrows of `\ref` |
 | F6 | LaTeX source of the whole article |

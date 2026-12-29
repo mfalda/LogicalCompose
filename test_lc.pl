@@ -21,6 +21,7 @@
 :- use_module(lc_ai).
 :- use_module(lc_article).
 :- use_module(lc_variables).
+:- use_module(lc_code).
 :- use_module(lc_links).
 :- use_module(lc_render).
 :- use_module(lc_problems).
@@ -746,6 +747,128 @@ test(compiled, [condition(absolute_file_name(path(pdftotext), _, [access(execute
     delete_directory_and_contents(Dir2), delete_directory_and_contents(Dir).
 
 :- end_tests(variables).
+
+%   Variables computed with R or Python. What may run is kept in a file of the
+%   test, not in that of the program.
+
+:- begin_tests(code, [setup(own_consent(Old)), cleanup(old_consent(Old))]).
+
+own_consent(Old) :-
+    lc_code:consent_file(Old),
+    tmp_file(consent, New),
+    retractall(lc_code:consent_file(_)),
+    assertz(lc_code:consent_file(New)).
+
+old_consent(Old) :-
+    retractall(lc_code:consent_file(_)),
+    assertz(lc_code:consent_file(Old)),
+    session_reset.
+
+has(Language) :-
+    catch(run_codes([code("x", Language, "1", "")], '.', ["x"-ok("1")]), _, fail).
+
+box(Name, Language, Code) :-
+    session_set_code(none, variable(Name, 0, "\\textbf{??}"), Language-Code, ok).
+
+calculate(Failed) :-
+    session_codes(Codes),
+    run_codes(Codes, '.', Results),
+    session_set_results(Codes, Results, Failed).
+
+value(Name, Value) :-
+    session_variables(Vs), memberchk(variable(Name, 0, Value), Vs).
+
+test(stale_follows_the_order) :-            % a change marks it and those below, of its language
+    session_reset,
+    box("xa", python, "1"), box("xb", r, "2"), box("xc", python, "3"),
+    session_codes(Cs0), code_stamps(Cs0, Ss),
+    maplist({Ss}/[code(N, L, C, _), code(N, L, C, S)]>>memberchk(N-S, Ss), Cs0, Cs),
+    once(stale_codes(Cs, [])),                                  % null control
+    once(select(code("xa", L, _, S), Cs, code("xa", L, "10", S), Cs1)),
+    stale_codes(Cs1, Stale), assertion(Stale == ["xa", "xc"]).
+
+test(undo_rename_delete) :-
+    session_reset, box("xa", python, "1"), box("xb", python, "2"),
+    session_move_code("xb", up), order(O1), assertion(O1 == ["xb", "xa"]),
+    session_undo, order(O2), assertion(O2 == ["xa", "xb"]),
+    session_set_variable("xa", variable("xz", 0, "\\textbf{??}"), ok), order(O3), assertion(O3 == ["xz", "xb"]),
+    session_set_variable("xz", none, ok), order(O4), assertion(O4 == ["xb"]),
+    session_undo, order(O5), assertion(O5 == ["xz", "xb"]).
+
+order(Names) :-
+    session_codes(Cs), findall(N, member(code(N, _, _, _), Cs), Names).
+
+test(saved_with_value_and_code) :-
+    session_reset, box("xa", python, "x = 'à'\nx"),
+    session_codes(Codes),
+    session_set_results(Codes, ["xa"-ok("7.5")], []),
+    tmp_file_stream(File, O, [extension(lcp), encoding(utf8)]), close(O),
+    call_cleanup(( session_save(File), session_reset, session_load(File),
+                   session_codes(Loaded), value("xa", V), session_stale(Stale) ),
+                 delete_file(File)),
+    assertion(V == "7.5"), assertion(Stale == []),
+    assertion(Loaded = [code("xa", python, "x = 'à'\nx", _)]).
+
+test(allowed_only_what_was_seen) :-
+    tmp_file(project, File),
+    Codes = [code("xa", python, "1", "")],
+    \+ code_allowed(File, Codes),
+    allow_code(File, Codes), code_allowed(File, Codes),
+    code_allowed(File, [code("xb", python, "1", "other value")]),
+    \+ code_allowed(File, [code("xa", python, "2", "")]),
+    \+ code_allowed('another.lcp', Codes).
+
+test(code_of_others_needs_consent) :-
+    session_reset, box("xa", python, "1"),
+    assertion(session_trusted),                                  % written here
+    tmp_file_stream(File, O, [extension(lcp), encoding(utf8)]), close(O),
+    call_cleanup(( session_save(File), assertion(session_trusted),
+                   tmp_file_stream(Other, O2, [extension(lcp), encoding(utf8)]), close(O2),
+                   copy_file(File, Other), session_reset, session_load(Other),
+                   assertion(\+ session_trusted),
+                   box("xb", python, "2"), assertion(\+ session_trusted),
+                   delete_file(Other) ),
+                 delete_file(File)).
+
+test(python, [condition(has(python))]) :-
+    session_reset,
+    box("xa", python, "import math\nv = [2.0, 3.5]\nv"),
+    box("xb", python, "total = sum(v)"),                        % sees those above
+    box("xc", python, "math.pi"),
+    box("xd", python, "'città, 50\\\\%'"),
+    calculate(Failed), assertion(Failed == []),
+    value("xa", A), value("xb", B), value("xc", C), value("xd", D),
+    assertion([A, B, C, D] == ["2, 3.5", "5.5", "3.14159265359", "città, 50\\%"]),
+    session_stale(S), assertion(S == []).
+
+test(python_errors, [condition(has(python))]) :-          % the others still run
+    session_reset,
+    box("xa", python, "y"), box("xb", python, "y = 4\ny"),
+    box("xc", python, "'50%'"), box("xd", python, "float('nan')"), box("xe", python, "print(1)"),
+    calculate(Failed), pairs_keys(Failed, Names),
+    assertion(Names == ["xa", "xc", "xd", "xe"]),
+    value("xa", A), value("xb", B), assertion(A-B == "\\textbf{??}"-"4"),
+    session_stale(S), assertion(S == Names).
+
+test(python_stopped, [condition(has(python))]) :-
+    lc_config:ensure_loaded_config,
+    setup_call_cleanup(
+        asserta(lc_config:value(code, timeout, 2), Ref),
+        run_codes([code("xa", python, "while True: pass\n1", "")], '.', [_-R]),
+        erase(Ref)),
+    assertion(R == error("stopped after 2 seconds")).
+
+test(r, [condition(has(r))]) :-
+    session_reset,
+    box("xa", r, "v <- c(1500000, 0.25)\nv"),
+    box("xb", r, "sum(v)"),
+    box("xc", r, "\"città\""),
+    box("xd", r, "nothing_here"),
+    calculate(Failed), pairs_keys(Failed, Names), assertion(Names == ["xd"]),
+    value("xa", A), value("xb", B), value("xc", C),
+    assertion([A, B, C] == ["1500000, 0.25", "1500000.25", "città"]).
+
+:- end_tests(code).
 
 :- begin_tests(syntax).
 

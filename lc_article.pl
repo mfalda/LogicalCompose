@@ -98,7 +98,7 @@ line_author(Line, Author) :-
     parts_author([Name|Fields], "; ", Author).
 
 parts_author([Name|Fields], Sep, author(Name, Affiliation, Email)) :-
-    (   append(Before, [Last], Fields), is_address(Last)
+    (   append(Before, [Last], Fields), email_address(Last)
     ->  Email = Last
     ;   Email = "", Before = Fields
     ),
@@ -107,7 +107,7 @@ parts_author([Name|Fields], Sep, author(Name, Affiliation, Email)) :-
 
 %   "E-mail: a@b.c" is a line to be printed as it is
 
-is_address(S) :-
+email_address(S) :-
     sub_string(S, _, _, _, "@"),
     \+ ( member(Blank, [" ", "\t"]), sub_string(S, _, _, _, Blank) ).
 
