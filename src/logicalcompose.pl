@@ -1460,7 +1460,7 @@ refused(F, Result:prolog) :->
          'Move cancelled: "%s" must come before "%s"', TA, TB).
 
 about(F) :->
-    "Name, short description, author and licence"::
+    "Name, short description, author, citation and licence"::
     ( get(F, hypered, about_dialog, D)
     -> send(D?frame, expose)
     ; new(D, dialog('About LogicalCompose')),
@@ -1470,6 +1470,8 @@ about(F) :->
 settle the logic before the prose: a graph of the ideas and the\n\
 text of the article, kept in step.')),
         send(D, append, label(author, 'Author: Marco Falda')),
+        send(D, append, label(cite, 'To cite: Marco Falda, LogicalCompose (2026),\n\
+https://github.com/mfalda/LogicalCompose (see CITATION.cff).')),
         send(D, append, label(licence, 'Copyright (C) 2026 Marco Falda. Free software, without any\n\
 warranty, under the GNU General Public License, version 3 only.')),
         send(D, append, button(close, message(D, destroy))),

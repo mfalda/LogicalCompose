@@ -154,7 +154,7 @@ The menus and the Quick guide show all of them.
 - For the PDF and the rendered text: `latexmk`, `pdflatex`, `bibtex`,
   `pdftocairo` and `synctex` in the PATH. Developed with MiKTeX 24.1.
 - Optional, for the AI menu: [Ollama](https://ollama.com), running, with at least
-  one model. Tried with version 0.40.25 and `gemma4:12b`.
+  one model. Tried with version 0.40.26 and `gemma4:12b`.
 
 This is a young project, tried on one Windows computer. The first versions also
 ran on Linux; this one has not been tried there, nor on macOS.

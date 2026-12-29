@@ -219,13 +219,13 @@ wait(PID, End, Status) :-
         wait(PID, End, Status)
     ).
 
-%   The program named in the .ini; if none, the one in the PATH
+%   The program named in the .ini, if it is there; otherwise the one in the PATH
 
 program(Language, Program) :-
     config(code, Language, Set),
-    (   Set \== ''
-    ->  Program = Set
-    ;   default_program(Language, Name),
+    ( Set \== '', expand_file_name(Set, [File|_]), exists_file(File)
+    -> Program = File
+    ; default_program(Language, Name),
         Program = path(Name)
     ).
 

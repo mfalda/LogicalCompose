@@ -3,14 +3,16 @@
 \newcommand{\actions}{40\,000}
 \newcommand{\before}[2]{#1 \prec #2}
 \newcommand{\contents}{4}
+\newcommand{\cyclic}{5.2}
 \newcommand{\headings}{3}
 \newcommand{\ideas}{57}
 \newcommand{\kinds}{\inteval{\headings+\contents}}
 \newcommand{\model}{\texttt{gemma4:12b}}
+\newcommand{\movesrefused}{47}
 \newcommand{\pos}[1]{\mathrm{pos}(#1)}
 \newcommand{\program}{LogicalCompose}
-\title{LogicalCompose: from a graph of ideas to an article}
-\author{Marco Falda\\ \and Dept. of Neuroscience\\ \and University of Padova\\ \and email: marco.falda@unipd.it}
+\title{LogicalCompose: From a Graph of Ideas to an Article}
+\author{Marco Falda\\ Dept. of Neuroscience\\ University of Padova\\ \texttt{marco.falda@unipd.it}}
 \begin{document}
 \maketitle
 
@@ -19,13 +21,13 @@
 
 
 % [node 33] Problem
-\textbf{Problem:} The ideas of an article form a network, in which some must come before others and some are only related, but its text is a single line. While the text is written and rearranged, nothing in a word processor keeps the first in agreement with the second.
+\textbf{Problem:} The ideas of a scientific article form a network of logical dependencies and looser relations, whereas the finished text is strictly linear. As the text is drafted and rearranged, conventional editors do nothing to ensure that its linear order respects those dependencies.
 
 % [node 34] Program
-\textbf{Program:} \program{} is an editor in which the author draws this network as a graph and writes the text of each idea. Solid arrows say what must come first, dotted ones only that two ideas are related. The two views are kept in step, and an action that would put an idea before one that it depends on is refused.
+\textbf{Program:} \program{} is a \LaTeX{} editor in which the author represents this network as a directed graph and writes the prose of each idea. Solid arrows encode binding precedence constraints, whereas dotted arrows indicate non-binding conceptual relations. The graph and the linear text remain synchronized, and any edit that would place an idea before a prerequisite is rejected.
 
 % [node 35] Results
-\textbf{Results:} In \actions{} random actions on random articles the order was never broken, and no action was refused without reason. No study with users has been done: we make no claim about how much the program helps to write. This article is itself a project of \program{}, from which its \LaTeX{} was made.
+\textbf{Results:} Across \actions{} randomized operations on synthetic articles, the precedence invariant was never violated and no valid operation was erroneously rejected. No user study has yet been conducted, so we make no claim regarding writing effectiveness. This article was authored in \program{}, which generated its \LaTeX{} source.
 
 \providecommand\keywordsname{Keywords}%
 \par\medskip\noindent\textbf{\keywordsname:} scientific writing, \LaTeX{}, directed graphs, topological sorting, writing tools\par
@@ -36,13 +38,13 @@
 
 
 % [node 2] From a network to a line
-The ideas of an article are related to one another in many ways, while its text is a single line. How to go from the first to the second is an old question for writing programs \cite{smith1987,sharples1994}, and recent ones keep a diagram and the text side by side \cite{zhang2023,treewriter2026,logictree2026}. In these programs the author, or an algorithm, decides the order. As far as we could find, none of them refuses an order in which an idea comes before another one that it needs.
+The ideas underlying a scientific article are interconnected in non-linear ways, whereas the resulting text must be presented as a linear sequence. Linearizing a network of ideas is a long-standing problem in writing environments \cite{smith1987,sharples1994}, and recent tools maintain a visual representation alongside the prose \cite{zhang2023,treewriter2026,logictree2026}. In these systems, the linear order is chosen either manually by the author or heuristically by an algorithm. To the best of our knowledge, none enforces author-defined precedence constraints by rejecting orderings that place an idea before one of its prerequisites.
 
 % [node 39] What this article adds
-This article presents \program{}, an editor in which the order of the text always respects the arrows that the author has declared binding. It makes three contributions: a model with two kinds of arrow, one that limits the order and one that does not; a program in which the graph and the \LaTeX{} text are two views of that model, and either of them can be changed; and a check, on random articles, that no action breaks the order.
+This article introduces \program{}, a writing environment in which the linear order of the text is guaranteed to satisfy every binding dependency declared by the author. We make three contributions: (i)~a document model with two arrow types, distinguishing binding precedence constraints from non-binding associative links; (ii)~an implementation in which the dependency graph and the \LaTeX{} manuscript act as synchronized, bidirectionally editable views of that model; and (iii)~an automated property-based verification on synthetic articles confirming that no editing operation violates the precedence invariant.
 
 % [node 19] Plan of the article
-Section~\ref{sec:related-work} tells what other programs do. Section~\ref{sec:method} says what the logical order is and when it exists, and Section~\ref{sec:the-program} describes the program. Section~\ref{sec:evaluation} measures whether it keeps the order, how fast it is, and what a small language model can add. Section~\ref{sec:comparison} compares it with five others, and Section~\ref{sec:limits} says what it does not do.
+The remainder of the article is organized as follows. Section~\ref{sec:related-work} reviews related writing environments. Section~\ref{sec:method} formalizes the precedence model and establishes when a valid linear order exists, and Section~\ref{sec:the-program} describes the design and features of \program{}. Section~\ref{sec:evaluation} evaluates invariant preservation, reordering latency, and the reliability of optional local language-model assistance. Section~\ref{sec:comparison} compares \program{} against five existing systems, and Section~\ref{sec:limits} discusses current limitations.
 
 % [node 40] Related work
 \section{Related work}
@@ -50,20 +52,20 @@ Section~\ref{sec:related-work} tells what other programs do. Section~\ref{sec:me
 
 
 % [node 41] Networks of notes
-WE \cite{smith1987} has one mode for each stage of the work. Notes are first linked freely; then the author copies them into a tree, where each note has one place; the text is read from the tree, from top to bottom. If the network has a cycle, the links that cross the tree are cut.
+The Writing Environment (WE) \cite{smith1987} assigns a distinct mode to each stage of authoring. Ideas are first linked freely in a network and then copied into a tree where each node occupies a single position; the linear text is obtained by traversing that tree from top to bottom, cutting any cyclic or crossing links.
 
-The Writer's Assistant goes from the network to the line without the author. Sharples and colleagues \cite{sharples1994} compared two algorithms that follow the links, each with a priority that depends on its type; the network may have cycles, and the writer can tie a note to a place in the structure of the document. In a first experiment the better one was a best-first search; in a second one, with networks that the subjects had made themselves, the difference was not significant, and an order made by hand got higher marks than both. The priorities are preferences: they lead to an order, but do not forbid one.
+The Writer's Assistant converts a network of notes into a linear text automatically. Sharples et~al.\ \cite{sharples1994} compared two traversal algorithms guided by priorities based on link type, allowing cycles and letting the writer anchor notes to fixed positions in the document structure. In an initial experiment, best-first search performed better; in a second study on networks built by the participants, the difference between algorithms was not statistically significant, and manual ordering outperformed both. Crucially, link priorities act as soft preferences that guide linearization rather than hard constraints that forbid invalid orderings.
 
 % [node 42] Trees beside the text
-VISAR \cite{zhang2023} shows a tree of arguments next to the text, and a language model drafts the text from the tree. Its authors name structures other than trees, such as directed graphs, as work to be done. TreeWriter \cite{treewriter2026} also keeps the document as a tree and reads the text from it in order. LogicTree \cite{logictree2026} is the closest to our work: it adds to the tree typed relations between claims, evidence and other parts of an argument, and works inside a \LaTeX{} editor. There a language model proposes the relations and reports the faults of the argument. The relations do not decide the order, which is that of the tree.
+VISAR \cite{zhang2023} displays a hierarchical argument tree alongside the text and uses a language model to prototype drafts from it; its authors explicitly note non-tree structures, such as directed graphs, as future work. TreeWriter \cite{treewriter2026} likewise represents the document as a mutable outline tree and linearizes the prose in tree order. LogicTree \cite{logictree2026} is closest to our approach: integrated into an online \LaTeX{} editor, it augments a hierarchical object tree with typed rhetorical relations between claims, evidence, and other argument components, using a language model to suggest relations and flag argumentative issues. Even there, however, the linear order is determined by the tree rather than enforced by the relations.
 
-In Visual Story-Writing \cite{masson2025} the author changes a story through a graph of its characters, a map or a timeline. There the diagram is about what the text tells, not about what must be read first.
+In Visual Story-Writing \cite{masson2025}, the author revises a narrative by manipulating character graphs, spatial maps, and event timelines. Those visual representations model the content of the story rather than logical reading prerequisites between textual units.
 
 % [node 43] Ordering by constraints
-To put sentences in order by constraints is not new either. Prabhumoye and colleagues \cite{prabhumoye2020} predict, for each pair of sentences, which one comes first, and find the whole order with a topological sort. Their aim is to recover the order of a given text. Here the constraints are not predicted: the author draws them, and they hold while the text is being written.
+Formulating text ordering as a constraint-satisfaction problem is not new either. Prabhumoye et~al.~\cite{prabhumoye2020} predict pairwise precedence relations between sentences and reconstruct a global sequence via topological sorting. Whereas their objective is to recover the original order of an existing text, in \program{} the precedence constraints are authored explicitly and maintained continuously as the manuscript evolves.
 
 % [node 44] Room for a third choice
-Between a network whose links only advise and a tree in which every place is fixed there is room for a third choice: a network in which the author says which relations bind the order, and is free in all the rest. We have not found a writing program that offers it; our search was not systematic.
+Between an unconstrained network whose links serve only as advisory hints and a strict tree in which every position is rigidly fixed lies a middle ground: a graph in which the author specifies exactly which relations constrain the reading order while remaining free to rearrange everything else. We did not identify an existing writing tool that offers this mechanism, although our literature search was not systematic.
 
 % [node 3] Method
 \section{Method}
@@ -71,11 +73,11 @@ Between a network whose links only advise and a tree in which every place is fix
 
 
 % [node 4] Definition of precedence
-Each idea is a node of a graph. We write $\before{A}{B}$ if $B$ uses what $A$ introduces, and draw a solid arrow from $A$ to $B$. The order of the text is a list of all the ideas such that
+Each idea corresponds to a node in a directed graph. We write $\before{A}{B}$ whenever idea $B$ depends on material introduced in $A$, represented visually by a solid arrow from $A$ to $B$. A valid linear text order is a permutation of all ideas such that
 \begin{equation}\label{eq:order}
-\before{A}{B} \;\Rightarrow\; \pos{A} < \pos{B}.
+\before{A}{B} \;\Rightarrow\; \pos{A} < \pos{B},
 \end{equation}
-The characteristic function of the solid arrows is
+where $\pos{A}$ denotes the index of idea $A$ in the linear sequence. The characteristic function of the solid arrows is
 % [node 17] Characteristic function
 \begin{equation}\label{eq:characteristic-function}
 \chi(A,B) = \left\{\begin{array}{ll}
@@ -85,9 +87,9 @@ The characteristic function of the solid arrows is
 \end{equation}
 
 % [node 5] Two kinds of arrow
-Not every relation limits the order. In Figure~\ref{fig:arrows}, $A$ must come before $B$, while $C$ can stand anywhere. Both kinds of arrow can have a label that names the relation, such as \emph{defines} or \emph{supports}. The labels come in pairs, because an arrow belongs to two ideas and can be read from both ends: if $A$ \emph{supports} $B$, then $B$ is \emph{supported by} $A$. The arrow has the direct label, which reads from its start; the text of $B$ has the inverse one, which reads from its end. An arrow can also have a reason, a note that says why it is there; only the author sees it.
+Not every conceptual relation constrains the reading order. In Figure~\ref{fig:arrows}, $A$ must precede $B$, whereas $C$ may appear at any position. Both arrow types accept semantic labels naming the relation, such as \emph{defines} or \emph{supports}. Labels are configured in direct--inverse pairs so that each arrow reads naturally from either endpoint: if $A$ \emph{supports} $B$, then $B$ is \emph{supported by} $A$. The graph displays the direct label from source to target, whereas the text of $B$ records the inverse label referencing its source. Each arrow may also carry a private rationale note explaining why the relation exists; this annotation is never exported to the manuscript.
 
-% [node 14] A solid arrow limits the order, a dotted one does not. Drawn in \LaTeX
+% [node 14] A solid arrow constrains the linear order, whereas a dotted arrow denotes a non-binding relation (drawn in \LaTeX{})
 \begin{figure}[htbp]
 \centering
 \setlength{\unitlength}{1mm}
@@ -101,21 +103,21 @@ Not every relation limits the order. In Figure~\ref{fig:arrows}, $A$ must come b
 \put(60,6.5){\vector(-1,0){2}}
 \put(67,8){\makebox(0,0)[b]{\scriptsize supports}}
 \end{picture}
-\caption{A solid arrow limits the order, a dotted one does not. Drawn in \LaTeX}
+\caption{A solid arrow constrains the linear order, whereas a dotted arrow denotes a non-binding relation (drawn in \LaTeX{})}
 \label{fig:arrows}
 \end{figure}
 
 % [node 6] When an order exists
-An order that satisfies (\ref{eq:order}) exists if and only if the solid arrows form no cycle. Kahn \cite{kahn1962} described a procedure that finds one. For this reason \program{} refuses a solid arrow that would close a cycle.
+A linear order satisfying \eqref{eq:order} exists if and only if the subgraph of solid arrows is acyclic (a directed acyclic graph, DAG), in which case Kahn's topological sorting algorithm \cite{kahn1962} constructs one. Accordingly, \program{} rejects any solid arrow that would introduce a cycle.
 
-With the function in \eqref{eq:characteristic-function}, and since no two ideas have the same position, (\ref{eq:order}) becomes
+Using \eqref{eq:characteristic-function} and the fact that positions are distinct, condition \eqref{eq:order} can be written equivalently as
 $$\chi(A,B)\,\bigl(\pos{B}-\pos{A}\bigr) \ge 0 \quad\text{for all $A$ and $B$.}$$
 
 % [node 20] Which order is chosen
-The arrows usually allow more than one order. \program{} chooses with the height of the nodes: among the ideas whose predecessors are already in the text, the highest one comes next. StorySpace also took the order from the place of the notes on the screen, as reported by Sharples and colleagues \cite{sharples1994}, but without arrows that bind it. To change the order, the author moves a node, or drags a paragraph in the text. A move against a solid arrow is undone, and that arrow is shown in red.
+A partial order generally admits multiple valid linearizations. \program{} resolves this ambiguity deterministically using vertical screen position: at each step, among all unplaced ideas whose solid-arrow predecessors have already been placed, the highest node in the canvas comes next. Storyspace similarly derived text order from spatial placement, as noted by Sharples et~al.~\cite{sharples1994}, but without binding precedence arrows. The author modifies the order either by repositioning a node in the graph or by dragging a paragraph in the text panel; any move that violates a solid arrow is reverted and the conflicting arrow is highlighted in red.
 
 % [node 45] Why the order never breaks
-The rule holds in an empty article, and each action keeps it. A move is accepted only if the order that it gives satisfies (\ref{eq:order}). A solid arrow is accepted only if it closes no cycle; if its two ideas are the wrong way round in the text, the nodes are placed again in the order found as above. To delete an idea or an arrow takes conditions away and adds none, and a new idea has no arrows. So the rule never has to be checked by the author, but this is true of the method: that the program follows it is a question for Section~\ref{sec:evaluation}.
+Condition \eqref{eq:order} holds trivially in an empty document and is preserved by induction across all editing operations. A node or paragraph move is committed only if the resulting order satisfies \eqref{eq:order}. A new solid arrow is accepted only if the solid-arrow subgraph remains acyclic; if its endpoints currently appear in reverse order, the nodes are automatically repositioned according to the topological order described above. Deleting a node or an arrow only relaxes constraints, and inserting an isolated idea adds none. Thus the invariant is maintained by construction at the model level; whether the implementation faithfully upholds it is tested empirically in Section~\ref{sec:evaluation}.
 
 % [node 7] The program
 \section{The program}
@@ -127,64 +129,64 @@ The rule holds in an empty article, and each action keeps it. A move is accepted
 
 
 % [node 8] Implementation
-\program{} is written in SWI-Prolog \cite{wielemaker2012}, with its graphical library XPCE. The automatic layout is simpler than the general methods for directed graphs, such as \cite{gansner1993}: each idea has a row of its own, in the order of the text, and a column that depends on which of the \kinds{} kinds it is.
+\program{} is implemented in SWI-Prolog \cite{wielemaker2012} using its native XPCE graphical toolkit. Its automatic layout is intentionally simpler than general-purpose layered graph-drawing algorithms such as that of Gansner et~al.~\cite{gansner1993}: each idea occupies a dedicated row matching its linear text position and a column determined by its category among the \kinds{} idea types.
 
 % [node 9] The window
-Figure~\ref{fig:window} shows the window with this article. On the left is the graph, here with one idea and what is linked to it; on the right each idea has a text box, in the order of the article, where the author writes \LaTeX{}. The same boxes can also show the text as \LaTeX{} renders it.
+Figure~\ref{fig:window} shows the main interface displaying the present manuscript. The left pane presents the dependency graph (here focusing on a single idea and its immediate neighborhood), while the right pane stacks one \LaTeX{} text box per idea in linear document order. These boxes can also be toggled to display rendered \LaTeX{} previews in place.
 
-% [node 15] The window of LogicalCompose with this article
+% [node 15] The LogicalCompose interface displaying the present article
 \begin{figure}[htbp]
 \centering
 \includegraphics[width=0.95\linewidth]{screenshot.png}
-\caption{The window of LogicalCompose with this article}
+\caption{The LogicalCompose interface displaying the present article}
 \label{fig:window}
 \end{figure}
 
 % [node 37] Arrows in the text
-An arrow can be drawn in the graph, or written in the text of the idea it goes to. The code \texttt{@\{supported by\}\{4\}} in the text of $B$ says that $B$ is supported by the idea with number 4: it is the arrow from that idea to $B$, and the graph shows it with the label \emph{supports}. After the \texttt{@}, one list suggests the inverse labels and another one the other ideas.
+Arrows can be authored either graphically in the canvas or textually inside the target idea. Writing \texttt{@\{supported by\}\{4\}} in the text of $B$ declares that $B$ is supported by idea~4, corresponding to a \emph{supports} arrow from idea~4 to $B$ in the graph. Typing \texttt{@} triggers sequential autocompletion lists for inverse relation labels and target ideas.
 
-The code and the arrow are one thing in two places. A code typed in the text draws the arrow; an arrow drawn in the graph adds its code at the end of the text; when one is deleted, the other goes too. The number is the position of an idea, not its name, so the program writes it again when the order changes. A code whose arrow is not possible, for example because it would close a cycle, stays in the text with a warning: the program does not delete what the author has written. The codes are not printed. In this project every arrow has one.
+The inline code and the graphical arrow are synchronized representations of a single underlying relation. Typing a valid code creates the arrow; drawing an arrow appends its code to the target text; deleting either removes both. Because the numeric identifier reflects an idea's current linear position rather than an internal ID, \program{} updates all inline numbers automatically whenever the order changes. A code representing an inadmissible arrow (for example, one that would close a cycle) is retained in the text and flagged with a warning rather than silently discarded. Inline codes are stripped upon export, and every arrow in the present manuscript is represented in this form.
 
 % [node 38] What is linked
-In a large graph it is hard to see what a single idea depends on. A double click on a node brings its text to the top and highlights the ideas that an arrow or a reference links to it, while the rest fades: Figure~\ref{fig:window} shows this for one idea. The ideas before it are those it relies on; the ideas after it are those to read again when it changes. Only direct links count: if the indirect ones did too, almost all of the graph would stand out.
+In large manuscripts, visually tracing the dependencies of a single idea becomes difficult. Double-clicking a node scrolls its text box to the top and highlights all ideas connected to it by an arrow or cross-reference while dimming the remainder of the graph (Figure~\ref{fig:window}). Preceding highlighted nodes indicate prerequisites on which the idea depends; subsequent ones identify downstream passages to revisit if it changes. Only direct one-hop links are highlighted, because transitive closure in a connected article would quickly encompass most of the graph.
 
 % [node 22] Kinds of ideas
-There are \kinds{} kinds of ideas: \headings{} are headings, that is the abstract, a section and a sub-section, and \contents{} have contents of their own, that is a text, a figure, a table and an equation. The title of a figure or of a table is its caption, and its label is made from the title: it follows the title until a text refers to it, and then it stays.
+The model defines \kinds{} idea types: \headings{} structural headings (abstract, section, and subsection) and \contents{} content units (text, figure, table, and equation). For figures and tables, the node title serves as the caption, and its \LaTeX{} \texttt{\textbackslash label} is derived automatically from the title, tracking title edits until the label is first referenced elsewhere and remaining fixed thereafter.
 
 % [node 36] Variables
-A number, a name or a notation that comes back can be defined once, as a variable, and used in all the texts. In this article the name of the program, the numbers of the kinds of ideas and the notations $\before{A}{B}$ and $\pos{A}$ are variables: to change one, the author changes its definition.
+Any recurring number, name, or mathematical notation can be defined once as a project variable (exported as a \LaTeX{} macro) and reused across ideas. In this article, the software name, the counts of idea types, and the notations $\before{A}{B}$ and $\pos{A}$ are defined as variables so that updates propagate from a single definition. Variable values may also be computed programmatically via R or Python snippets executed on demand when data change; the two percentages reported in Section~\ref{sec:evaluation} are generated in this manner, while their cached values are stored in the project file so the manuscript still compiles without R or Python installed.
 
-A variable is not an idea, so it is not a node of the graph. Instead, the nodes whose text uses some have a sign, \emph{x=}, which shows their present values and opens their definitions. The sign follows the text: it appears with the first variable and goes away with the last one. In this way the author sees which ideas a new value touches.
+Because variables are definitions rather than rhetorical ideas, they do not appear as graph nodes. Instead, any node referencing one or more variables displays an \emph{x=} badge that previews current values on hover and opens the definitions dialog on click, allowing the author to see at a glance which ideas are affected by a value change.
 
 % [node 46] Notes and blueprints
-Each idea can have a note, which is not printed: what the idea must say, a doubt, something to do before submitting. A new article can start from a blueprint, that is a project with the headings of a common kind of article and, in the notes, the questions that each part should answer. There are two, for an empirical study and for a method or a system in computer science. The arrows of a blueprint are ordinary arrows, which the author can delete.
+Each idea may carry a private note excluded from exported output, recording intended points, open doubts, or tasks to complete before submission. New manuscripts can be initialized from structural blueprints containing standard section headings, editable dependency arrows, and guiding questions stored inside the notes. Two blueprints are bundled: one for an empirical IMRaD study and one for a method or system paper in computer science.
 
 % [node 23] Checks while writing
 \subsection{Checks while writing}
 
 
 % [node 24] Transitions
-After a change of the order, a paragraph may follow something else than before. \program{} marks the paragraphs whose previous neighbour is another one, until the author has read them again, or until the old neighbour comes back.
+Reordering ideas can leave a paragraph following a different predecessor than the one for which it was written. \program{} highlights any paragraph whose preceding neighbor has changed, retaining the indicator until the author marks the transition as reviewed or restores the original predecessor.
 
 % [node 25] Errors and warnings
-A list along the bottom of the window collects the problems: references without a label, unknown citations and codes that cannot become an arrow while the author writes, then the errors and warnings of \LaTeX{} when the PDF is made. Each one leads to its text box.
+A diagnostic panel along the bottom of the window aggregates issues dynamically during editing---undefined labels, unknown citation keys, and invalid inline arrow codes---and incorporates \LaTeX{} and Bib\TeX{} errors and warnings upon PDF compilation. Selecting any entry navigates directly to the corresponding text box.
 
 % [node 26] Output
 \subsection{Output}
 
 
 % [node 27] What it writes
-The article becomes a \LaTeX{} file and a PDF, with the references taken from a Bib\TeX{} file. A double click in the PDF goes to the text of that place, and a command goes the other way, by means of Sync\TeX{} \cite{laurens2008}. The article can also be saved with its images and references in one ZIP file, and the graph can be exported in Turtle \cite{turtle2014}, where the label of an arrow is the verb of a statement.
+Projects export to standard \LaTeX{} and compile to PDF with Bib\TeX{} bibliography support. Bidirectional navigation between the integrated PDF viewer and the corresponding idea text box is provided via Sync\TeX{} \cite{laurens2008}. A project can also be bundled with its bibliography and figures into a self-contained ZIP archive, and the conceptual graph can be exported as RDF Turtle \cite{turtle2014}, with each arrow label serving as a predicate.
 
 % [node 28] Proposals of a language model
 \subsection{Proposals of a language model}
 
 
 % [node 29] What a model may do
-If the author wants, a language model can help, normally one that runs on the same computer. On a single idea it asks questions and gives unfinished sentences to begin from, suggests points, raises objections, looks for evidence in the abstracts of the references, rewrites a passage, or proposes a new first sentence after a move. On the whole article it looks for gaps, says which central claim a reader would find, drafts the abstract and the conclusions, and writes the reasons of the arrows.
+Optionally, the author may invoke a language model, typically running locally via Ollama so that manuscript text does not leave the machine. At the level of a single idea, the model can generate guiding questions and incomplete sentence openings to overcome writer's block, suggest discussion points, raise counterarguments and logical weaknesses, search reference abstracts for supporting evidence, rewrite a selected passage, or revise the opening sentence after a transition change. Across the full manuscript, it can flag potential gaps and undefined abbreviations, infer the central claim perceived by a reader, draft an abstract or conclusions, and propose rationale notes for arrows.
 
 % [node 47] What is checked in an answer
-The answers are proposals: they are shown in grey, and stay out of the \LaTeX{} file and of the PDF until the author accepts them. The program checks what it can without understanding the text. A quotation must be in the abstract or in the idea it is said to come from, or the answer is refused; the words in full of an abbreviation must be in the article; numbers and citations that a draft adds are listed. Whether an answer is right is for the author to judge.
+All model outputs are treated strictly as provisional proposals: they appear shaded in gray and are excluded from \LaTeX{}, PDF, and RDF exports until explicitly accepted by the author. \program{} applies deterministic structural checks to these outputs before presenting them: quoted passages are verified verbatim against the cited abstract or idea text and rejected if absent, expansions of abbreviations must occur in the manuscript, and any novel numbers or citations introduced by a draft are surfaced explicitly. Assessing semantic correctness remains the author's responsibility.
 
 % [node 48] Evaluation
 \section{Evaluation}
@@ -192,22 +194,22 @@ The answers are proposals: they are shown in grey, and stay out of the \LaTeX{} 
 
 
 % [node 49] Random articles and random actions
-We ask three things: whether the program does what Section~\ref{sec:method} says, how fast it is, and what a small language model can add. For the first question we made 200 random articles of 40 ideas and 40 solid arrows, and changed each one with 200 random actions, \actions{} in all: moves in the graph (35\%) and in the text (35\%), new arrows (15\%), arrows removed (10\%), and an idea replaced by another one (5\%). After each action a separate piece of code, which shares nothing with the functions that decide the order, read the text from top to bottom, looked for solid arrows that go backwards, and compared the order of the text with the heights in the graph. It also judged each refusal: we call it wrong if the action would have broken no arrow or closed no cycle, and a permission wrong if it would have.
+Our evaluation addresses three questions: whether the implementation enforces the invariant defined in Section~\ref{sec:method}, how reordering latency scales with document size, and what value a small local language model provides. To answer the first question, we generated 200 synthetic articles---each comprising 40 ideas and 40 solid arrows---and applied 200 randomized editing operations per article (\actions{} operations in total): graph node moves (35\%), text paragraph moves (35\%), solid-arrow insertions (15\%), arrow removals (10\%), and idea replacements (5\%). After every operation, an independent oracle sharing no code with the ordering engine scanned the linear text for backward solid arrows and verified consistency between text order and node vertical positions. The oracle also audited every acceptance and rejection: a rejection was classified as erroneous if the operation would neither break a precedence constraint nor introduce a cycle, and an acceptance as erroneous if it would.
 
 % [node 50] The order is kept
-No solid arrow ever went backwards, the graph and the text always had the same order, and Table~\ref{tbl:random-actions-refusals-and} shows no mistake in either direction. The refusals of new arrows are those that would have closed a cycle; 133 more arrows were already there. The other actions, 3\,993 arrows and 1\,953 ideas, can never be refused; in 128 cases the new arrow had the same idea at both ends, and nothing was done.
+Across all \actions{} operations, no solid arrow ever pointed backward, the graph and text views never diverged, and Table~\ref{tbl:random-actions-refusals-and} records zero false rejections and zero false acceptances. Of the 5\,861 attempted solid-arrow insertions, \cyclic\% (302) were rejected because they would have closed a cycle, and another 133 corresponded to arrows already present. The remaining 3\,993 arrow removals and 1\,953 idea replacements are unconditionally admissible; in 128 additional cases, a sampled self-loop was ignored as a no-op.
 
-Almost half of the moves (47\%) would have broken an arrow. This is not how often an author would be stopped, because an author does not move ideas at random. It says that, with one arrow for each idea, an order chosen without looking at the arrows is easily wrong.
+Nearly half of the randomized moves (\movesrefused\%) would have violated a precedence arrow. Although this figure does not reflect real authoring behavior---since writers do not rearrange paragraphs randomly---it illustrates that, at a density of one binding constraint per idea, unconstrained reordering frequently breaks logical dependencies.
 
-% [node 51] Random actions, refusals and mistakes
+% [node 51] Randomized editing operations, rejections, and oracle-detected errors
 \begin{table}[htbp]
 \centering
-\caption{Random actions, refusals and mistakes}
+\caption{Randomized editing operations, rejections, and oracle-detected errors}
 \label{tbl:random-actions-refusals-and}
 \smallskip
 {\small\begin{tabular}{@{}lrrrr@{}}
 \hline
- & Actions & Refused & Refused wrongly & Allowed wrongly \\
+Operation & Attempts & Rejected & False rejections & False acceptances \\
 \hline
 Move in the graph & 13\,923 & 6\,084 & 0 & 0 \\
 Move in the text & 14\,142 & 7\,157 & 0 & 0 \\
@@ -217,12 +219,12 @@ New solid arrow & 5\,861 & 302 & 0 & 0 \\
 \end{table}
 
 % [node 52] Speed
-Table~\ref{tbl:time-of-a-move} gives the time to find the new order after a move, on 100 random articles for each size, with as many solid arrows as ideas. It grows about with the square of the number of ideas. This article has \ideas{} ideas; at 400, a move still takes less than a tenth of a second. The time to draw the window is not included. We used SWI-Prolog 11.0.4 on Windows, with an Intel Core i9-9900.
+Table~\ref{tbl:time-of-a-move} reports the computation time required to recompute the linear order after a text move, measured across 100 synthetic articles per size with one solid arrow per idea. Latency scales roughly quadratically with the number of ideas. For comparison, this manuscript contains \ideas{} ideas; even at 400 ideas, recomputing an order takes well under a tenth of a second (excluding GUI redrawing). Measurements were conducted with SWI-Prolog~11.0.4 on Windows using an Intel Core i9-9900 processor.
 
-% [node 53] Time of a move in the text, without the window
+% [node 53] Reordering latency for a text move (excluding GUI redraw)
 \begin{table}[htbp]
 \centering
-\caption{Time of a move in the text, without the window}
+\caption{Reordering latency for a text move (excluding GUI redraw)}
 \label{tbl:time-of-a-move}
 \smallskip
 \begin{tabular}{rrr}
@@ -238,9 +240,9 @@ Ideas & Median (ms) & 95th percentile (ms) \\
 \end{table}
 
 % [node 54] What a small model finds
-The commands that read the whole article were tried with \model{}, a model that runs on a personal computer, on three short articles, five times each. We put plain faults in them: an abbreviation not explained, a question of the introduction without an answer, the limits taken away. All 45 were found, and nothing was said about the sound versions. The model also saw each time that an introduction did not state the central claim, and that an idea was about something else; but in 5 answers out of 45 it advised to cut an idea that was needed. The faults were easy, and the prompts had been written on two of the three articles, so these figures say what can be hoped for, not what to expect.
+The review commands that inspect the entire manuscript were evaluated locally using Ollama 0.40.26 with \model{} across three short articles, run five times each. We injected deliberate, overt defects: an undefined abbreviation, an unanswered research question from the introduction, and omitted limitations. All 45 injected defects were detected, with no false alarms on the intact control versions. The model also consistently identified introductions that failed to state the central claim and detected an off-topic idea, though in 5 of 45 runs it erroneously recommended removing a necessary idea. Because these defects were conspicuous and the prompts had been tuned on two of the three test articles, these figures represent an optimistic upper bound rather than expected accuracy in practice.
 
-The model cannot check the arrows. On an article of 54 ideas it doubted none of 24 right arrows, but only 2 of 12 drawn the wrong way round and 3 of 12 between ideas that no arrow linked. For this reason the rule on the order never depends on a model.
+Crucially, the language model is unreliable at auditing dependency arrows. On a manuscript of 54 ideas, it questioned 0 of 24 valid arrows, but flagged only 2 of 12 reversed arrows and 3 of 12 spurious arrows between unrelated ideas. Consequently, enforcement of the precedence invariant never relies on a language model.
 
 % [node 10] Comparison
 \section{Comparison}
@@ -248,55 +250,55 @@ The model cannot check the arrows. On an article of 54 ideas it doubted none of 
 
 
 % [node 11] What changes
-Table~\ref{tab:tools} compares \program{} with five programs of Section~\ref{sec:related-work}. What it says about them comes from the articles that present them: we have not tried those programs. In particular, a rule on the order may exist without being described there. The comparison is not equal in another way: most of those articles report experiments with people, and this one does not.
+Table~\ref{tab:tools} compares \program{} with the five writing environments reviewed in Section~\ref{sec:related-work}. This comparison relies solely on the published descriptions of those systems, as we did not execute them directly; an undocumented ordering constraint could therefore exist. The comparison is also asymmetric in its empirical evidence: most of the cited papers include user studies, whereas the present work does not.
 
-% [node 16] Six programs that go from a structure of ideas to a text
+% [node 16] Comparison of six writing environments mapping idea structures to linear text
 \begin{table}[htbp]
 \centering
-\caption{Six programs that go from a structure of ideas to a text}
+\caption{Comparison of six writing environments mapping idea structures to linear text}
 \label{tab:tools}
 \smallskip
 {\small\setlength{\tabcolsep}{4pt}\begin{tabular}{@{}llll@{}}
 \hline
- & Structure & What sets the order & Language model \\
+System & Structure & Ordering mechanism & Language model \\
 \hline
-WE \cite{smith1987} & network, then tree & place in the tree & no \\
-Writer's Assistant \cite{sharples1994} & network & link priorities & no \\
-VISAR \cite{zhang2023} & tree & place in the tree & plans and drafts \\
-TreeWriter \cite{treewriter2026} & tree & place in the tree & proposes edits \\
-LogicTree \cite{logictree2026} & tree, relations & place in the tree & writes, reviews \\
-\program{} & network & height and arrows & optional \\
+WE \cite{smith1987} & network, then tree & tree position & none \\
+Writer's Assistant \cite{sharples1994} & network & link priorities & none \\
+VISAR \cite{zhang2023} & tree & tree position & plans and drafts \\
+TreeWriter \cite{treewriter2026} & tree & tree position & proposes edits \\
+LogicTree \cite{logictree2026} & tree, relations & tree position & writes, reviews \\
+\program{} & network & position and arrows & optional \\
 \hline
 \end{tabular}}
 \end{table}
 
-% [node 12] Limits
-\section{Limits}
+% [node 12] Limitations
+\section{Limitations}
 \label{sec:limits}
 
 
 % [node 13] What the order does not guarantee
-A valid order is not always a text that reads well. The arrows are drawn by the author, and the program cannot know whether one is missing or wrong. The marks on the transitions say where to look, not what to write.
+Structural validity does not guarantee readable prose. Because dependency arrows are authored manually, \program{} cannot detect omitted or erroneous constraints. Likewise, transition markers indicate which boundaries require editorial attention, not how to restore rhetorical flow.
 
 % [node 30] What is missing
-No study with users has been done, so the first question of a reader, whether this helps to write, has no answer yet. The evaluation says that the program does what it promises, not that the promise is the right one: a rule that refuses can also be in the way, and in the random trials it refused almost half of the moves. The checks of Section~\ref{sec:evaluation} do not use the code they check, but were written with the same language model, and could share its mistakes. The program has been tried on one Windows computer. The references go through Bib\TeX{} only, there is no autosave, and removing an idea also removes the order that went through it.
+The primary limitation of this work is the absence of a user study: whether enforcing precedence constraints improves actual writing quality or author productivity remains an open empirical question. Our evaluation verifies that the software upholds its specification, not that the specification is always ergonomically optimal; strict refusal of invalid moves can also create friction during exploratory drafting, and nearly half of randomized moves were rejected. Furthermore, although the verification oracle in Section~\ref{sec:evaluation} shares no code with the ordering engine, both were developed with the same language model and could in principle share conceptual blind spots. From a software standpoint, \program{} has thus far been tested on a single Windows machine, bibliography processing supports Bib\TeX{} rather than BibLaTeX, autosave is not yet implemented, and deleting an intermediate node removes the transitive precedence paths passing through it.
 
 % [node 31] Conclusions
 \section{Conclusions}
 
 
 % [node 32] In short
-Two kinds of arrow are enough to keep a text in a logical order while its author rearranges it. The solid arrows give the rule, the height of the nodes gives the choice, and the rest of the program helps to find what a move has left to mend. In \actions{} random actions the rule was never broken. Whether authors write better with it is the next question, and it needs a study with them.
+Distinguishing binding precedence arrows from non-binding associative arrows suffices to preserve the logical structure of a manuscript throughout iterative reorganization. Solid arrows enforce the partial order, vertical node placement selects a deterministic linearization, and auxiliary views highlight transitions and diagnostics affected by each edit. Across \actions{} randomized operations, the ordering invariant held without exception. Assessing whether this constraint-based workflow benefits authors in practice is the natural next step and requires a controlled user study.
 
 % [node 55] Availability and use of language models
 \section{Availability and use of language models}
 
 
 % [node 56] Availability
-\program{} is free software, under version 3 of the GNU General Public License. Its source, this article as a project, and the script that checks the order and measures the speed in Section~\ref{sec:evaluation}, with its seed, are at \url{https://github.com/mfalda/LogicalCompose}.
+\program{} is released as free software under the GNU General Public License, version~3 only (\texttt{GPL-3.0-only}). The source code, this article in its native \texttt{.lcp} project format, and the seeded verification and benchmarking script from Section~\ref{sec:evaluation} are available at \url{https://github.com/mfalda/LogicalCompose}.
 
 % [node 57] Use of language models
-Most of the code of \program{}, its tests and most of the text of this article were written with Claude, a language model by Anthropic, on the requests of the author, who chose what the program does, used it, reported its faults and decided what to keep. The model also searched for the related work and ran the measures. The author is responsible for all of the content.
+Most of the implementation of \program{}, its test suite, and substantial portions of this manuscript were drafted with Claude Opus~5.6 (Anthropic) at the author's direction. The author specified the system requirements, used the editor iteratively, identified defects, and made all final design and editorial decisions. Language-model assistance was also used during the literature search and to execute the evaluation scripts. The author takes full responsibility for all content in this article.
 
 \bibliography{example-article}
 \end{document}

@@ -5,7 +5,7 @@
 */
 :- use_module(library(pce)).
 :- use_module('../src/lc_session').
-:- [start].
+:- ['../start'].
 
 :- initialization(check, main).
 
