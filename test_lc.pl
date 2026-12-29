@@ -519,6 +519,29 @@ test(springer, [forall(member(As-S, [
         [author("A","","a@x"), author("B","U","")]        -"\\author{A\\inst{1} \\and B\\inst{2}}\n\\institute{\\email{a@x}\n\\and U}",
         [author("A","U",""), author("B","V","b@x")]       -"\\author{A\\inst{1} \\and B\\inst{2}}\n\\institute{U\n\\and V\\\\ \\email{b@x}}" ]))]) :-
     lc_article:authors_tex("llncs", As, T), assertion(once(sub_string(T, 0, _, _, S))).
+test(authors_on_lines) :-
+    text_authors("Ann \\\\\n Dept. X\\\\ \nUniv. Y\na_b@x.y\n\n\nBob\n\nCarl\nE-mail: c@x\n", As),
+    assertion(As == [author("Ann", "Dept. X\nUniv. Y", "a_b@x.y"), author("Bob", "", ""), author("Carl", "E-mail: c@x", "")]),
+    authors_text(As, T), text_authors(T, As1), assertion(As1 == As),
+    As = [Ann, Bob|_],
+    forall(member(Class-S, ["article"-"\\author{Ann\\\\ Dept. X\\\\ Univ. Y\\\\ \\texttt{a\\_b@x.y} \\and Bob}\n",
+                            "IEEEtran"-"\\author{Ann\\thanks{Dept. X, Univ. Y. \\texttt{a\\_b@x.y}}, Bob}\n",
+                            "llncs"-"\\author{Ann\\inst{1} \\and Bob}\n\\institute{Dept. X\\\\ Univ. Y\\\\ \\email{a\\_b@x.y}}\n",
+                            "elsarticle"-"\\author[1]{Ann}\n\\ead{a_b@x.y}\n\\author{Bob}\n\\address[1]{Dept. X, Univ. Y}\n"]),
+           ( lc_article:authors_tex(Class, [Ann, Bob], S1), assertion(S1 == S) )).
+test(authors_with_semicolons) :-            % one for each line; also what is saved from them
+    text_authors("Ann; Dept. X; Univ. Y; a@x\nBob; b@x\nCarl", As),
+    assertion(As == [author("Ann", "Dept. X; Univ. Y", "a@x"), author("Bob", "", "b@x"), author("Carl", "", "")]),
+    authors_text(As, T), text_authors(T, As1), assertion(As1 == As),
+    text_authors(" \n\n", None), assertion(None == []).
+test(authors_compile, [forall(member(Template, ["", "Springer LNCS", "Elsevier", "IEEE journal", "IEEE conference"]))]) :-
+    in_dir(authors_pdf(Template)).
+authors_pdf(Template, _, F) :-
+    linked(D), templates(Ps),
+    ( Template == "" -> T = "" ; member(T-_, Ps), once(sub_string(T, _, _, _, Template)) ),
+    !,
+    export_tex(D, none, article("T", [author("Ann", "Dept. X\nUniv. Y", "a_b@x.y"), author("Bob", "", "")], T, []), F),
+    compile_tex(F, R), assertion(R = ok(_)).
 test(springer_compiles, [condition(( catch(process_create(path(kpsewhich), ['llncs.cls'], [stdout(null), stderr(null), process(P)]), _, fail),
                                      process_wait(P, exit(0)) ))]) :- in_dir(springer_pdf).
 springer_pdf(_, F) :-

@@ -49,35 +49,67 @@ article_facts(article(Title, Authors, Template, Keywords), Facts) :-
                ;   member(K, Keywords), F = keyword(K)
                ), Facts).
 
-%   One author for each line: Name; affiliation; e-mail
+%   The name of an author, then the lines of the affiliation and the e-mail, as
+%   they are to be printed; an empty line before the next author. If the first
+%   line has a semicolon each line is an author: Name; affiliation; e-mail
 
 authors_text(Authors, Text) :-
-    maplist(author_line, Authors, Lines),
-    atomic_list_concat(Lines, '\n', Text0),
+    maplist(author_lines, Authors, Blocks),
+    atomic_list_concat(Blocks, '\n\n', Text0),
     atom_string(Text0, Text).
 
-author_line(author(N, A, E), Line) :-
-    (   E \== "" -> Parts = [N, A, E]
-    ;   A \== "" -> Parts = [N, A]
-    ;   Parts = [N]
-    ),
-    atomic_list_concat(Parts, '; ', Line).
+author_lines(author(N, A, E), Lines) :-
+    exclude(==(""), [N, A, E], Parts),
+    atomic_list_concat(Parts, '\n', Lines).
 
 text_authors(Text, Authors) :-
-    split_string(Text, "\n", " \t\r", Lines),
-    findall(A, ( member(L, Lines), L \== "", line_author(L, A) ), Authors).
+    split_string(Text, "\n", "", Lines0),
+    maplist(author_text_line, Lines0, Lines),
+    blocks(Lines, Blocks),
+    maplist(block_authors, Blocks, Lists),
+    append(Lists, Authors).
 
-%   The last field is the e-mail only if it has an "@"
+%   The author may end a line as in LaTeX
 
-line_author(Line, author(Name, Affiliation, Email)) :-
+author_text_line(Line0, Line) :-
+    split_string(Line0, "", " \t\r", [Line1]),
+    (   string_concat(Line2, "\\\\", Line1)
+    ->  split_string(Line2, "", " \t", [Line])
+    ;   Line = Line1
+    ).
+
+blocks(Lines, Blocks) :-
+    (   append(Block, [""|Rest], Lines)
+    ->  true
+    ;   Block = Lines, Rest = []
+    ),
+    ( Block == [] -> Blocks = More ; Blocks = [Block|More] ),
+    ( Rest == [] -> More = [] ; blocks(Rest, More) ).
+
+block_authors([First|Lines], Authors) :-
+    (   sub_string(First, _, _, _, ";")
+    ->  maplist(line_author, [First|Lines], Authors)
+    ;   parts_author([First|Lines], "\n", Author), Authors = [Author]
+    ).
+
+line_author(Line, Author) :-
     split_string(Line, ";", " \t", [Name|Fields0]),
     exclude(==(""), Fields0, Fields),
-    (   append(Before, [Last], Fields), sub_string(Last, _, _, _, "@")
+    parts_author([Name|Fields], "; ", Author).
+
+parts_author([Name|Fields], Sep, author(Name, Affiliation, Email)) :-
+    (   append(Before, [Last], Fields), is_address(Last)
     ->  Email = Last
     ;   Email = "", Before = Fields
     ),
-    atomic_list_concat(Before, '; ', A),
+    atomic_list_concat(Before, Sep, A),
     atom_string(A, Affiliation).
+
+%   "E-mail: a@b.c" is a line to be printed as it is
+
+is_address(S) :-
+    sub_string(S, _, _, _, "@"),
+    \+ ( member(Blank, [" ", "\t"]), sub_string(S, _, _, _, Blank) ).
 
 %   Keywords are separated by semicolons or, if there are none, by commas
 
@@ -262,12 +294,12 @@ authors_tex("elsarticle", Authors, S) :-
     !,
     affiliations(Authors, Affs),
     maplist(elsevier_author(Affs), Authors, As),
-    findall(L, ( nth1(I, Affs, A), A \== "",
+    findall(L, ( nth1(I, Affs, A0), A0 \== "", affiliation(A0, ', ', A),
                  format(string(L), "\\address[~d]{~w}~n", [I, A]) ), Ls),
     append(As, Ls, Lines),
     atomics_to_string(Lines, S).
 authors_tex(_, Authors, S) :-
-    maplist(plain_author, Authors, As),
+    maplist(stacked_author, Authors, As),
     atomic_list_concat(As, ' \\and ', All),
     format(string(S), "\\author{~w}~n", [All]).
 
@@ -275,7 +307,23 @@ affiliations(Authors, Affs) :-
     findall(A, member(author(_, A, _), Authors), As),
     list_to_set(As, Affs).
 
-plain_author(author(N, A, E), S) :-
+%   The lines of an affiliation, with Break between them
+
+affiliation(A, Break, S) :-
+    split_string(A, "\n", " ", Lines),
+    atomic_list_concat(Lines, Break, S0),
+    atom_string(S0, S).
+
+%   Everything under the name, a line below the other
+
+stacked_author(author(N, A0, E), S) :-
+    affiliation(A0, '\\\\ ', A),
+    ( E == "" -> M = "" ; email(E, M0), format(string(M), "\\texttt{~w}", [M0]) ),
+    exclude(==(""), [N, A, M], Parts),
+    atomic_list_concat(Parts, '\\\\ ', S).
+
+plain_author(author(N, A0, E), S) :-
+    affiliation(A0, ', ', A),
     email(E, M),
     (   A == "", E == "" -> S = N
     ;   A == "" -> format(string(S), "~w\\thanks{\\texttt{~w}}", [N, M])
@@ -283,7 +331,8 @@ plain_author(author(N, A, E), S) :-
     ;   format(string(S), "~w\\thanks{~w. \\texttt{~w}}", [N, A, M])
     ).
 
-ieee_author(author(N, A, E), S) :-
+ieee_author(author(N, A0, E), S) :-
+    affiliation(A0, '\\\\ ', A),
     email(E, M),
     (   ( A == "" ; E == "" ) -> Sep = "" ; Sep = "\\\\ " ),
     format(string(S), "\\IEEEauthorblockN{~w}\\IEEEauthorblockA{~w~w~w}", [N, A, Sep, M]).
@@ -298,8 +347,9 @@ springer_author(Affs, Marks, author(N, A, E), S) :-
     ;   nth1(I, Affs, A), !, format(string(S), "~w\\inst{~d}", [N, I])
     ).
 
-springer_institute(Authors, Aff, S) :-
-    findall(M, ( member(author(_, Aff, E), Authors), E \== "", email(E, M) ), Ms),
+springer_institute(Authors, Aff0, S) :-
+    affiliation(Aff0, '\\\\ ', Aff),
+    findall(M, ( member(author(_, Aff0, E), Authors), E \== "", email(E, M) ), Ms),
     (   Ms == []
     ->  S = Aff
     ;   atomic_list_concat(Ms, ', ', All),
