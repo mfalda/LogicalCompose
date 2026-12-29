@@ -12,7 +12,7 @@
 \newcommand{\pos}[1]{\mathrm{pos}(#1)}
 \newcommand{\program}{LogicalCompose}
 \title{LogicalCompose: From a Graph of Ideas to an Article}
-\author{Marco Falda\\ Dept. of Neuroscience\\ University of Padova\\ \texttt{marco.falda@unipd.it}}
+\author{Marco Falda\\ Department of Neuroscience\\ University of Padova\\ email: marco.falda@unipd.it}
 \begin{document}
 \maketitle
 
@@ -27,7 +27,7 @@
 \textbf{Program:} \program{} is a \LaTeX{} editor in which the author represents this network as a directed graph and writes the prose of each idea. Solid arrows encode binding precedence constraints, whereas dotted arrows indicate non-binding conceptual relations. The graph and the linear text remain synchronized, and any edit that would place an idea before a prerequisite is rejected.
 
 % [node 35] Results
-\textbf{Results:} Across \actions{} randomized operations on synthetic articles, the precedence invariant was never violated and no valid operation was erroneously rejected. No user study has yet been conducted, so we make no claim regarding writing effectiveness. This article was authored in \program{}, which generated its \LaTeX{} source.
+\textbf{Results:} Across \actions{} randomized operations on synthetic articles, the precedence invariant was never violated and no valid operation was erroneously rejected. No user study has yet been conducted, so we make no claim regarding writing effectiveness. This article was authored in \program{}, which generated its \LaTeX{} source; both the software and the full conceptual graph and dependency structure of this manuscript (its native \texttt{.lcp} project file) are publicly available at \url{https://github.com/mfalda/LogicalCompose}.
 
 \providecommand\keywordsname{Keywords}%
 \par\medskip\noindent\textbf{\keywordsname:} scientific writing, \LaTeX{}, directed graphs, topological sorting, writing tools\par
@@ -300,7 +300,7 @@ Structural validity alone does not guarantee readable prose, and the present eva
 
 
 % [node 56] Availability
-\program{} is released as free software under the GNU General Public License, version~3 only (\texttt{GPL-3.0-only}). The source code, this article in its native \texttt{.lcp} project format, and the seeded verification and benchmarking script from Section~\ref{sec:evaluation} are available at \url{https://github.com/mfalda/LogicalCompose}.
+\program{} is released as free software under the GNU General Public License, version~3 only (\texttt{GPL-3.0-only}). The source code, the complete conceptual graph and dependency structure of this article in its native \texttt{.lcp} project format (inspectable directly in \program{}), and the seeded verification and benchmarking script from Section~\ref{sec:evaluation} are available at \url{https://github.com/mfalda/LogicalCompose}.
 
 % [node 57] Use of language models
 Most of the implementation of \program{}, its test suite, and substantial portions of this manuscript were drafted with Claude Opus~5.6 (Anthropic) at the author's direction. The author specified the system requirements, used the editor iteratively, identified defects, and made all final design and editorial decisions. Language-model assistance was also used during the literature search and to execute the evaluation scripts. The author takes full responsibility for all content in this article.

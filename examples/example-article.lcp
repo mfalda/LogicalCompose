@@ -20,7 +20,7 @@ text(34, "\\program{} is a \\LaTeX{} editor in which the author represents this 
 label(34, "sec:program").
 node(35, subsection, "Results").
 position(35, 230, 236).
-text(35, "Across \\actions{} randomized operations on synthetic articles, the precedence invariant was never violated and no valid operation was erroneously rejected. No user study has yet been conducted, so we make no claim regarding writing effectiveness. This article was authored in \\program{}, which generated its \\LaTeX{} source. @{takes up}{42} @{takes up}{52}").
+text(35, "Across \\actions{} randomized operations on synthetic articles, the precedence invariant was never violated and no valid operation was erroneously rejected. No user study has yet been conducted, so we make no claim regarding writing effectiveness. This article was authored in \\program{}, which generated its \\LaTeX{} source; both the software and the full conceptual graph and dependency structure of this manuscript (its native \\texttt{.lcp} project file) are publicly available at \\url{https://github.com/mfalda/LogicalCompose}. @{takes up}{42} @{takes up}{52} @{takes up}{57}").
 label(35, "sec:results").
 node(1, section, "Introduction").
 position(1, 30, 309).
@@ -209,7 +209,7 @@ text(55, "@{}{53}").
 label(55, "sec:availability-and-use-of").
 node(56, text, "Availability").
 position(56, 430, 4452).
-text(56, "\\program{} is released as free software under the GNU General Public License, version~3 only (\\texttt{GPL-3.0-only}). The source code, this article in its native \\texttt{.lcp} project format, and the seeded verification and benchmarking script from Section~\\ref{sec:evaluation} are available at \\url{https://github.com/mfalda/LogicalCompose}. @{}{56}").
+text(56, "\\program{} is released as free software under the GNU General Public License, version~3 only (\\texttt{GPL-3.0-only}). The source code, the complete conceptual graph and dependency structure of this article in its native \\texttt{.lcp} project format (inspectable directly in \\program{}), and the seeded verification and benchmarking script from Section~\\ref{sec:evaluation} are available at \\url{https://github.com/mfalda/LogicalCompose}. @{}{56}").
 note(56, "To do before submitting: make the repository public, and archive a version with a DOI.").
 node(57, text, "Use of language models").
 position(57, 430, 4552).
@@ -298,6 +298,7 @@ arrow(54, 30, dotted, "supports").
 arrow(54, 32, dotted, "supports").
 arrow(55, 56, solid, "").
 arrow(55, 57, solid, "").
+arrow(56, 35, dotted, "is taken up by").
 why(2, 11, dotted, "The comparison table directly substantiates the gap stated in the introduction.", author).
 why(2, 32, dotted, "The synthesis returns to the gap between non-linear ideas and linear text posed in the introduction.", author).
 why(2, 33, dotted, "The problem in the abstract condenses the gap stated in the introduction.", author).
@@ -341,8 +342,9 @@ why(52, 32, dotted, "The latency benchmark supports the claim that reordering re
 why(52, 53, solid, "The text says what was timed, and on what.", author).
 why(54, 30, dotted, "A reader should not take the help of a model for a check.", author).
 why(54, 32, dotted, "The local-model trial supports keeping order enforcement strictly deterministic.", author).
+why(56, 35, dotted, "The abstract points to the same public repository hosting both the software and the article's full structure.", author).
 title("LogicalCompose: From a Graph of Ideas to an Article").
-author("Marco Falda", "Dept. of Neuroscience\nUniversity of Padova", "marco.falda@unipd.it").
+author("Marco Falda", "Department of Neuroscience\nUniversity of Padova\nemail: marco.falda@unipd.it", "").
 keyword("scientific writing").
 keyword("\\LaTeX{}").
 keyword("directed graphs").
