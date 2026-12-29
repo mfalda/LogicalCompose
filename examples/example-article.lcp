@@ -12,15 +12,15 @@ position(18, 30, 20).
 note(18, "Write it last, from the finished article: nothing here that is not there too.").
 node(33, subsection, "Problem").
 position(33, 230, 93).
-text(33, "The ideas of a scientific article form a network of logical dependencies and looser relations, whereas the finished text is strictly linear. As the text is drafted and rearranged, conventional editors do nothing to ensure that its linear order respects those dependencies.").
+text(33, "The ideas of a scientific article form a network of logical dependencies and looser relations, whereas the finished text is strictly linear. As the text is drafted and rearranged, conventional editors do nothing to ensure that its linear order respects those dependencies. @{takes up}{6}").
 label(33, "sec:problem").
 node(34, subsection, "Program").
 position(34, 230, 163).
-text(34, "\\program{} is a \\LaTeX{} editor in which the author represents this network as a directed graph and writes the prose of each idea. Solid arrows encode binding precedence constraints, whereas dotted arrows indicate non-binding conceptual relations. The graph and the linear text remain synchronized, and any edit that would place an idea before a prerequisite is rejected.").
+text(34, "\\program{} is a \\LaTeX{} editor in which the author represents this network as a directed graph and writes the prose of each idea. Solid arrows encode binding precedence constraints, whereas dotted arrows indicate non-binding conceptual relations. The graph and the linear text remain synchronized, and any edit that would place an idea before a prerequisite is rejected. @{takes up}{7}").
 label(34, "sec:program").
 node(35, subsection, "Results").
 position(35, 230, 236).
-text(35, "Across \\actions{} randomized operations on synthetic articles, the precedence invariant was never violated and no valid operation was erroneously rejected. No user study has yet been conducted, so we make no claim regarding writing effectiveness. This article was authored in \\program{}, which generated its \\LaTeX{} source.").
+text(35, "Across \\actions{} randomized operations on synthetic articles, the precedence invariant was never violated and no valid operation was erroneously rejected. No user study has yet been conducted, so we make no claim regarding writing effectiveness. This article was authored in \\program{}, which generated its \\LaTeX{} source. @{takes up}{42} @{takes up}{52}").
 label(35, "sec:results").
 node(1, section, "Introduction").
 position(1, 30, 309).
@@ -32,7 +32,7 @@ text(2, "The ideas underlying a scientific article are interconnected in non-lin
 note(2, "The problem, then the gap, then the aim.\nThe gap rests on the articles of the other programs, not on the programs.").
 node(39, text, "What this article adds").
 position(39, 630, 461).
-text(39, "This article introduces \\program{}, a writing environment in which the linear order of the text is guaranteed to satisfy every binding dependency declared by the author. We make three contributions: (i)~a document model with two arrow types, distinguishing binding precedence constraints from non-binding associative links; (ii)~an implementation in which the dependency graph and the \\LaTeX{} manuscript act as synchronized, bidirectionally editable views of that model; and (iii)~an automated property-based verification on synthetic articles confirming that no editing operation violates the precedence invariant. @{follows from}{6} @{supported by}{42}").
+text(39, "This article introduces \\program{}, a writing environment in which the linear order of the text is guaranteed to satisfy every binding dependency declared by the author. We make three contributions: (i)~a document model with two arrow types, distinguishing binding precedence constraints from non-binding associative links; (ii)~an implementation in which the dependency graph and the \\LaTeX{} manuscript act as synchronized, bidirectionally editable views of that model; and (iii)~an automated property-based verification on synthetic articles confirming that no editing operation violates the precedence invariant. @{follows from}{6} @{supported by}{42} @{supported by}{21}").
 node(19, text, "Plan of the article").
 position(19, 430, 543).
 text(19, "The remainder of the article is organized as follows. Section~\\ref{sec:related-work} reviews related writing environments. Section~\\ref{sec:method} formalizes the precedence model and establishes when a valid linear order exists, and Section~\\ref{sec:the-program} describes the design and features of \\program{}. Section~\\ref{sec:evaluation} evaluates invariant preservation, reordering latency, and the reliability of optional local language-model assistance. Section~\\ref{sec:comparison} compares \\program{} against five existing systems, and Section~\\ref{sec:limits} discusses current limitations. @{}{6}").
@@ -80,7 +80,7 @@ position(20, 430, 1485).
 text(20, "A partial order generally admits multiple valid linearizations. \\program{} resolves this ambiguity deterministically using vertical screen position: at each step, among all unplaced ideas whose solid-arrow predecessors have already been placed, the highest node in the canvas comes next. Storyspace similarly derived text order from spatial placement, as noted by Sharples et~al.~\\cite{sharples1994}, but without binding precedence arrows. The author modifies the order either by repositioning a node in the graph or by dragging a paragraph in the text panel; any move that violates a solid arrow is reverted and the conflicting arrow is highlighted in red. @{follows from}{19}").
 node(45, text, "Why the order never breaks").
 position(45, 430, 1567).
-text(45, "Condition \\eqref{eq:order} holds trivially in an empty document and is preserved by induction across all editing operations. A node or paragraph move is committed only if the resulting order satisfies \\eqref{eq:order}. A new solid arrow is accepted only if the solid-arrow subgraph remains acyclic; if its endpoints currently appear in reverse order, the nodes are automatically repositioned according to the topological order described above. Deleting a node or an arrow only relaxes constraints, and inserting an isolated idea adds none. Thus the invariant is maintained by construction at the model level; whether the implementation faithfully upholds it is tested empirically in Section~\\ref{sec:evaluation}. @{requires}{20} @{requires}{19}").
+text(45, "Condition \\eqref{eq:order} holds trivially in an empty document and is preserved by induction across all editing operations. A node or paragraph move is committed only if the resulting order satisfies \\eqref{eq:order}. A new solid arrow is accepted only if the solid-arrow subgraph remains acyclic; if its endpoints currently appear in reverse order, the nodes are automatically repositioned according to the topological order described above. Deleting a node or an arrow only relaxes constraints, and inserting an isolated idea adds none. Thus the invariant is maintained by construction at the model level; whether the implementation faithfully upholds it is tested empirically in Section~\\ref{sec:evaluation}. @{requires}{20} @{requires}{19} @{limited by}{51}").
 node(7, section, "The program").
 position(7, 30, 1649).
 text(7, "@{}{14}").
@@ -111,7 +111,7 @@ position(22, 630, 2145).
 text(22, "The model defines \\kinds{} idea types: \\headings{} structural headings (abstract, section, and subsection) and \\contents{} content units (text, figure, table, and equation). For figures and tables, the node title serves as the caption, and its \\LaTeX{} \\texttt{\\textbackslash label} is derived automatically from the title, tracking title edits until the label is first referenced elsewhere and remaining fixed thereafter. @{}{23}").
 node(36, text, "Variables").
 position(36, 630, 2218).
-text(36, "Any recurring number, name, or mathematical notation can be defined once as a project variable (exported as a \\LaTeX{} macro) and reused across ideas. In this article, the software name, the counts of idea types, and the notations $\\before{A}{B}$ and $\\pos{A}$ are defined as variables so that updates propagate from a single definition. Variable values may also be computed programmatically via R or Python snippets executed on demand when data change; the two percentages reported in Section~\\ref{sec:evaluation} are generated in this manner, while their cached values are stored in the project file so the manuscript still compiles without R or Python installed.\n\nBecause variables are definitions rather than rhetorical ideas, they do not appear as graph nodes. Instead, any node referencing one or more variables displays an \\emph{x=} badge that previews current values on hover and opens the definitions dialog on click, allowing the author to see at a glance which ideas are affected by a value change.").
+text(36, "Any recurring number, name, or mathematical notation can be defined once as a project variable (exported as a \\LaTeX{} macro) and reused across ideas. In this article, the software name, the counts of idea types, and the notations $\\before{A}{B}$ and $\\pos{A}$ are defined as variables so that updates propagate from a single definition. Variable values may also be computed programmatically via R or Python snippets executed on demand when data change; the two percentages reported in Section~\\ref{sec:evaluation} are generated in this manner, while their cached values are stored in the project file so the manuscript still compiles without R or Python installed.\n\nBecause variables are definitions rather than rhetorical ideas, they do not appear as graph nodes. Instead, any node referencing one or more variables displays an \\emph{x=} badge that previews current values on hover and opens the definitions dialog on click, allowing the author to see at a glance which ideas are affected by a value change. @{}{23} @{has as an example}{42}").
 node(46, text, "Notes and blueprints").
 position(46, 630, 2291).
 text(46, "Each idea may carry a private note excluded from exported output, recording intended points, open doubts, or tasks to complete before submission. New manuscripts can be initialized from structural blueprints containing standard section headings, editable dependency arrows, and guiding questions stored inside the notes. Two blueprints are bundled: one for an empirical IMRaD study and one for a method or system paper in computer science. @{}{23}").
@@ -151,7 +151,7 @@ position(49, 430, 3066).
 text(49, "Our evaluation addresses three questions: whether the implementation enforces the invariant defined in Section~\\ref{sec:method}, how reordering latency scales with document size, and what value a small local language model provides. To answer the first question, we generated 200 synthetic articles---each comprising 40 ideas and 40 solid arrows---and applied 200 randomized editing operations per article (\\actions{} operations in total): graph node moves (35\\%), text paragraph moves (35\\%), solid-arrow insertions (15\\%), arrow removals (10\\%), and idea replacements (5\\%). After every operation, an independent oracle sharing no code with the ordering engine scanned the linear text for backward solid arrows and verified consistency between text order and node vertical positions. The oracle also audited every acceptance and rejection: a rejection was classified as erroneous if the operation would neither break a precedence constraint nor introduce a cycle, and an acceptance as erroneous if it would.\n@{}{40} @{requires}{21}").
 node(50, text, "The order is kept").
 position(50, 430, 3169).
-text(50, "Across all \\actions{} operations, no solid arrow ever pointed backward, the graph and text views never diverged, and Table~\\ref{tbl:random-actions-refusals-and} records zero false rejections and zero false acceptances. Of the 5\\,861 attempted solid-arrow insertions, \\cyclic\\% (302) were rejected because they would have closed a cycle, and another 133 corresponded to arrows already present. The remaining 3\\,993 arrow removals and 1\\,953 idea replacements are unconditionally admissible; in 128 additional cases, a sampled self-loop was ignored as a no-op.\n\nNearly half of the randomized moves (\\movesrefused\\%) would have violated a precedence arrow. Although this figure does not reflect real authoring behavior---since writers do not rearrange paragraphs randomly---it illustrates that, at a density of one binding constraint per idea, unconstrained reordering frequently breaks logical dependencies.\n@{follows from}{41}").
+text(50, "Across all \\actions{} operations, no solid arrow ever pointed backward, the graph and text views never diverged, and Table~\\ref{tbl:random-actions-refusals-and} records zero false rejections and zero false acceptances. Of the 5\\,861 attempted solid-arrow insertions, \\cyclic\\% (302) were rejected because they would have closed a cycle, and another 133 corresponded to arrows already present. The remaining 3\\,993 arrow removals and 1\\,953 idea replacements are unconditionally admissible; in 128 additional cases, a sampled self-loop was ignored as a no-op.\n\nNearly half of the randomized moves (\\movesrefused\\%) would have violated a precedence arrow. Although this figure does not reflect real authoring behavior---since writers do not rearrange paragraphs randomly---it illustrates that, at a density of one binding constraint per idea, unconstrained reordering frequently breaks logical dependencies.\n@{follows from}{41} @{limited by}{52}").
 note(50, "The figures come from evaluation/order.pl. Run it again when lc_model.pl changes.").
 node(51, table, "Randomized editing operations, rejections, and oracle-detected errors").
 position(51, 830, 3242).
@@ -174,7 +174,7 @@ text(10, "@{}{40}").
 label(10, "sec:comparison").
 node(11, text, "What changes").
 position(11, 430, 3670).
-text(11, "Table~\\ref{tab:tools} compares \\program{} with the five writing environments reviewed in Section~\\ref{sec:related-work}. This comparison relies solely on the published descriptions of those systems, as we did not execute them directly; an undocumented ordering constraint could therefore exist. The comparison is also asymmetric in its empirical evidence: most of the cited papers include user studies, whereas the present work does not. @{}{47} @{requires}{11} @{requires}{10}").
+text(11, "Table~\\ref{tab:tools} compares \\program{} with the five writing environments reviewed in Section~\\ref{sec:related-work}. This comparison relies solely on the published descriptions of those systems, as we did not execute them directly; an undocumented ordering constraint could therefore exist. The comparison is also asymmetric in its empirical evidence: most of the cited papers include user studies, whereas the present work does not. @{}{47} @{requires}{11} @{requires}{10} @{takes up}{6}").
 note(11, "Are we fair to the others? What we say comes only from their articles.\nTo do before submitting: try LogicTree and VISAR, or ask their authors about a rule on the order.").
 node(16, table, "Comparison of six writing environments mapping idea structures to linear text").
 position(16, 830, 3770).
@@ -195,25 +195,32 @@ node(31, section, "Conclusions").
 position(31, 30, 4089).
 text(31, "@{}{50}").
 label(31, "sec:conclusions").
-node(32, text, "In short").
+node(32, text, "Synthesis").
 position(32, 630, 4159).
-text(32, "Distinguishing binding precedence arrows from non-binding associative arrows suffices to preserve the logical structure of a manuscript throughout iterative reorganization. Solid arrows enforce the partial order, vertical node placement selects a deterministic linearization, and auxiliary views highlight transitions and diagnostics affected by each edit. Across \\actions{} randomized operations, the ordering invariant held without exception. Assessing whether this constraint-based workflow benefits authors in practice is the natural next step and requires a controlled user study. @{}{53}").
-note(32, "What should a reader remember? One thing only: two kinds of arrow are enough.\nIs it no stronger than the rest of the article allows?").
+text(32, "This article presented \\program{}, a \\LaTeX{} writing environment built around a simple structural premise: distinguishing binding precedence arrows from non-binding associative arrows suffices to preserve the logical structure of a manuscript throughout iterative reorganization. By enforcing acyclicity on solid arrows, deriving a deterministic linearization from vertical node placement, and keeping the dependency graph and the linear prose bidirectionally synchronized, the editor ensures that no move or arrow insertion violates a declared prerequisite. Complementary checks---including transition markers for paragraphs whose predecessor has changed, live label and citation diagnostics, and reusable or programmatically computed variables---help the author repair local flow whenever the global order shifts.\n\nAutomated verification with an independent oracle across \\actions{} randomized operations on synthetic articles recorded zero invariant violations, zero false rejections, and zero false acceptances, while illustrating that nearly half of unconstrained moves (\\movesrefused\\%) would have broken a dependency. Reordering latency remains interactive even for large documents, at 45.9~ms median (60.2~ms at the 95th percentile) for 400 ideas. Small local language models (\\model{}) can offer useful provisional suggestions and flag overt global omissions, but proved unreliable at auditing dependency arrows, reinforcing the decision to keep order enforcement strictly deterministic. @{}{53}\n@{takes up}{6} @{takes up}{7} @{supported by}{42} @{supported by}{44} @{supported by}{46}").
+note(32, "Synthesis of the core premise and empirical findings; self-contained for readers jumping from the abstract.").
+node(58, text, "Future work").
+position(58, 630, 4254).
+text(58, "Structural validity alone does not guarantee readable prose, and the present evaluation establishes software correctness rather than writing benefit. Assessing whether enforcing author-defined precedence constraints improves drafting quality, reduces revision effort, or introduces undue friction in practice remains the primary open question and requires a controlled user study. On the engineering side, broader platform testing beyond Windows, autosave, and support for BibLaTeX remain practical next steps. @{}{53} @{follows from}{54} @{follows from}{52} @{takes up}{51}").
+note(58, "What remains open after the limitations, and which study would answer it.").
 node(55, section, "Availability and use of language models").
-position(55, 30, 4259).
+position(55, 30, 4349).
 text(55, "@{}{53}").
 label(55, "sec:availability-and-use-of").
 node(56, text, "Availability").
-position(56, 430, 4362).
-text(56, "\\program{} is released as free software under the GNU General Public License, version~3 only (\\texttt{GPL-3.0-only}). The source code, this article in its native \\texttt{.lcp} project format, and the seeded verification and benchmarking script from Section~\\ref{sec:evaluation} are available at \\url{https://github.com/mfalda/LogicalCompose}. @{}{55}").
+position(56, 430, 4452).
+text(56, "\\program{} is released as free software under the GNU General Public License, version~3 only (\\texttt{GPL-3.0-only}). The source code, this article in its native \\texttt{.lcp} project format, and the seeded verification and benchmarking script from Section~\\ref{sec:evaluation} are available at \\url{https://github.com/mfalda/LogicalCompose}. @{}{56}").
 note(56, "To do before submitting: make the repository public, and archive a version with a DOI.").
 node(57, text, "Use of language models").
-position(57, 430, 4462).
-text(57, "Most of the implementation of \\program{}, its test suite, and substantial portions of this manuscript were drafted with Claude Opus~5.6 (Anthropic) at the author's direction. The author specified the system requirements, used the editor iteratively, identified defects, and made all final design and editorial decisions. Language-model assistance was also used during the literature search and to execute the evaluation scripts. The author takes full responsibility for all content in this article. @{}{55}").
+position(57, 430, 4552).
+text(57, "Most of the implementation of \\program{}, its test suite, and substantial portions of this manuscript were drafted with Claude Opus~5.6 (Anthropic) at the author's direction. The author specified the system requirements, used the editor iteratively, identified defects, and made all final design and editorial decisions. Language-model assistance was also used during the literature search and to execute the evaluation scripts. The author takes full responsibility for all content in this article. @{}{56}").
 note(57, "To do before submitting: the author confirms each sentence.").
 arrow(1, 2, solid, "").
 arrow(1, 40, solid, "").
+arrow(2, 11, dotted, "is taken up by").
 arrow(2, 19, solid, "").
+arrow(2, 32, dotted, "is taken up by").
+arrow(2, 33, dotted, "is taken up by").
 arrow(2, 39, solid, "leads to").
 arrow(3, 4, solid, "").
 arrow(3, 7, solid, "").
@@ -233,12 +240,15 @@ arrow(10, 12, solid, "").
 arrow(12, 13, solid, "").
 arrow(12, 30, solid, "").
 arrow(12, 31, solid, "").
+arrow(13, 45, dotted, "limits").
+arrow(13, 58, dotted, "is taken up by").
 arrow(18, 1, solid, "").
 arrow(20, 24, solid, "is required by").
 arrow(20, 45, solid, "is required by").
 arrow(21, 8, solid, "").
 arrow(21, 22, solid, "").
 arrow(21, 23, solid, "").
+arrow(21, 36, solid, "").
 arrow(21, 46, solid, "").
 arrow(23, 24, solid, "").
 arrow(23, 25, solid, "").
@@ -249,9 +259,16 @@ arrow(26, 28, solid, "").
 arrow(27, 25, dotted, "supports").
 arrow(28, 29, solid, "").
 arrow(29, 47, solid, "leads to").
+arrow(30, 35, dotted, "is taken up by").
+arrow(30, 50, dotted, "limits").
+arrow(30, 58, solid, "leads to").
 arrow(31, 32, solid, "").
 arrow(31, 55, solid, "").
+arrow(31, 58, solid, "").
+arrow(32, 58, solid, "leads to").
 arrow(37, 38, solid, "").
+arrow(39, 32, dotted, "is taken up by").
+arrow(39, 34, dotted, "is taken up by").
 arrow(40, 3, solid, "").
 arrow(40, 41, solid, "").
 arrow(40, 42, solid, "").
@@ -262,6 +279,7 @@ arrow(42, 11, solid, "is required by").
 arrow(42, 44, solid, "leads to").
 arrow(43, 44, solid, "leads to").
 arrow(44, 4, dotted, "is answered by").
+arrow(45, 39, dotted, "supports").
 arrow(45, 49, solid, "is required by").
 arrow(47, 54, solid, "is required by").
 arrow(48, 10, solid, "").
@@ -270,11 +288,19 @@ arrow(48, 52, solid, "").
 arrow(48, 54, solid, "").
 arrow(49, 50, solid, "leads to").
 arrow(49, 51, solid, "introduces").
+arrow(50, 32, dotted, "supports").
+arrow(50, 35, dotted, "is taken up by").
+arrow(50, 36, dotted, "is an example of").
 arrow(50, 39, dotted, "supports").
+arrow(52, 32, dotted, "supports").
 arrow(52, 53, solid, "introduces").
 arrow(54, 30, dotted, "supports").
+arrow(54, 32, dotted, "supports").
 arrow(55, 56, solid, "").
 arrow(55, 57, solid, "").
+why(2, 11, dotted, "The comparison table directly substantiates the gap stated in the introduction.", author).
+why(2, 32, dotted, "The synthesis returns to the gap between non-linear ideas and linear text posed in the introduction.", author).
+why(2, 33, dotted, "The problem in the abstract condenses the gap stated in the introduction.", author).
 why(2, 39, solid, "What we add is the rule that the other programs do not have.", author).
 why(4, 5, solid, "The two kinds are told apart by whether they give the relation defined there.", author).
 why(4, 6, solid, "The condition is about the order defined there, and quotes its equation.", author).
@@ -283,24 +309,38 @@ why(5, 37, solid, "The code has the inverse label, and the pairs are explained t
 why(6, 20, solid, "One order can be chosen only once it is known that there is one.", author).
 why(6, 45, solid, "Without a cycle an order exists, so an accepted arrow can always be satisfied.", author).
 why(9, 5, dotted, "The picture of the window shows both kinds of arrow at work.", author).
+why(13, 45, dotted, "Preserving the precedence invariant does not by itself guarantee readable prose or accurate arrows.", author).
+why(13, 58, dotted, "The gap between structural validity and prose quality frames the open question for future work.", author).
 why(20, 24, solid, "The marks are about what a change of the order leaves behind.", author).
 why(20, 45, solid, "The nodes are placed again with the choice described there.", author).
 why(24, 13, dotted, "The marks exist because a valid order may still read badly.", author).
 why(27, 25, dotted, "The jump from the PDF to a text helps to find what a warning is about.", author).
 why(29, 47, solid, "One must know what a model may do before asking what is checked.", author).
+why(30, 35, dotted, "The abstract echoes the absence of a user study noted in the limitations.", author).
+why(30, 50, dotted, "The limitations qualify how far random testing and a same-model oracle validate real authoring.", author).
+why(30, 58, solid, "The missing evidence and technical gaps directly define the future work.", author).
+why(32, 58, solid, "The synthesis of what was shown leads naturally to what remains open.", author).
+why(39, 32, dotted, "The synthesis recaps the three contributions in light of the evidence.", author).
+why(39, 34, dotted, "The program part of the abstract summarizes the model and contributions introduced here.", author).
 why(41, 11, solid, "The table sums up programs described there.", author).
 why(41, 44, solid, "Links that only advise are one of the two ends between which there is room.", author).
 why(42, 11, solid, "The table sums up programs described there.", author).
 why(42, 44, solid, "A tree with fixed places is the other end.", author).
 why(43, 44, solid, "The constraints were there already, but not in a program to write with.", author).
 why(44, 4, dotted, "The definition is the third choice, made precise.", author).
+why(45, 39, dotted, "The inductive argument backs the contribution that valid edits preserve the order.", author).
 why(45, 49, solid, "The trial tests the program against the rule stated there.", author).
 why(47, 54, solid, "The figures count the answers left after those checks.", author).
 why(49, 50, solid, "The result can be read only by those who know what was done.", author).
 why(49, 51, solid, "The table counts the actions defined there.", author).
+why(50, 32, dotted, "The 40,000-operation verification supports the conclusion that the invariant holds without exception.", author).
+why(50, 35, dotted, "The abstract reports the same 40,000-operation verification result.", author).
+why(50, 36, dotted, "The two computed percentages in the evaluation exemplify R and Python variables.", author).
 why(50, 39, dotted, "It is the check announced among the contributions.", author).
+why(52, 32, dotted, "The latency benchmark supports the claim that reordering remains interactive up to 400 ideas.", author).
 why(52, 53, solid, "The text says what was timed, and on what.", author).
 why(54, 30, dotted, "A reader should not take the help of a model for a check.", author).
+why(54, 32, dotted, "The local-model trial supports keeping order enforcement strictly deterministic.", author).
 title("LogicalCompose: From a Graph of Ideas to an Article").
 author("Marco Falda", "Dept. of Neuroscience\nUniversity of Padova", "marco.falda@unipd.it").
 keyword("scientific writing").
@@ -314,7 +354,7 @@ variable("before", 2, "#1 \\prec #2").
 variable("contents", 0, "4").
 variable("cyclic", 0, "5.2").
 variable("headings", 0, "3").
-variable("ideas", 0, "57").
+variable("ideas", 0, "58").
 variable("kinds", 0, "\\inteval{\\headings+\\contents}").
 variable("model", 0, "\\texttt{gemma4:12b}").
 variable("movesrefused", 0, "47").

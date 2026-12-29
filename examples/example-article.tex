@@ -5,7 +5,7 @@
 \newcommand{\contents}{4}
 \newcommand{\cyclic}{5.2}
 \newcommand{\headings}{3}
-\newcommand{\ideas}{57}
+\newcommand{\ideas}{58}
 \newcommand{\kinds}{\inteval{\headings+\contents}}
 \newcommand{\model}{\texttt{gemma4:12b}}
 \newcommand{\movesrefused}{47}
@@ -287,8 +287,13 @@ The primary limitation of this work is the absence of a user study: whether enfo
 \section{Conclusions}
 
 
-% [node 32] In short
-Distinguishing binding precedence arrows from non-binding associative arrows suffices to preserve the logical structure of a manuscript throughout iterative reorganization. Solid arrows enforce the partial order, vertical node placement selects a deterministic linearization, and auxiliary views highlight transitions and diagnostics affected by each edit. Across \actions{} randomized operations, the ordering invariant held without exception. Assessing whether this constraint-based workflow benefits authors in practice is the natural next step and requires a controlled user study.
+% [node 32] Synthesis
+This article presented \program{}, a \LaTeX{} writing environment built around a simple structural premise: distinguishing binding precedence arrows from non-binding associative arrows suffices to preserve the logical structure of a manuscript throughout iterative reorganization. By enforcing acyclicity on solid arrows, deriving a deterministic linearization from vertical node placement, and keeping the dependency graph and the linear prose bidirectionally synchronized, the editor ensures that no move or arrow insertion violates a declared prerequisite. Complementary checks---including transition markers for paragraphs whose predecessor has changed, live label and citation diagnostics, and reusable or programmatically computed variables---help the author repair local flow whenever the global order shifts.
+
+Automated verification with an independent oracle across \actions{} randomized operations on synthetic articles recorded zero invariant violations, zero false rejections, and zero false acceptances, while illustrating that nearly half of unconstrained moves (\movesrefused\%) would have broken a dependency. Reordering latency remains interactive even for large documents, at 45.9~ms median (60.2~ms at the 95th percentile) for 400 ideas. Small local language models (\model{}) can offer useful provisional suggestions and flag overt global omissions, but proved unreliable at auditing dependency arrows, reinforcing the decision to keep order enforcement strictly deterministic.
+
+% [node 58] Future work
+Structural validity alone does not guarantee readable prose, and the present evaluation establishes software correctness rather than writing benefit. Assessing whether enforcing author-defined precedence constraints improves drafting quality, reduces revision effort, or introduces undue friction in practice remains the primary open question and requires a controlled user study. On the engineering side, broader platform testing beyond Windows, autosave, and support for BibLaTeX remain practical next steps.
 
 % [node 55] Availability and use of language models
 \section{Availability and use of language models}
