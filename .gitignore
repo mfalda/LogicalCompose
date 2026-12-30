@@ -4,6 +4,7 @@ example.blg
 example.log
 example.synctex.gz
 *.pdf
+*.zip
 recent-files.txt
 code-allowed.txt
 ROADMAP.md

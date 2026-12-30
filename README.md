@@ -66,8 +66,8 @@ Then, in the window:
    the idea.
 8. Press F7 to see the texts as LaTeX renders them, and F5 for the PDF.
 
-The Quick guide (F1) explains the rest. `example-article.lcp` is the draft of an
-article on LogicalCompose; the figures of its evaluation come from
+The Quick guide (F1) explains the rest. `example-article.lcp` is the article on
+LogicalCompose ([arXiv:2612.46978](https://doi.org/10.48550/arXiv.2612.46978)); the figures of its evaluation come from
 `evaluation/order.pl`. The abstracts in `example-article.bib` are real ones, from
 arXiv: they are there to try *AI > Find supporting evidence* too.
 
@@ -234,6 +234,13 @@ The first one tests the logic and, if there is a LaTeX distribution, the PDF. It
 does not need Ollama. The second one drives the real window with simulated mouse
 and keyboard, off the screen: leave the computer alone meanwhile, or some tests
 may fail. The third one opens a project and checks what the window shows.
+
+## Citation
+
+If you use LogicalCompose, please cite:
+
+Marco Falda, *LogicalCompose: From a Graph of Ideas to an Article*, 2026,
+[arXiv:2612.46978](https://doi.org/10.48550/arXiv.2612.46978) (see also `CITATION.cff`).
 
 ## Licence
 

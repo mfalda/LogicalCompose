@@ -14,5 +14,14 @@ keywords:
   - "directed graphs"
   - "topological sorting"
   - "writing tools"
-# When the article is on arXiv, a "preferred-citation" goes here: GitHub then
-# shows the article in the place of the program.
+preferred-citation:
+  type: article
+  authors:
+    - family-names: "Falda"
+      given-names: "Marco"
+      affiliation: "Department of Neuroscience, University of Padova"
+  title: "LogicalCompose: From a Graph of Ideas to an Article"
+  journal: "arXiv:2612.46978"
+  year: 2026
+  doi: "10.48550/arXiv.2612.46978"
+  url: "https://arxiv.org/abs/2612.46978"

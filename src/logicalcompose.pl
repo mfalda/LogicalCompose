@@ -1470,8 +1470,8 @@ about(F) :->
 settle the logic before the prose: a graph of the ideas and the\n\
 text of the article, kept in step.')),
         send(D, append, label(author, 'Author: Marco Falda')),
-        send(D, append, label(cite, 'To cite: Marco Falda, LogicalCompose (2026),\n\
-https://github.com/mfalda/LogicalCompose (see CITATION.cff).')),
+        send(D, append, label(cite, 'To cite: Marco Falda, "LogicalCompose: From a Graph of Ideas\n\
+to an Article", arXiv:2612.46978, https://doi.org/10.48550/arXiv.2612.46978')),
         send(D, append, label(licence, 'Copyright (C) 2026 Marco Falda. Free software, without any\n\
 warranty, under the GNU General Public License, version 3 only.')),
         send(D, append, button(close, message(D, destroy))),
