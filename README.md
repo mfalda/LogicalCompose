@@ -174,7 +174,11 @@ Choose a model with AI > Choose the model..., then right-click an idea:
 - **Gaps and logical jumps** and **the central message**, on the whole article with its
   arrows: also in the AI menu
 - **Supporting evidence**, among the entries of the `.bib` file that have an
-  abstract, each with a quotation
+  abstract (or a local PDF in `file = {...}`, as exported by Zotero or JabRef),
+  each with a quotation
+- **Check citations**, on an idea or a section with `\cite{...}`: compares what you
+  attribute to each cited work against its local PDF (via `pdftotext`) or its `.bib`
+  abstract, listing contradictions and unconfirmed claims first
 - **The reason of an arrow**, or of all those without one: AI > Explain the
   arrow. It is a first draft to correct, not a check: the model finds a reason
   for most wrong arrows too

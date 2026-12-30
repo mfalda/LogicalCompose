@@ -1264,6 +1264,40 @@ test(ini_keeps_the_rest, S == "; a\r\n[x]\r\nmodel = no\r\n[ai]\r\n; model = c\r
     setup_call_cleanup(open(File, read, In, [newline(posix)]), read_string(In, _, S), close(In)),
     delete_file(File).
 
+test(citations_checked) :-
+    D = doc([node(1, section, "Related", "", 0, 0),
+             node(2, text, "Prior", "Sharples \\cite{s94} forbids invalid orders, while Kahn \\cite{k62} sorts graphs and \\cite{b00} is old.", 0, 60)],
+            [arrow(1, 2, solid, "")], []),
+    block_cited_keys(D, 1, Ks), assertion(Ks == ["s94", "k62", "b00"]),
+    Sources = [source(ref("s94", ["Sharples"], "1994", "WA", ""), pdf,
+                      "Link priorities guide ordering as preferences without forbidding any sequence.",
+                      "Link priorities guide ordering as preferences without forbidding any sequence."),
+               source(ref("k62", ["Kahn"], "1962", "Topo", ""), abstract,
+                      "A procedure that orders the nodes of a large network without cycles.",
+                      "A procedure that orders the nodes of a large network without cycles."),
+               source(ref("b00", ["Bare"], "2000", "Bare", ""), none, "", "")],
+    ai_question(citations, D, "T", 2, sources(Sources), question(citations, sources(ClaimPlain, Sources), [Prompt], _)),
+    assertion(sub_string(Prompt, _, _, _, "[s94] WA (from local PDF)")),
+    assertion(sub_string(Prompt, _, _, _, "[k62] Topo (abstract only)")),
+    Reply = _{citations:[
+        _{key:"k62", claim:"sorts graphs", verdict:"supported",
+          quote:"orders the nodes of a large network", reason:"Matches the abstract."},
+        _{key:"s94", claim:"forbids invalid orders", verdict:"contradicted",
+          quote:"preferences without forbidding any sequence", reason:"Priorities do not forbid orders."},
+        _{key:"k62", claim:"sorts graphs", verdict:"unsure", quote:"", reason:"Details not in abstract."},
+        _{key:"s94", claim:"forbids invalid orders", verdict:"supported",
+          quote:"made up sentence nowhere in the paper", reason:"Hallucinated."},
+        _{key:"s94", claim:"claim not in idea", verdict:"supported",
+          quote:"preferences without forbidding any sequence", reason:"Wrong claim."}
+    ]},
+    lc_ai:check_citations(ClaimPlain, Sources, [Reply], proposal("Citation check", Out, Note)),
+    assertion(sub_string(Note, _, _, _, "PDFs read: 1; abstracts read: 1; without text: 1; refused because a quotation was not found: 2")),
+    once(sub_string(Out, P1, _, _, "\\textbf{Contradicted} \\cite{s94} (PDF)")),
+    once(sub_string(Out, P2, _, _, "\\textbf{Not confirmed} \\cite{k62} (abstract)")),
+    once(sub_string(Out, P3, _, _, "Supported \\cite{k62} (abstract)")),
+    once(sub_string(Out, P4, _, _, "\\cite{b00}: not checked")),
+    assertion((P1 < P2, P2 < P3, P3 < P4)).
+
 :- end_tests(ai).
 
 :- begin_tests(config, [cleanup(retractall(lc_config:loaded))]).   % back to the real file

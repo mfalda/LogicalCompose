@@ -276,12 +276,18 @@ clearly enough. In the same trial it always saw that an introduction did not sta
 claim, and always found an idea on another subject. But in 5 answers out of 45 it also
 advised to cut an idea that was needed, even the limits: do not cut without
 thinking.</td></tr>
-<tr><th>Evidence</th><td>The entries of the <tt>.bib</tt> whose abstract
+<tr><th>Evidence</th><td>The entries of the <tt>.bib</tt> whose abstract (or the first
+page of a local PDF in <tt>file = {...}</tt>, as exported by Zotero or JabRef)
 supports the idea, each with a quotation, in a new idea with an arrow "supported
-by". Entries without an <tt>abstract</tt> are skipped, and the line below says
+by". Entries without text are skipped, and the line below says
 how many. The quotations are checked; whether they really support the idea is
 for you to judge. To try this command, some entries of
 <tt>example-article.bib</tt> have their abstract, from arXiv.</td></tr>
+<tr><th>Check citations</th><td>On an idea (or a section heading) that contains
+<tt>\cite{...}</tt>: checks whether each cited entry supports what the text attributes
+to it, reading the local PDF in <tt>file = {...}</tt> via <tt>pdftotext</tt> when
+present, or the <tt>abstract</tt> of the <tt>.bib</tt> otherwise. Contradictions and
+unconfirmed details come first; every quotation is checked against the source.</td></tr>
 <tr><th>Reason of an arrow</th><td><i>AI &gt; Explain the arrow, or all of
 them</i>: the selected arrow or, with none selected, all those without a reason.
 There is one question for each arrow; <i>Stop</i> keeps the answers that have

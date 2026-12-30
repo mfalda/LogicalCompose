@@ -12,16 +12,18 @@
     The calls wait for the answer: use them in a thread of their own.
 */
 :- module(lc_ai,
-          [ ai_models/1,            % -Models
-            ai_command/3,           % ?Command, ?MenuText, ?ArrowLabel
-            ai_question/6,          % +Command, +Doc, +ArticleTitle, +Id, +About, -Question
-            first_sentence/3,       % +Text, -Start, -Sentence
-            ai_article_command/2,   % ?Command, ?MenuText
-            ai_article_question/4,  % +Command, +Doc, +ArticleTitle, -Question
-            ai_review_question/5,   % +Command, +Doc, +Shown, +ArticleTitle, -Question
-            ai_why_question/4,      % +Doc, +ArticleTitle, +Arrow, -Question
-            ai_ask/4,               % +Model, +Question, :Continue, -Answer
-            ai_error/2              % +Error, -Message; fails if unknown
+          [ ai_models/1, % -Models
+            ai_command/3, % ?Command, ?MenuText, ?ArrowLabel
+            ai_question/6, % +Command, +Doc, +ArticleTitle, +Id, +About, -Question
+            block_cited_keys/3, % +Doc, +Id, -Keys
+            block_plain_text/3, % +Doc, +Id, -Text
+            first_sentence/3, % +Text, -Start, -Sentence
+            ai_article_command/2, % ?Command, ?MenuText
+            ai_article_question/4, % +Command, +Doc, +ArticleTitle, -Question
+            ai_review_question/5, % +Command, +Doc, +Shown, +ArticleTitle, -Question
+            ai_why_question/4, % +Doc, +ArticleTitle, +Arrow, -Question
+            ai_ask/4, % +Model, +Question, :Continue, -Answer
+            ai_error/2 % +Error, -Message; fails if unknown
           ]).
 :- use_module(library(lists)).
 :- use_module(library(apply)).
@@ -54,6 +56,7 @@ ai_command(critique, "AI: counterarguments and logical weaknesses",  "attacked b
 ai_command(rewrite,  "AI: rewrite the selected text, or all of it",  none).
 ai_command(smooth,   "AI: smooth the transition from the text before", none).
 ai_command(evidence, "AI: supporting evidence in the .bib",          "supported by").
+ai_command(citations, "AI: check the citations of this idea", "checked by").
 
 %   The ones about the whole article, whose answer has no arrow
 
@@ -136,6 +139,19 @@ ai_question(smooth, Doc, Title, Id, passage(Sentence),
     format(string(Prompt), "Title of the article: ~w~n~n~w~n~n\c
                             Then comes the text of the idea \"~w\", in LaTeX:~n<<<~n~w~n>>>~n~n~w~w",
            [Title, Comes, Name, Text, Passage, Task]).
+ai_question(citations, Doc, Title, Id, sources(Sources),
+            question(citations, sources(ClaimPlain, Sources), Prompts, Schema)) :-
+    !,
+    config(ai, citations, Task),
+    schema(citations, Schema),
+    article_part(Doc, Title, Id, Part),
+    block_plain_text(Doc, Id, ClaimPlain),
+    string_length(Part, Used),
+    findall(Prompt,
+            ( about_sources(Sources, Used, More),
+              format(string(Prompt), "~w~n~n~w~w", [Part, More, Task]) ),
+            Prompts),
+    Prompts = [_|_].
 ai_question(Command, Doc, Title, Id, About, question(Command, About, Prompts, Schema)) :-
     config(ai, Command, Task),
     schema(Command, Schema),
@@ -360,6 +376,12 @@ schema(evidence, _{type:object, required:[evidence], properties:_{evidence:List}
     Item = _{ type:object, required:[key, quote, reason],
               properties:_{ key:_{type:string}, quote:_{type:string},
                             reason:_{type:string} } }.
+schema(citations, _{type:object, required:[citations], properties:_{citations:List}}) :-
+    S = _{type:string},
+    Verdict = _{type:string, enum:["supported", "unsure", "contradicted"]},
+    Item = _{type:object, required:[key, claim, verdict, quote, reason],
+             properties:json([key=S, claim=S, verdict=Verdict, quote=S, reason=S])},
+    List = _{type:array, maxItems:24, items:Item}.
 
 schema(gaps, _{ type:object, required:[why_method, limits, abbreviations, promises, findings],
                 properties:json([ why_method=N, limits=N, abbreviations=Short,
@@ -421,6 +443,52 @@ article_part(Doc, Title, Id, Part) :-
            "Title of the article: ~w~n~nIts parts, in order:~n~w~n~n\c
             The idea in question is \"~w\". Its text, in LaTeX:~n<<<~n~w~n>>>",
            [Title, Outline, Name, Text]).
+
+%!  block_cited_keys(+Doc, +Id, -Keys)
+%   Citation keys in Id (or in all ideas under Id, when Id is a heading)
+
+block_cited_keys(Doc, Id, Keys) :-
+    doc_order(Doc, Ids),
+    block(Doc, Id, Block),
+    findall(K,
+            ( member(I, Ids), memberchk(I, Block),
+              doc_node(Doc, I, node(_, _, T, S, _, _)),
+              without_comments(S, Clean),
+              member(Part, [T, Clean]),
+              cited_keys(Part, Ks),
+              member(K, Ks), K \== "*" ),
+            Ks0),
+    list_to_set(Ks0, Keys).
+
+%!  block_plain_text(+Doc, +Id, -Text)
+%   Titles and texts of Id's block, with variable values expanded
+
+block_plain_text(Doc, Id, Text) :-
+    doc_order(Doc, Ids),
+    block(Doc, Id, Block),
+    findall(S,
+            ( member(I, Ids), memberchk(I, Block),
+              doc_node(Doc, I, node(_, _, T0, S0, _, _)),
+              without_comments(S0, S1),
+              with_values(T0, T), with_values(S1, V),
+              format(string(S), "~w~n~w", [T, V]) ),
+            Ss),
+    atomic_list_concat(Ss, '\n\n', A),
+    atom_string(A, Text).
+
+about_sources(Sources, Used, More) :-
+    findall(S,
+            ( member(source(ref(Key, _, _, RefTitle, _), Kind, Body, _), Sources),
+              Kind \== none, Body \== "",
+              ( Kind == pdf -> Origin = "from local PDF" ; Origin = "abstract only" ),
+              format(string(S), "[~w] ~w (~w)~n~w~n~n", [Key, RefTitle, Origin, Body]) ),
+            Ss),
+    Ss = [_|_],
+    config(ai, context, Context),
+    Room is max(1000, Context*2-Used),
+    groups(Ss, Room, Groups),
+    member(Group, Groups),
+    atomic_list_concat(["Cited source texts, each after its key in brackets:\n\n"|Group], More).
 
 %   What is around an idea that may have no text yet: its headings, its note and
 %   the ideas at the other end of its arrows
@@ -603,6 +671,9 @@ ai_ask(Model, question(Command, About, Prompts, Schema), Continue, Answer) :-
     ;   catch(maplist(json_answer, Texts, Dicts), _, fail),
         (   Command == evidence
         ->  evidence(About, Dicts, Answer)
+        ;   Command == citations
+        ->  About = sources(ClaimPlain, Sources),
+            check_citations(ClaimPlain, Sources, Dicts, Answer)
         ;   About = review(Ideas, Alone)
         ->  Dicts = [Dict],
             review(Command, Ideas, Alone, Dict, Answer)
@@ -627,7 +698,7 @@ json_answer(Text, Dict) :-
 %   it is still not enough, Ollama refuses the question: it does not cut it.
 
 context(About, Model, [Prompt], Context) :-
-    (   About = article(_) ; About = idea(_) ; About = review(_, _) ),
+    ( About = article(_) ; About = idea(_) ; About = review(_, _) ),
     !,
     config(ai, context, Usual),
     string_length(Prompt, L),
@@ -986,6 +1057,80 @@ checked(Pairs, Item, Key, Line) :-
     once(sub_string(Letters, _, _, _, Wanted)),
     cell_tex(Quote, QuoteTex), cell_tex(Reason, ReasonTex),
     format(string(Line), "  \\item \\cite{~w}: ``~w''. ~w", [Key, QuoteTex, ReasonTex]).
+
+%   Checks each claim made with \cite{key} against the local PDF or the abstract
+
+check_citations(ClaimPlain, Sources, Dicts, Answer) :-
+    aggregate_all(count, member(source(_, pdf, _, _), Sources), NPdf),
+    aggregate_all(count, member(source(_, abstract, _, _), Sources), NAbs),
+    findall(K, member(source(ref(K, _, _, _, _), none, _, _), Sources), Unchecked),
+    length(Unchecked, NNone),
+    findall(Item, ( member(D, Dicts), get_dict(citations, D, Items), member(Item, Items) ), All),
+    findall(Rank-(Key-Line),
+            ( member(Item, All),
+              checked_citation(ClaimPlain, Sources, Item, Rank, Key, Line) ),
+            Verified0),
+    keysort(Verified0, Verified1),
+    pairs_values(Verified1, KeyLines0),
+    list_to_set(KeyLines0, KeyLines),
+    pairs_values(KeyLines, VerifiedLines),
+    findall(ULine,
+            ( member(UK, Unchecked),
+              format(string(ULine), "\\cite{~w}: not checked (no local PDF or abstract in the .bib)", [UK]) ),
+            UncheckedLines),
+    append(VerifiedLines, UncheckedLines, AllLines),
+    length(All, NAll), length(Verified0, NKept),
+    Refused is NAll-NKept,
+    format(string(Counts), "PDFs read: ~d; abstracts read: ~d; without text: ~d", [NPdf, NAbs, NNone]),
+    ( Refused =:= 0
+    -> Note = Counts
+    ; format(string(Note), "~w; refused because a quotation was not found: ~d", [Counts, Refused])
+    ),
+    ( AllLines == []
+    -> format(string(Msg), "AI: no citation checked. ~w", [Note]),
+        Answer = nothing(Msg)
+    ; itemize(AllLines, Text),
+        Answer = proposal("Citation check", Text, Note)
+    ).
+
+checked_citation(ClaimPlain, Sources, Item, Rank, Key, Line) :-
+    get_dict(key, Item, Key0),
+    get_dict(claim, Item, Claim0),
+    get_dict(verdict, Item, Verdict),
+    get_dict(quote, Item, Quote0),
+    get_dict(reason, Item, Reason0),
+    normalize(Claim0, Claim1),
+    normalize(Quote0, Quote1),
+    normalize(Reason0, Reason),
+    Reason \== "",
+    split_string(Key0, "", "[] ", [Key]),
+    memberchk(source(ref(Key, _, _, _, _), Kind, _, SourceFull), Sources),
+    Kind \== none,
+    split_string(Claim1, "", "\"'`. ", [Claim]),
+    letters(Claim, ClaimWanted),
+    string_length(ClaimWanted, CL), CL >= 4,
+    letters(ClaimPlain, IdeaLetters),
+    once(sub_string(IdeaLetters, _, _, _, ClaimWanted)),
+    quote_tex(Claim, ClaimTex),
+    cell_tex(Reason, ReasonTex),
+    ( Kind == pdf -> Origin = "PDF" ; Origin = "abstract" ),
+    verdict_head(Verdict, Rank, Head),
+    ( Verdict == "unsure", split_string(Quote1, "", "\"'`. ", [""])
+    -> format(string(Line), "~w \\cite{~w} (~w), on ``~w''. ~w",
+              [Head, Key, Origin, ClaimTex, ReasonTex])
+    ; split_string(Quote1, "", "\"'`. ", [Quote]),
+        letters(Quote, QuoteWanted),
+        string_length(QuoteWanted, QL), QL >= 10,
+        letters(SourceFull, SourceLetters),
+        once(sub_string(SourceLetters, _, _, _, QuoteWanted)),
+        cell_tex(Quote, QuoteTex),
+        format(string(Line), "~w \\cite{~w} (~w), on ``~w'': ``~w''. ~w",
+               [Head, Key, Origin, ClaimTex, QuoteTex, ReasonTex])
+    ).
+
+verdict_head("contradicted", 1, "\\textbf{Contradicted}").
+verdict_head("unsure", 2, "\\textbf{Not confirmed}").
+verdict_head("supported", 3, "Supported").
 
 %   Two texts are the same if their letters and digits are
 

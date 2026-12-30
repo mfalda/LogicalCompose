@@ -84,6 +84,7 @@ ai_choices(Id, Choices) :-
                 ai_command(Command, Name, _),
                 ( Command == rewrite -> can_rewrite(Kind, Text) ; true ),
                 ( Command == smooth -> session_marks(Marks), memberchk(Id, Marks) ; true ),
+                ( Command == citations -> block_cited_keys(Doc, Id, [_|_]) ; true ),
                 Choice = choice(Name, ai(Id, Command), 0)
             ),
             Choices).
@@ -105,11 +106,11 @@ to_smooth(Doc, Id, place(Start, Sentence)) :-
 %   Here the model must not take its own proposals for the text of the author
 
 without_proposals(Command, Doc0, Id, Doc) :-
-    (   memberchk(Command, [unblock, smooth]),
+    ( memberchk(Command, [unblock, smooth, citations]),
         session_article_doc(Doc),
         doc_node(Doc, Id, _)
-    ->  true
-    ;   Doc = Doc0
+    -> true
+    ; Doc = Doc0
     ).
 
 can_rewrite(Kind, Text) :-
@@ -119,10 +120,23 @@ can_rewrite(Kind, Text) :-
 no_abstracts('this project has no .bib file: File > Bibliography...') :-
     \+ ( session_bib(Bib), exists_file(Bib) ),
     !.
-no_abstracts('no entry of the .bib file has an abstract') :-
+no_abstracts('no entry of the .bib file has an abstract or a local PDF') :-
     session_bib(Bib),
     bib_abstracts(Bib, Pairs),
     \+ ( member(_-Abstract, Pairs), Abstract \== "" ).
+
+no_citation_sources(Doc, Id, Why) :-
+    ( \+ ( session_bib(Bib), exists_file(Bib) )
+    -> Why = 'this project has no .bib file: File > Bibliography...'
+    ; block_cited_keys(Doc, Id, Keys),
+        ( Keys == []
+        -> Why = 'this idea has no \\cite{...} to check'
+        ; block_plain_text(Doc, Id, Context),
+            bib_sources(Bib, Keys, Context, Sources),
+            \+ ( member(source(_, Kind, _, _), Sources), Kind \== none )
+        -> Why = 'none of the cited entries has a local PDF or an abstract in the .bib file'
+        )
+    ).
 
 %   Place is place(Start, Text) for the text selected in the box of an idea,
 %   or place(end, Text) for all of it: then the new text goes at the end
@@ -903,13 +917,27 @@ ask(F, Id:int, Command:name) :->
              'AI: nothing to smooth here. The idea must be one to read again, and begin with a sentence')
     ;   Command == evidence, no_abstracts(Why)
     ->  send(F, report, warning, 'AI: %s', Why)
+    ;   Command == citations,
+        without_proposals(citations, Doc, Id, CitDoc0),
+        doc_without_links(CitDoc0, CitDoc),
+        no_citation_sources(CitDoc, Id, Why)
+    ->  send(F, report, warning, 'AI: %s', Why)
     ;   session_article(article(Title, _, _, _)),
+        without_proposals(Command, Doc, Id, Doc1),
+        doc_without_links(Doc1, PlainDoc),
         (   Command == rewrite
         ->  place_to_rewrite(F, Doc, Id, Place),
             Place = place(_, Old), without_links(Old, Plain), About = passage(Plain)
         ;   Command == evidence
         ->  Place = none,
             session_bib(Bib), bib_abstracts(Bib, Pairs), About = abstracts(Pairs)
+        ;   Command == citations
+        ->  Place = none,
+            session_bib(Bib),
+            block_cited_keys(PlainDoc, Id, CKeys),
+            block_plain_text(PlainDoc, Id, CContext),
+            bib_sources(Bib, CKeys, CContext, CitSources),
+            About = sources(CitSources)
         ;   Command == smooth
         ->  to_smooth(Doc, Id, Place),
             Place = place(_, Old), without_links(Old, Plain), About = passage(Plain)
@@ -918,8 +946,6 @@ ask(F, Id:int, Command:name) :->
             Place = place(questions, Text0), About = none
         ;   Place = none, About = none
         ),
-        without_proposals(Command, Doc, Id, Doc1),
-        doc_without_links(Doc1, PlainDoc),
         ai_question(Command, PlainDoc, Title, Id, About, Question),
         title(Doc, Id, T),
         ai_command(Command, MenuText, _),

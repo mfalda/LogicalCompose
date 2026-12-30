@@ -83,6 +83,8 @@ parameter(ai,        smooth,           line,
     'Rewrite the passage, the first sentence of the idea, so that it follows from what the reader has just read. Answer with the new sentence only, in LaTeX.').
 parameter(ai,        evidence,         line,
     'Which of these abstracts support what the idea in question claims? Quote a sentence of each, word for word.').
+parameter(ai, citations, line,
+    'Check whether each cited source supports what the idea claims of it. Verdict: supported, unsure or contradicted. Quote both the claim and the source word for word.').
 parameter(ai,        why,              line,
     'Is this arrow right? Verdict: clear, none or reverse. Reason: one plain sentence.').
 parameter(ai,        abstract,         line,
