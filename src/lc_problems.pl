@@ -108,6 +108,13 @@ live(Doc, problem(warning, Id, Msg)) :-
     unknown_citations(Doc, Refs, Pairs),
     member(Id-Key, Pairs),
     format(string(Msg), "~w ~w", [Key, Where]).
+live(_, problem(warning, Id, Msg)) :-
+    session_bib(Bib),
+    catch(bib_refs(Bib, Refs, _), _, fail),
+    session_article_doc(Article),
+    unexplained_table_citations(Article, Refs, Pairs),
+    member(Id-Key, Pairs),
+    format(string(Msg), "~w is cited in this table, but no text of the article discusses it", [Key]).
 live(Doc, problem(warning, A, Msg)) :-      % the author's reason, or none, clears it
     arrow_why(Doc, A-B, _, why(Text, doubt)),
     doc_node(Doc, B, node(_, _, Title, _, _, _)),
@@ -200,6 +207,7 @@ refresh :-
 event(document(_)).
 event(text(_, _)).
 event(bibliography).
+event(marks).
 
 :- listen(lc_problems, lc(Event), ( lc_problems:event(Event) -> lc_problems:refresh ; true )).
 :- listen(lc_problems, lc(file), ( lc_problems:forget_other_project, lc_problems:refresh )).

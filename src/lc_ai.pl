@@ -57,6 +57,7 @@ ai_command(rewrite,  "AI: rewrite the selected text, or all of it",  none).
 ai_command(smooth,   "AI: smooth the transition from the text before", none).
 ai_command(evidence, "AI: supporting evidence in the .bib",          "supported by").
 ai_command(citations, "AI: check the citations of this idea", "checked by").
+ai_command(matrix, "AI: check this table against the texts", "checked by").
 
 %   The ones about the whole article, whose answer has no arrow
 
@@ -152,6 +153,25 @@ ai_question(citations, Doc, Title, Id, sources(Sources),
               format(string(Prompt), "~w~n~n~w~w", [Part, More, Task]) ),
             Prompts),
     Prompts = [_|_].
+ai_question(matrix, Doc0, Title, Id, matrix(Shown, Sources),
+            question(matrix, matrix(TablePlain, Ideas, Sources, Undiscussed, Omitted), [Prompt], Schema)) :-
+    !,
+    config(ai, matrix, Task),
+    schema(matrix, Schema),
+    doc_node(Doc0, Id, node(_, 'table', TableTitle, TableText0, _, _)),
+    without_comments(TableText0, TableClean),
+    with_values(TableTitle, TVal),
+    with_values(TableClean, BVal),
+    format(string(TablePlain), "~w~n~w", [TVal, BVal]),
+    matrix_ideas(Doc0, Id, Shown, Ideas, IdeasText),
+    table_citation_gaps(Doc0, Id, TableTitle, TableClean, Ideas, Undiscussed, Omitted),
+    with_definitions(TableClean, TableDefs),
+    matrix_sources_text(Sources, SourcesText),
+    format(string(Prompt),
+           "Title of the article: ~w~n~n\c
+            The table in question, with caption \"~w\", in LaTeX:~n<<<~n~w~n>>>~n~n\c
+            The other ideas of the article, each with its number, in LaTeX:~n<<<~n~w~n>>>~n~n~w~w",
+           [Title, TableTitle, TableDefs, IdeasText, SourcesText, Task]).
 ai_question(Command, Doc, Title, Id, About, question(Command, About, Prompts, Schema)) :-
     config(ai, Command, Task),
     schema(Command, Schema),
@@ -382,6 +402,12 @@ schema(citations, _{type:object, required:[citations], properties:_{citations:Li
     Item = _{type:object, required:[key, claim, verdict, quote, reason],
              properties:json([key=S, claim=S, verdict=Verdict, quote=S, reason=S])},
     List = _{type:array, maxItems:24, items:Item}.
+schema(matrix, _{type:object, required:[mismatches], properties:_{mismatches:List}}) :-
+    S = _{type:string},
+    Where = _{type:string, enum:["idea", "reference"]},
+    Item = _{type:object, required:[cell, where, idea, key, quote, reason],
+             properties:json([cell=S, where=Where, idea=_{type:integer}, key=S, quote=S, reason=S])},
+    List = _{type:array, maxItems:16, items:Item}.
 
 schema(gaps, _{ type:object, required:[why_method, limits, abbreviations, promises, findings],
                 properties:json([ why_method=N, limits=N, abbreviations=Short,
@@ -489,6 +515,85 @@ about_sources(Sources, Used, More) :-
     groups(Ss, Room, Groups),
     member(Group, Groups),
     atomic_list_concat(["Cited source texts, each after its key in brackets:\n\n"|Group], More).
+
+matrix_ideas(Doc0, TableId, Shown, Ideas, IdeasText) :-
+    doc_order(Doc0, Ids0),
+    findall(I,
+            ( member(I, Ids0),
+              ( I == TableId
+              ; doc_node(Doc0, I, node(_, abstract, _, _, _, _))
+              ; in_abstract(Doc0, I) ) ),
+            Out),
+    foldl(delete_idea, Out, Doc0, Doc),
+    doc_order(Doc, Ids),
+    findall(idea(N, NodeId, Kind, T, ValText),
+            ( member(NodeId, Ids),
+              ( nth1(N, Shown, NodeId) -> true ; nth1(N, Ids0, NodeId) ),
+              doc_node(Doc, NodeId, node(_, Kind, T, Text0, _, _)),
+              without_comments(Text0, Text1),
+              with_values(Text1, ValText) ),
+            Ideas),
+    findall(P,
+            ( member(idea(N, _, Kind, T, ValText), Ideas),
+              ( ValText == "" -> Say = "(no text)" ; Say = ValText ),
+              format(string(P), "[~d] ~w \"~w\"~n~w", [N, Kind, T, Say]) ),
+            Ps),
+    ( Ps == [] -> IdeasText0 = "(no other ideas)" ; atomic_list_concat(Ps, '\n\n', IdeasText0) ),
+    with_definitions(IdeasText0, IdeasText).
+
+matrix_sources_text(Sources, Text) :-
+    findall(S,
+            ( member(source(ref(Key, _, _, RefTitle, _), Kind, Body0, _), Sources),
+              Kind \== none, Body0 \== "",
+              ( Kind == pdf -> Origin = "from local PDF" ; Origin = "abstract only" ),
+              ( string_length(Body0, L), L > 4000 -> sub_string(Body0, 0, 4000, _, Body) ; Body = Body0 ),
+              format(string(S), "[~w] ~w (~w)~n~w~n~n", [Key, RefTitle, Origin, Body]) ),
+            Ss),
+    ( Ss == []
+    -> Text = ""
+    ; atomic_list_concat(["Source texts for the works cited in the table:\n\n"|Ss], A),
+        atom_string(A, Text)
+    ).
+
+table_citation_gaps(Doc, TableId, TableTitle, TableText, Ideas, Undiscussed, Omitted) :-
+    findall(K, ( member(S, [TableTitle, TableText]), cited_keys(S, Ks), member(K, Ks), K \== "*" ), TKs0),
+    list_to_set(TKs0, TableKeys),
+    findall(K,
+            ( member(idea(_, _, Kind, T, S), Ideas), Kind \== 'table',
+              member(P, [T, S]), cited_keys(P, Ks), member(K, Ks), K \== "*" ),
+            PKs0),
+    list_to_set(PKs0, ProseKeys),
+    findall(K, ( member(K, TableKeys), \+ memberchk(K, ProseKeys) ), Undiscussed),
+    linked_to_table(Doc, TableId, Ideas, LinkedIds),
+    findall(K,
+            ( member(idea(_, NodeId, Kind, T, S), Ideas), Kind \== 'table',
+              memberchk(NodeId, LinkedIds),
+              member(P, [T, S]), cited_keys(P, Ks), member(K, Ks), K \== "*",
+              \+ memberchk(K, TableKeys) ),
+            OKs0),
+    list_to_set(OKs0, Omitted).
+
+linked_to_table(Doc, TableId, Ideas, LinkedIds) :-
+    Doc = doc(_, Arrows, _),
+    ( doc_label(Doc, TableId, Label) -> true ; Label = "" ),
+    findall(RefId,
+            ( Label \== "",
+              member(idea(_, RefId, _, T, S), Ideas),
+              member(P, [T, S]),
+              command_arguments(P, is_ref_cmd, Pairs),
+              member(_-Label, Pairs) ),
+            RefIds0),
+    list_to_set([TableId|RefIds0], AnchorIds),
+    findall(Other,
+            ( member(Anchor, AnchorIds),
+              ( Other = Anchor
+              ; member(arrow(Other, Anchor, _, _), Arrows)
+              ; member(arrow(Anchor, Other, _, _), Arrows) ) ),
+            Ids0),
+    sort(Ids0, LinkedIds).
+
+is_ref_cmd(Name) :-
+    once(sub_string(Name, _, _, _, "ref")).
 
 %   What is around an idea that may have no text yet: its headings, its note and
 %   the ideas at the other end of its arrows
@@ -674,6 +779,10 @@ ai_ask(Model, question(Command, About, Prompts, Schema), Continue, Answer) :-
         ;   Command == citations
         ->  About = sources(ClaimPlain, Sources),
             check_citations(ClaimPlain, Sources, Dicts, Answer)
+        ;   Command == matrix
+        ->  Dicts = [Dict],
+            About = matrix(TablePlain, Ideas, Sources, Undiscussed, Omitted),
+            check_matrix(TablePlain, Ideas, Sources, Undiscussed, Omitted, Dict, Answer)
         ;   About = review(Ideas, Alone)
         ->  Dicts = [Dict],
             review(Command, Ideas, Alone, Dict, Answer)
@@ -698,7 +807,7 @@ json_answer(Text, Dict) :-
 %   it is still not enough, Ollama refuses the question: it does not cut it.
 
 context(About, Model, [Prompt], Context) :-
-    ( About = article(_) ; About = idea(_) ; About = review(_, _) ),
+    ( About = article(_) ; About = idea(_) ; About = review(_, _) ; About = matrix(_, _, _, _, _) ),
     !,
     config(ai, context, Usual),
     string_length(Prompt, L),
@@ -1131,6 +1240,76 @@ checked_citation(ClaimPlain, Sources, Item, Rank, Key, Line) :-
 verdict_head("contradicted", 1, "\\textbf{Contradicted}").
 verdict_head("unsure", 2, "\\textbf{Not confirmed}").
 verdict_head("supported", 3, "Supported").
+
+%   Checks a comparison table against the ideas of the article and cited sources
+
+check_matrix(TablePlain, Ideas, Sources, Undiscussed, Omitted, Dict, Answer) :-
+    get_dict(mismatches, Dict, RawList),
+    findall(Line,
+            ( member(M, RawList),
+              checked_mismatch(TablePlain, Ideas, Sources, M, Line) ),
+            Found0),
+    list_to_set(Found0, Found),
+    length(RawList, NAll), length(Found0, NKept),
+    Refused is NAll-NKept,
+    table_gap_lines(Undiscussed, "Cited in this table, not discussed in any text of the article", Gap1),
+    table_gap_lines(Omitted, "Cited in the linked texts, not included in this table", Gap2),
+    append([Found, Gap1, Gap2], AllLines),
+    ( Refused =:= 0
+    -> Note = ""
+    ; format(string(Note), "refused because a quotation was not found: ~d", [Refused])
+    ),
+    ( AllLines == []
+    -> ( Note == "" -> More = "" ; string_concat(", ", Note, More) ),
+        format(string(Msg), "AI: no discrepancy found between this table and the texts~w. This does not mean that there is none", [More]),
+        Answer = nothing(Msg)
+    ; itemize(AllLines, Text),
+        Answer = proposal("Table check", Text, Note)
+    ).
+
+checked_mismatch(TablePlain, Ideas, Sources, M, Line) :-
+    get_dict(cell, M, Cell0),
+    get_dict(where, M, Where),
+    get_dict(quote, M, Quote0),
+    get_dict(reason, M, Reason0),
+    normalize(Cell0, Cell1),
+    normalize(Reason0, Reason),
+    Reason \== "",
+    split_string(Cell1, "", "\"'`. ", [Cell]),
+    letters(Cell, CellWanted),
+    string_length(CellWanted, CL), CL >= 2,
+    letters(TablePlain, TableLetters),
+    once(sub_string(TableLetters, _, _, _, CellWanted)),
+    quote_tex(Cell, CellTex),
+    cell_tex(Reason, ReasonTex),
+    ( Where == "idea"
+    -> get_dict(idea, M, N0),
+        quoted(Ideas, N0, Quote0, N, QuoteTex),
+        named(Ideas, N, IdeaName),
+        format(string(Line), "Cell ``~w'' vs.~~idea ~w, ``~w'': ~w",
+               [CellTex, IdeaName, QuoteTex, ReasonTex])
+    ; Where == "reference",
+        get_dict(key, M, Key0),
+        split_string(Key0, "", "[] ", [Key]),
+        memberchk(source(ref(Key, _, _, _, _), Kind, _, SourceFull), Sources),
+        Kind \== none,
+        normalize(Quote0, Quote1),
+        split_string(Quote1, "", "\"'`. ", [Quote]),
+        letters(Quote, QW),
+        string_length(QW, QL), QL >= 10,
+        letters(SourceFull, SourceLetters),
+        once(sub_string(SourceLetters, _, _, _, QW)),
+        cell_tex(Quote, QuoteTex),
+        ( Kind == pdf -> Origin = "PDF" ; Origin = "abstract" ),
+        format(string(Line), "Cell ``~w'' vs.~~\\cite{~w} (~w), ``~w'': ~w",
+               [CellTex, Key, Origin, QuoteTex, ReasonTex])
+    ).
+
+table_gap_lines([], _, []) :- !.
+table_gap_lines(Keys, Prefix, [Line]) :-
+    findall(C, ( member(K, Keys), format(string(C), "\\cite{~w}", [K]) ), Cs),
+    atomic_list_concat(Cs, ', ', List),
+    format(string(Line), "~w: ~w", [Prefix, List]).
 
 %   Two texts are the same if their letters and digits are
 

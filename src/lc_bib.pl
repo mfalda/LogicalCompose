@@ -15,6 +15,7 @@
             cited_keys/2, % +LaTeX, -Keys
             command_arguments/3, % +LaTeX, :Test, -Pairs
             unknown_citations/3, % +Doc, +Refs, -Pairs
+            unexplained_table_citations/3, % +Doc, +Refs, -Pairs
             bibtex_error/3 % +Log, -Line, -Message
           ]).
 :- meta_predicate command_arguments(+, 1, -).
@@ -345,6 +346,34 @@ unknown_citations(Doc, Refs, Pairs) :-
               K \== "*",
               \+ memberchk(K, Known) ),
             Pairs).
+
+%!  unexplained_table_citations(+Doc, +Refs, -Pairs)
+%   Pairs Id-Key, in text order, for known keys that a table cites while no
+%   other idea of the article discusses them
+
+unexplained_table_citations(Doc, Refs, Pairs) :-
+    findall(K, member(ref(K, _, _, _, _), Refs), Known),
+    doc_order(Doc, Ids),
+    findall(K,
+            ( member(Id0, Ids),
+              doc_node(Doc, Id0, node(_, Kind0, T0, S0, _, _)),
+              Kind0 \== 'table',
+              member(P0, [T0, S0]),
+              cited_keys(P0, Ks0),
+              member(K, Ks0) ),
+            Discussed0),
+    list_to_set(Discussed0, Discussed),
+    findall(Id-K,
+            ( member(Id, Ids),
+              doc_node(Doc, Id, node(_, 'table', Title, Text, _, _)),
+              member(S, [Title, Text]),
+              cited_keys(S, Ks),
+              member(K, Ks),
+              K \== "*",
+              memberchk(K, Known),
+              \+ memberchk(K, Discussed) ),
+            Pairs0),
+    list_to_set(Pairs0, Pairs).
 
 %!  bib_pdf_file(+BibFile, +FileField, -PdfFile) is semidet.
 %   Resolves a local PDF from a BibTeX "file" (or "pdf") field, supporting

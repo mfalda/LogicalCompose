@@ -1017,6 +1017,26 @@ check_pdf_sources(Dir, Bib) :-
     assertion(sub_string(Ex, _, _, _, "Topological constraints")),
     assertion(Ex == Full).
 
+test(unexplained_table_citations) :-
+    sample(S), in_bib_dir('refs.bib', S, check_table_citations).
+check_table_citations(_, Bib) :-
+    session_reset,
+    session_set_bib(Bib),
+    session_do(add(text, "Related", "We review \\cite{muller2020}.", 10-10), ok(1)),
+    session_do(add('table', "Comparison", "\\begin{tabular}{ll} A \\cite{muller2020} & B \\cite{cruz21, ghost} \\end{tabular}", 10-100), ok(2)),
+    session_article_doc(Doc1),
+    bib_refs(Bib, Refs, _),
+    unexplained_table_citations(Doc1, Refs, U1),
+    assertion(U1 == [2-"cruz21"]),
+    problems(Ps1),
+    assertion(memberchk(problem(warning, 2, "cruz21 is cited in this table, but no text of the article discusses it"), Ps1)),
+    assertion(\+ memberchk(problem(warning, 2, "ghost is cited in this table, but no text of the article discusses it"), Ps1)),
+    session_edit(1, text, "Related", "We review \\cite{muller2020} and \\cite{cruz21}."),
+    session_end_edit,
+    problems(Ps2),
+    assertion(\+ memberchk(problem(warning, 2, "cruz21 is cited in this table, but no text of the article discusses it"), Ps2)),
+    session_reset.
+
 :- end_tests(bib).
 
 %   Without Ollama: what the program does with an answer
@@ -1297,6 +1317,36 @@ test(citations_checked) :-
     once(sub_string(Out, P3, _, _, "Supported \\cite{k62} (abstract)")),
     once(sub_string(Out, P4, _, _, "\\cite{b00}: not checked")),
     assertion((P1 < P2, P2 < P3, P3 < P4)).
+
+test(matrix_checked) :-
+    D0 = doc([node(1, text, "Related", "WE \\cite{we} uses a tree, and Masson \\cite{m25} edits stories.", 0, 0),
+              node(2, text, "Compare", "Table~\\ref{tab:cmp} compares them.", 0, 60),
+              node(3, 'table', "Tools", "\\begin{tabular}{ll} WE \\cite{we} & free graph \\\\ Ghost \\cite{undisc} & tree \\end{tabular}", 0, 120)],
+             [arrow(1, 2, solid, "is required by")],
+             [3-"tab:cmp"]),
+    Sources = [source(ref("we", ["Smith"], "1987", "WE", ""), abstract,
+                      "Notes are copied into a strict hierarchy before reading.",
+                      "Notes are copied into a strict hierarchy before reading.")],
+    ai_question(matrix, D0, "T", 3, matrix([1, 2, 3], Sources),
+                question(matrix, matrix(TablePlain, Ideas, Sources, Undiscussed, Omitted), [Prompt], _)),
+    assertion(Undiscussed == ["undisc"]),
+    assertion(Omitted == ["m25"]),
+    assertion(sub_string(Prompt, _, _, _, "[we] WE (abstract only)")),
+    Reply = _{mismatches:[
+        _{cell:"free graph", where:"idea", idea:1, key:"", quote:"uses a tree", reason:"Idea 1 says WE uses a tree."},
+        _{cell:"free graph", where:"reference", idea:0, key:"we", quote:"copied into a strict hierarchy", reason:"Abstract says hierarchy."},
+        _{cell:"not in table", where:"idea", idea:1, key:"", quote:"uses a tree", reason:"Hallucinated cell."},
+        _{cell:"free graph", where:"reference", idea:0, key:"we", quote:"invented quote not in abstract", reason:"Hallucinated quote."}
+    ]},
+    lc_ai:check_matrix(TablePlain, Ideas, Sources, Undiscussed, Omitted, Reply, proposal("Table check", Out, Note)),
+    assertion(Note == "refused because a quotation was not found: 2"),
+    forall(member(Expected, [
+               "Cell ``free graph'' vs.~idea 1 \\emph{Related}, ``uses a tree''",
+               "Cell ``free graph'' vs.~\\cite{we} (abstract), ``copied into a strict hierarchy''",
+               "not discussed in any text of the article: \\cite{undisc}",
+               "Cited in the linked texts, not included in this table: \\cite{m25}"
+           ]),
+           assertion(sub_string(Out, _, _, _, Expected))).
 
 :- end_tests(ai).
 

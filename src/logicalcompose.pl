@@ -85,6 +85,7 @@ ai_choices(Id, Choices) :-
                 ( Command == rewrite -> can_rewrite(Kind, Text) ; true ),
                 ( Command == smooth -> session_marks(Marks), memberchk(Id, Marks) ; true ),
                 ( Command == citations -> block_cited_keys(Doc, Id, [_|_]) ; true ),
+                ( Command == matrix -> Kind == 'table', \+ normalize_space(string(""), Text) ; true ),
                 Choice = choice(Name, ai(Id, Command), 0)
             ),
             Choices).
@@ -106,7 +107,7 @@ to_smooth(Doc, Id, place(Start, Sentence)) :-
 %   Here the model must not take its own proposals for the text of the author
 
 without_proposals(Command, Doc0, Id, Doc) :-
-    ( memberchk(Command, [unblock, smooth, citations]),
+    ( memberchk(Command, [unblock, smooth, citations, matrix]),
         session_article_doc(Doc),
         doc_node(Doc, Id, _)
     -> true
@@ -137,6 +138,10 @@ no_citation_sources(Doc, Id, Why) :-
         -> Why = 'none of the cited entries has a local PDF or an abstract in the .bib file'
         )
     ).
+
+no_matrix_table(Doc, Id, 'select a table with contents first') :-
+    \+ ( doc_node(Doc, Id, node(_, 'table', _, Text, _, _)),
+         \+ normalize_space(string(""), Text) ).
 
 %   Place is place(Start, Text) for the text selected in the box of an idea,
 %   or place(end, Text) for all of it: then the new text goes at the end
@@ -922,6 +927,8 @@ ask(F, Id:int, Command:name) :->
         doc_without_links(CitDoc0, CitDoc),
         no_citation_sources(CitDoc, Id, Why)
     ->  send(F, report, warning, 'AI: %s', Why)
+    ;   Command == matrix, no_matrix_table(Doc, Id, Why)
+    ->  send(F, report, warning, 'AI: %s', Why)
     ;   session_article(article(Title, _, _, _)),
         without_proposals(Command, Doc, Id, Doc1),
         doc_without_links(Doc1, PlainDoc),
@@ -938,6 +945,15 @@ ask(F, Id:int, Command:name) :->
             block_plain_text(PlainDoc, Id, CContext),
             bib_sources(Bib, CKeys, CContext, CitSources),
             About = sources(CitSources)
+        ;   Command == matrix
+        ->  Place = none,
+            doc_order(Doc, Shown),
+            ( session_bib(Bib), exists_file(Bib), block_cited_keys(PlainDoc, Id, TKeys), TKeys \== []
+            -> block_plain_text(PlainDoc, Id, TContext),
+                bib_sources(Bib, TKeys, TContext, MSources)
+            ; MSources = []
+            ),
+            About = matrix(Shown, MSources)
         ;   Command == smooth
         ->  to_smooth(Doc, Id, Place),
             Place = place(_, Old), without_links(Old, Plain), About = passage(Plain)

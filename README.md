@@ -179,6 +179,9 @@ Choose a model with AI > Choose the model..., then right-click an idea:
 - **Check citations**, on an idea or a section with `\cite{...}`: compares what you
   attribute to each cited work against its local PDF (via `pdftotext`) or its `.bib`
   abstract, listing contradictions and unconfirmed claims first
+- **Check a comparison table**, on a `Table` idea: checks its cells against the other
+  ideas and cited sources, and notes citations in the table that no text discusses (also
+  shown live among the warnings) or citations in linked texts omitted from the table
 - **The reason of an arrow**, or of all those without one: AI > Explain the
   arrow. It is a first draft to correct, not a check: the model finds a reason
   for most wrong arrows too

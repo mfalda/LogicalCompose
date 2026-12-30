@@ -85,6 +85,8 @@ parameter(ai,        evidence,         line,
     'Which of these abstracts support what the idea in question claims? Quote a sentence of each, word for word.').
 parameter(ai, citations, line,
     'Check whether each cited source supports what the idea claims of it. Verdict: supported, unsure or contradicted. Quote both the claim and the source word for word.').
+parameter(ai, matrix, line,
+    'Compare every row and cell of this table with the ideas of the article and the cited sources. List only cells that contradict them or have no support there, quoting both word for word.').
 parameter(ai,        why,              line,
     'Is this arrow right? Verdict: clear, none or reverse. Reason: one plain sentence.').
 parameter(ai,        abstract,         line,
