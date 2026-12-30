@@ -976,6 +976,47 @@ pdf_text(Pdf, Text) :-
     process_create(path(pdftotext), [Pdf, '-'], [stdout(pipe(O)), stderr(null)]),
     read_string(O, _, Text), close(O).
 
+test(pdf_file_formats) :-
+    in_bib_dir('refs.bib', "@misc{a, title={A}}", check_file_formats).
+check_file_formats(Dir, Bib) :-
+    directory_file_path(Dir, 'sub', Sub), make_directory(Sub),
+    directory_file_path(Sub, 'paper.pdf', Pdf0),
+    absolute_file_name(Pdf0, Pdf),
+    setup_call_cleanup(open(Pdf, write, O), write(O, "x"), close(O)),
+    atom_string(Pdf, PdfStr),
+    atomic_list_concat(Parts, ':', PdfStr), atomic_list_concat(Parts, '\\:', Escaped0),
+    atomic_list_concat(Parts2, '/', Escaped0), atomic_list_concat(Parts2, '\\\\', EscapedWin),
+    format(string(Zotero), "Snap:sub/no.html:text/html;Full Text:~w:application/pdf", [EscapedWin]),
+    assertion(bib_pdf_file(Bib, Zotero, Pdf)),
+    assertion(bib_pdf_file(Bib, ":sub/paper.pdf:PDF", Pdf)),
+    assertion(bib_pdf_file(Bib, "sub/paper.pdf", Pdf)),
+    assertion(bib_pdf_file(Bib, PdfStr, Pdf)),
+    assertion(\+ bib_pdf_file(Bib, ":sub/missing.pdf:PDF", _)).
+
+test(pdf_sources_and_fallback) :-
+    in_bib_dir('refs.bib', "", check_pdf_sources).
+check_pdf_sources(Dir, Bib) :-
+    empty_doc(D0), add_node(D0, text, "P", 0-0, D1, 1),
+    update_node(D1, 1, text, "P", "Topological constraints prevent backward dependencies in linear manuscripts.", D),
+    directory_file_path(Dir, 'source.tex', Tex),
+    export_tex(D, Tex), compile_tex(Tex, ok(Pdf)),
+    file_base_name(Pdf, PdfName),
+    format(string(BibContent),
+           "@article{withpdf, author={Doe, J.}, title={With PDF}, year=2025, file={:~w:PDF}}~n\c
+            @article{onlyabs, author={Roe, R.}, title={Only Abs}, year=2024, abstract={Link priorities guide ordering softly.}}~n\c
+            @misc{bare, author={Noe, N.}, title={Bare}, year=2023}~n",
+           [PdfName]),
+    setup_call_cleanup(open(Bib, write, O, [encoding(utf8)]), write(O, BibContent), close(O)),
+    bib_abstracts(Bib, AbsPairs),
+    memberchk(ref("withpdf", _, _, _, _)-PageText, AbsPairs),
+    assertion(sub_string(PageText, _, _, _, "Topological constraints")),
+    bib_sources(Bib, ["withpdf", "onlyabs", "bare"], "topological dependencies", Sources),
+    Sources = [source(ref("withpdf", _, _, _, _), pdf, Ex, Full),
+               source(ref("onlyabs", _, _, _, _), abstract, "Link priorities guide ordering softly.", _),
+               source(ref("bare", _, _, _, _), none, "", "")],
+    assertion(sub_string(Ex, _, _, _, "Topological constraints")),
+    assertion(Ex == Full).
+
 :- end_tests(bib).
 
 %   Without Ollama: what the program does with an answer
